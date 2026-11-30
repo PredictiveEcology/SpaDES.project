@@ -97,7 +97,7 @@ test_that("outUpload to a public S3 folder names the missing option or rclone", 
 })
 
 test_that("an rclone failure is an error, never a warning", {
-  skip_on_os("windows")
+  skip_on_os("windows"); skip_if_not_installed("reproducible")
   tb <- withr::local_tempfile(fileext = ".tar.gz"); writeLines("x", tb)
   .fakeRclone("exit 1")
   expect_error(suppressWarnings(
