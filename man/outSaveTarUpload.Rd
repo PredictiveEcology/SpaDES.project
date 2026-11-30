@@ -28,7 +28,12 @@ file and tarball.}
 
 \item{gFolder}{A Google Drive folder identifier accepted by
 \code{\link[googledrive:drive_upload]{googledrive::drive_upload()}}  -- a \code{dribble}, a Drive URL, or a bare
-folder ID from \code{\link[googledrive:as_id]{googledrive::as_id()}}.}
+folder ID from \code{\link[googledrive:as_id]{googledrive::as_id()}}. Or the URL of a public S3 folder,
+\verb{https://<host>/<project>:<bucket>/<prefix>} (e.g.
+\verb{https://object-arbutus.alliancecan.ca/<project>:predictiveecology/nrvRuns}).
+Then the files are copied with \verb{rclone copyto <file> <remote>:<bucket>/<prefix>/<name> --s3-acl public-read}, where \verb{<remote>} is \code{getOption("SpaDES.project.rcloneRemote")}
+(no default) and \code{rclone} is found on the \code{PATH}. A failing \code{rclone} is an error, and so is
+a public copy whose \code{content-length} differs from the local file's size.}
 
 \item{simFilename}{Character scalar. Full path for the \code{.rds} file.
 Defaults to \code{SpaDES.core::simFile(name = runName, path = outputPath(sim), time = end(sim), ext = "rds")}.}
@@ -69,7 +74,8 @@ the row's geometry. Required when \code{ledger} is given.}
 \item{scenario}{Named list; each element becomes a column of the ledger row.}
 }
 \value{
-Invisibly returns the \code{dribble} from \code{\link[googledrive:drive_upload]{googledrive::drive_upload()}}.
+Invisibly returns what \code{\link[=outUpload]{outUpload()}} returns: the \code{dribble} from
+\code{\link[googledrive:drive_upload]{googledrive::drive_upload()}}, or for a public S3 folder a list with \code{id} (\code{NA}) and \code{url}.
 }
 \description{
 Convenience wrapper that calls \code{\link[=outSave]{outSave()}}, \code{\link[=outTar]{outTar()}}, and \code{\link[=outUpload]{outUpload()}}

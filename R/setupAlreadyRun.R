@@ -53,7 +53,7 @@
 ## object, no output file: `outputsPattern` matches no file name); its "fetchOutputs"
 ## attribute fetches output files on request.
 .alreadyRunShell <- function(run, destDir) {
-  reGetUntarLoad(run$driveId, destDir = destDir, projectPath = destDir,
+  reGetUntarLoad(archiveLocation(run), destDir = destDir, projectPath = destDir,
                  pathRemap = c(old = run$outputPath, new = file.path(destDir, run$runName)),
                  remote = TRUE, parse = FALSE, outputsPattern = "^$", verbose = FALSE)[[1]]
 }

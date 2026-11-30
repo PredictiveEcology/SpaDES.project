@@ -79,6 +79,7 @@ Suggests:
     usethis,
     visNetwork,
     waldo,
+    webfakes,
     withr
 Encoding: UTF-8
 Language: en-CA

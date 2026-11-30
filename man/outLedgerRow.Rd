@@ -11,7 +11,8 @@ outLedgerRow(
   area,
   outputPath,
   scenario = list(),
-  uploaded = Sys.time()
+  uploaded = Sys.time(),
+  url = NA_character_
 )
 }
 \arguments{
@@ -33,9 +34,13 @@ members under its own folder.}
 \item{scenario}{Named list; each element becomes a column.}
 
 \item{uploaded}{Time of the upload. Default \code{\link[=Sys.time]{Sys.time()}}.}
+
+\item{url}{The public URL of the uploaded tarball when it is in a public S3
+folder (see \code{\link[=outUpload]{outUpload()}}); \code{NA} for a Google Drive archive. Ledgers written
+before this column existed have no \code{url}; \code{\link[=archiveLocation]{archiveLocation()}} reads both.}
 }
 \value{
-A one-row \code{sf} object with columns \code{runName}, \code{driveId}, \code{saveTimes},
+A one-row \code{sf} object with columns \code{runName}, \code{driveId}, \code{url}, \code{saveTimes},
 \code{outputPath}, \code{uploaded}, the \code{scenario} columns, and the geometry.
 }
 \description{
