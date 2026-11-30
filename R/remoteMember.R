@@ -32,9 +32,7 @@ reIndex <- function(gFile, destDir = tempdir()) {
     f <- file.path(destDir, idxName)
     resp <- httr::GET(paste0(dirname(gFile), "/", idxName), httr::write_disk(f, overwrite = TRUE))
     if (httr::status_code(resp) >= 400L)
-      stop("No index found for ", basename(gFile), "; expected '", idxName,
-           "' beside it (HTTP ", httr::status_code(resp), "). Only archives written with an index ",
-           "can be read this way.", call. = FALSE)
+      .noIndex(basename(gFile), idxName)
     return(readRDS(f))
   }
   reproducible::.requireNamespace("googledrive", stopOnFALSE = TRUE)
@@ -43,9 +41,7 @@ reIndex <- function(gFile, destDir = tempdir()) {
   parent <- googledrive::drive_reveal(d, "parent")$id_parent[[1]]
   hits <- googledrive::drive_ls(googledrive::as_id(parent), pattern = idxName, n_max = Inf)
   if (!NROW(hits))
-    stop("No index found for ", d$name, "; expected '", idxName,
-         "' beside it. Only archives written with an index can be read this way.",
-         call. = FALSE)
+    .noIndex(d$name, idxName)
   f <- file.path(destDir, idxName)
   ## `verbose` is deprecated in googledrive >= 2.0; quiet it locally instead
   googledrive::with_drive_quiet(
@@ -116,6 +112,11 @@ reGetMember <- function(gFile, member, index = NULL, file = NULL, progress = NUL
   ## saveRDS() used (gzip, bzip2, xz, none) is handled by readRDS() itself.
   if (is.null(file)) readRDS(out) else out
 }
+
+## The error both reIndex() branches give when `<runName>_index.rds` is not beside the tarball.
+.noIndex <- function(tarName, idxName)
+  stop("No index found for ", tarName, "; expected '", idxName,
+       "' beside it. Only archives written with an index can be read this way.", call. = FALSE)
 
 ## A one-row dribble for a dribble / id / URL.
 .driveFile <- function(gFile) {
