@@ -362,13 +362,19 @@ reGetUntarLoad <- function(gFiles, destDir, pathRemap = NULL,
   if (isTRUE(remote)) {
     if (!identical(method, "loadSimList"))
       stop("remote = TRUE requires method = 'loadSimList'.", call. = FALSE)
-    ## A bare id or URL is looked up, so the sims are named by the Drive file's name.
-    if (!inherits(gFiles, "dribble"))
-      gFiles <- do.call(rbind, lapply(as.character(gFiles), .driveFile))
-    nms <- gFiles$name
+    ## A public URL names its own archive; a bare Drive id or URL is looked up, so the sims
+    ## are named by the Drive file's name.
+    isUrl <- !inherits(gFiles, "dribble") && all(.isPublicUrl(as.character(gFiles)))
+    if (isUrl) {
+      gFiles <- as.character(gFiles); nms <- basename(gFiles)
+    } else {
+      if (!inherits(gFiles, "dribble"))
+        gFiles <- do.call(rbind, lapply(as.character(gFiles), .driveFile))
+      nms <- gFiles$name
+    }
     t0 <- system.time(
       sims <- lapply(seq_along(nms), function(i) {
-        g <- gFiles[i, ]
+        g <- if (isUrl) gFiles[[i]] else gFiles[i, ]
         if (isTRUE(verbose)) message("remote: ", nms[[i]])
         .reLoadRemoteOne(g, pathRemap = pathRemap, projectPath = projectPath,
                          parse = parse, verbose = verbose, outputsPattern = outputsPattern)
