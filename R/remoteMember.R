@@ -141,6 +141,20 @@ reGetMember <- function(gFile, member, index = NULL, file = NULL, progress = NUL
   p
 }
 
+## The simList among an archive's members: the .rds whose own
+## `<name>_lazy/_manifest.rds` is also a member. outTar() writes it first, but
+## archives written before 1.2.0.9050 have it after the files in its `_lazy`
+## subfolders: utils::tar() writes a folder's contents before the plain files.
+## An archive without a lazy sidecar has the simList first.
+.simListMember <- function(members) {
+  man <- grep("_lazy/_manifest\\.rds$", members, value = TRUE)
+  ix <- which(members %in% paste0(sub("_lazy/_manifest\\.rds$", "", man), ".rds"))
+  if (length(ix) > 1L)
+    stop("More than one simList in the archive: ", paste(basename(members[ix]), collapse = ", "),
+         call. = FALSE)
+  if (length(ix)) ix else 1L
+}
+
 ## Load one simList whose objects stay remote. The shell, the manifest and the
 ## output files are fetched now -- the outputs because they are read anyway, and
 ## because `outputs(sim)$file` must point at real paths for downstream code.
@@ -148,14 +162,13 @@ reGetMember <- function(gFile, member, index = NULL, file = NULL, progress = NUL
 .reLoadRemoteOne <- function(gFile, pathRemap = NULL, projectPath = getwd(),
                              parse = TRUE, verbose = TRUE, outputsPattern = NULL) {
   idx <- reIndex(gFile)
-  ## outTar() writes the simList first, and reUntar() relies on that too.
   ## Derive the sidecar directory from the shell's own name, exactly as
   ## loadSimList() does. A looser pattern such as "[^/]+_lazy/" is wrong: the
   ## shell's PARENT directory is itself often named `<rep>_lazy`, so the shell
   ## gets misclassified as one of its own sidecar objects.
-  shellIx <- 1L
+  shellIx <- .simListMember(idx$name)
   if (!grepl("\\.rds$", idx$name[shellIx]))
-    stop("First archive member is not the simList: ", basename(idx$name[shellIx]),
+    stop("Cannot find the simList in the archive; its first member is ", basename(idx$name[shellIx]),
          call. = FALSE)
   lazyDirName <- paste0(tools::file_path_sans_ext(basename(idx$name[shellIx])), "_lazy")
   isSide <- grepl(paste0("(^|/)", lazyDirName, "/"), idx$name)

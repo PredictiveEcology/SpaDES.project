@@ -131,7 +131,8 @@ reUntar <- function(tarballs, pathRemap = NULL, verbose = FALSE,
     entries <- utils::untar(tarball, list = TRUE, extras = "-P")
     if (!length(entries))
       stop("Tarball is empty: ", tarball, call. = FALSE)
-    simEntry <- entries[[1L]]
+    simIx <- .simListMember(entries)
+    simEntry <- entries[[simIx]]
 
     if (is.null(pathRemap)) {
       extras  <- paste("--absolute-names", vflag)
@@ -143,7 +144,7 @@ reUntar <- function(tarballs, pathRemap = NULL, verbose = FALSE,
       extras <- sprintf("--absolute-names --transform=%s %s",
                         shQuote(sprintf("s|^%s|%s|", old, new)), vflag)
       targets <- sub(paste0("^", old), new, entries)
-      simPath <- targets[[1L]]
+      simPath <- targets[[simIx]]
       dir.create(dirname(simPath), showWarnings = FALSE, recursive = TRUE)
     }
 
