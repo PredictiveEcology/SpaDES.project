@@ -29,7 +29,8 @@ setupProject(
   defaultDots,
   envir = parent.frame(),
   dots,
-  ...
+  ...,
+  studyAreaReporting = NULL
 )
 }
 \arguments{
@@ -137,7 +138,10 @@ will be passed to \code{gadm}. 2 additional named elements can be passed for
 convenience, \code{subregion = "..."}, which will be grepped with the column
 \code{NAME_1}, and \code{epsg = "..."}, so a user can pass an \code{epsg.io} code to
 reproject the \code{studyArea}. Default is \code{NULL}, i.e., no study area is built.
-See examples.}
+See examples. A \code{studyArea} is used as given, so it must already include the
+buffer the modules need; if any module declares one (\code{.studyAreaExpectsBuffer}),
+\code{setupProject()} ends with a message saying how big. To have the buffer added,
+use \code{studyAreaReporting} instead.}
 
 \item{alreadyRun}{Optional. A run already done, archived with \code{\link[=outSaveTarUpload]{outSaveTarUpload()}}, whose
 modules this project does not need to fetch: \verb{list(ledger = <ledger file name>, remote = <its Google Drive or shared-disk folder>, scenario = list(<column> = <value>, ...))}. The
@@ -286,6 +290,14 @@ e.g., \code{name}, \code{paths}, will be evaluated prior to any of the named arg
 i.e., "at the start" of the \code{setupProject}.
 If placed after the first named argument, then they will be evaluated at the
 end of the \code{setupProject}, so can access all the packages, objects, etc.}
+
+\item{studyAreaReporting}{Optional. The area results are wanted for, given as for
+\code{studyArea} (a polygon, or a list passed to \code{geodata::gadm}). Unless \code{studyArea}
+is also supplied, \code{studyArea} is made from it with
+\code{\link[SpaDES.core:studyAreaFromReporting]{SpaDES.core::studyAreaFromReporting()}}: buffered by the largest
+\code{.studyAreaExpectsBuffer} of the modules, and clipped to their \code{spatialExtent}.
+Both are returned, and arguments after it can use them, e.g.
+\verb{rasterToMatch = \{ ... studyArea ... \}}.}
 }
 \value{
 \code{setupProject} will return a named list with elements \code{modules}, \code{paths}, \code{params}, and \code{times}.
@@ -439,7 +451,7 @@ happens in one scope environment whose parent is the calling environment
 
 If "dot" arguments are declared before the first formal argument, they are
 evaluated before the formals; otherwise they are evaluated after the formals.
-For this purpose \code{params}, \code{studyArea}, \code{times} and \code{defaultDots} do not count
+For this purpose \code{params}, \code{studyArea}, \code{studyAreaReporting}, \code{times} and \code{defaultDots} do not count
 as formals: \code{params} is evaluated in order like a \code{...} argument, and
 \code{defaultDots} is the fallback table the dots are resolved against, not a
 configuration block -- so a dot written after \code{defaultDots} (the natural place,
