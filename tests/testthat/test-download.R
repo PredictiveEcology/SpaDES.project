@@ -564,3 +564,36 @@ test_that(".resolveGFiles reports the sidecars it ignores", {
 
   expect_message(.resolveGFiles(d, verbose = TRUE), "ignoring 1 tarIndex")
 })
+
+test_that("outTar keeps the simList first when its sidecar has subfolders", {
+  ## utils::tar() writes a folder's contents before the plain files; the NRV
+  ## archives of 2026-11 had the simList at member 69, after _lazy/cacheOutputs/
+  .skip_if_no_gnu_tar()
+  .skip_if_no_lazy_sidecar()
+  td <- withr::local_tempdir()
+  s <- .makeLazySim(td)
+  dir.create(file.path(s$lazyDir, "cacheOutputs"))
+  writeLines("x", file.path(s$lazyDir, "cacheOutputs", "biomass.tif"))
+  tarDir <- file.path(td, "tars"); dir.create(tarDir)
+  tb <- suppressMessages(outTar(s$simFile, runName = "lazyrun",
+                                tarDir = tarDir, verbose = FALSE))
+  entries <- utils::untar(tb, list = TRUE, extras = "-P")
+  expect_identical(basename(entries[[1L]]), "lazyrun.rds")
+  expect_true(any(grepl("lazyrun_lazy/cacheOutputs/biomass.tif$", entries)))
+})
+
+test_that("reUntar finds the simList in an archive that has it after its sidecar's subfolders", {
+  .skip_if_no_gnu_tar()
+  .skip_if_no_lazy_sidecar()
+  td <- withr::local_tempdir()
+  s <- .makeLazySim(td)
+  dir.create(file.path(s$lazyDir, "cacheOutputs"))
+  writeLines("x", file.path(s$lazyDir, "cacheOutputs", "biomass.tif"))
+  ## written as outTar() did before 1.2.0.9050: the sidecar's entries, folders included
+  tb <- file.path(td, "old.tar.gz")
+  utils::tar(tb, files = c(s$simFile, dir(s$lazyDir, full.names = TRUE)))
+  expect_false(basename(utils::untar(tb, list = TRUE, extras = "-P")[[1L]]) == "lazyrun.rds")
+  unlink(s$simFile); unlink(s$lazyDir, recursive = TRUE)
+  sp <- withr::with_dir(tempdir(), suppressMessages(reUntar(tb)))
+  expect_identical(normalizePath(sp), normalizePath(s$simFile))
+})
