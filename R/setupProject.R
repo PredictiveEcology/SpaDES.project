@@ -226,8 +226,9 @@ NULL
 #'        `studyArea` (a polygon, or a list passed to `geodata::gadm`). Unless `studyArea`
 #'        is also supplied, `studyArea` is made from it with
 #'        [SpaDES.core::studyAreaFromReporting()]: buffered by the largest
-#'        `.studyAreaExpectsBuffer` of the modules, and clipped to their `spatialExtent`.
-#'        Both are returned, and arguments after it can use them, e.g.
+#'        `.studyAreaExpectsBuffer` of the modules (a value in `params` replaces a module's
+#'        default, as in `simInit()`; `params` are set up first), and clipped to their
+#'        `spatialExtent`. Both are returned, and arguments after it can use them, e.g.
 #'        `rasterToMatch = { ... studyArea ... }`.
 #' @param overwrite Logical vector or character vector, however, only `getModule` will respond
 #'   to a vector of values. If length-one `TRUE`, then all files that were previously downloaded
@@ -857,6 +858,11 @@ setupProject <- function(name, paths, modules, packages,
     }
     remainingArgs <- origArgOrder[!argsAreInFormals]
     remainingArgs <- remainingArgs[nzchar(remainingArgs)]
+    ## a user's .studyAreaExpectsBuffer in `params` sets the buffer: params before studyAreaReporting
+    if (all(c("params", "studyAreaReporting") %in% remainingArgs) &&
+        match("params", remainingArgs) > match("studyAreaReporting", remainingArgs))
+      remainingArgs <- append(setdiff(remainingArgs, "params"), "params",
+                              after = match("studyAreaReporting", remainingArgs) - 1L)
     # if (missing(paramsSUB))
     #   params <- list()
     for (ar in remainingArgs) {
@@ -881,7 +887,8 @@ setupProject <- function(name, paths, modules, packages,
           assign("studyAreaReporting", sar, envir = envir)
           ## a supplied studyArea wins; simInit() checks that it covers the buffered reporting area
           if (is.null(substitute(studyArea)) && !is.call(sar)) {
-            studyArea <- .studyAreaFromReporting(sar, modules, paths)
+            studyArea <- .studyAreaFromReporting(sar, modules, paths,
+                                                 params = if (!missing(params)) params else list())
             dotsSUB$studyArea <- studyArea
             assign("studyArea", studyArea, envir = envir)
           }
@@ -915,7 +922,8 @@ setupProject <- function(name, paths, modules, packages,
 
     ## studyArea given without studyAreaReporting: it cannot be told whether it is buffered
     if (is.null(dotsSUB$studyAreaReporting) && !is.null(dotsSUB$studyArea) && !is.call(dotsSUB$studyArea))
-      .studyAreaBufferMessage(modules, paths, verbose = verbose)
+      .studyAreaBufferMessage(modules, paths, params = if (!missing(params)) params else list(),
+                              verbose = verbose)
 
 
 
@@ -5300,18 +5308,19 @@ pathsOverrideIfInTemp <- function(paths, defaultsSPO, override = c("inputPath", 
 }
 
 ## `studyArea` from `studyAreaReporting` (SpaDES.core::studyAreaFromReporting(), PredictiveEcology/SpaDES.core#551)
-.studyAreaFromReporting <- function(studyAreaReporting, modules, paths) {
+.studyAreaFromReporting <- function(studyAreaReporting, modules, paths, params = list()) {
   if (!.hasStudyAreaFns())
     stop("studyAreaReporting needs a SpaDES.core that has studyAreaFromReporting(); please update SpaDES.core",
          call. = FALSE)
   SpaDES.core::studyAreaFromReporting(studyAreaReporting, unname(modules), path = paths[["modulePath"]],
-                                      destinationPath = paths[["inputPath"]])
+                                      destinationPath = paths[["inputPath"]], params = .studyAreaParams(params))
 }
 
 ## setupProject() was given `studyArea` only: say what buffer the modules need it to have
-.studyAreaBufferMessage <- function(modules, paths, verbose = getOption("Require.verbose", 1L)) {
+.studyAreaBufferMessage <- function(modules, paths, params = list(), verbose = getOption("Require.verbose", 1L)) {
   if (!.hasStudyAreaFns() || !length(modules)) return(invisible())
-  b <- tryCatch(SpaDES.core::studyAreaBuffer(unname(modules), path = paths[["modulePath"]]),
+  b <- tryCatch(SpaDES.core::studyAreaBuffer(unname(modules), path = paths[["modulePath"]],
+                                             params = .studyAreaParams(params)),
                 error = function(e) 0)
   if (b > 0)
     messageVerbose("You supplied studyArea. The modules in this project need it to include a buffer of ",
@@ -5323,6 +5332,10 @@ pathsOverrideIfInTemp <- function(paths, defaultsSPO, override = c("inputPath", 
   invisible()
 }
 
+## `params` as setupProject() holds them (a list); anything else: none
+.studyAreaParams <- function(params) if (is.list(params)) params else list()
+
 .hasStudyAreaFns <- function()
   requireNamespace("SpaDES.core", quietly = TRUE) &&
-    exists("studyAreaFromReporting", envir = asNamespace("SpaDES.core"), inherits = FALSE)
+    exists("studyAreaFromReporting", envir = asNamespace("SpaDES.core"), inherits = FALSE) &&
+    "params" %in% names(formals(SpaDES.core::studyAreaFromReporting))

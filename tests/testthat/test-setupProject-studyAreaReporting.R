@@ -29,6 +29,13 @@ test_that("setupProject - studyAreaReporting makes a buffered studyArea that lat
   expect_true(!is.null(out$studyAreaReporting))
   expect_gt(out$areaRatio, 3)   # 50 km square plus 20 km all round
 
+  ## (1b) a user's value in params, given after studyAreaReporting, sets the buffer
+  out <- quietly(setupProject(name = nm, paths = c(pp, list(modulePath = mp)), packages = NULL,
+                              modules = c("fireMod", "vegMod"), studyAreaReporting = sar,
+                              params = list(vegMod = list(.studyAreaExpectsBuffer = 30000))))
+  expect_identical(attr(out$studyArea, "buffer"), 30000)
+  expect_identical(attr(out$studyArea, "bufferFrom"), "vegMod")
+
   ## (2) studyArea only: a message gives the buffer it must already have
   msgs <- capture_messages(suppressWarnings(
     setupProject(name = nm, paths = c(pp, list(modulePath = mp)), packages = NULL,

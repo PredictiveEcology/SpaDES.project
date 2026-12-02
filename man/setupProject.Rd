@@ -295,8 +295,9 @@ end of the \code{setupProject}, so can access all the packages, objects, etc.}
 \code{studyArea} (a polygon, or a list passed to \code{geodata::gadm}). Unless \code{studyArea}
 is also supplied, \code{studyArea} is made from it with
 \code{\link[SpaDES.core:studyAreaFromReporting]{SpaDES.core::studyAreaFromReporting()}}: buffered by the largest
-\code{.studyAreaExpectsBuffer} of the modules, and clipped to their \code{spatialExtent}.
-Both are returned, and arguments after it can use them, e.g.
+\code{.studyAreaExpectsBuffer} of the modules (a value in \code{params} replaces a module's
+default, as in \code{simInit()}; \code{params} are set up first), and clipped to their
+\code{spatialExtent}. Both are returned, and arguments after it can use them, e.g.
 \verb{rasterToMatch = \{ ... studyArea ... \}}.}
 }
 \value{
