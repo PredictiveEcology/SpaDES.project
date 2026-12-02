@@ -5331,7 +5331,7 @@ pathsOverrideIfInTemp <- function(paths, defaultsSPO, override = c("inputPath", 
                    " m beyond the area you want results for (largest .studyAreaExpectsBuffer: ",
                    attr(b, "bufferFrom"), "). If it does not, supply studyAreaReporting instead, ",
                    "and setupProject() adds the buffer, or add the buffer to studyArea yourself.",
-                   verbose = verbose)
+                   verbose = getOption("spades.verboseStudyArea", verbose))
   invisible()
 }
 

@@ -48,6 +48,10 @@ test_that("setupProject - studyAreaReporting makes a buffered studyArea that lat
     setupProject(name = nm, paths = c(pp, list(modulePath = mp)), packages = NULL,
                  modules = c("fireMod", "vegMod"), studyArea = sar)))
   expect_true(any(grepl("buffer of 20,000 m.*fireMod.*studyAreaReporting", msgs)))
+  msgs <- withr::with_options(list(spades.verboseStudyArea = 0), capture_messages(suppressWarnings(
+    setupProject(name = nm, paths = c(pp, list(modulePath = mp)), packages = NULL,
+                 modules = c("fireMod", "vegMod"), studyArea = sar))))
+  expect_false(any(grepl("buffer of 20,000 m", msgs)))
 
   ## (3) both: studyArea is used as given (simInit() checks that it covers the buffered reporting area)
   out <- quietly(setupProject(name = nm, paths = c(pp, list(modulePath = mp)), packages = NULL,
