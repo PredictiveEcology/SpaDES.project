@@ -229,7 +229,8 @@ NULL
 #'        `.studyAreaExpectsBuffer` of the modules (a value in `params` replaces a module's
 #'        default, as in `simInit()`; `params` are set up first), and clipped to their
 #'        `spatialExtent`. Both are returned, and arguments after it can use them, e.g.
-#'        `rasterToMatch = { ... studyArea ... }`.
+#'        `rasterToMatch = { ... studyArea ... }`. `options(spades.studyAreaFromReporting = FALSE)`
+#'        turns this off: only `studyAreaReporting` is returned.
 #' @param overwrite Logical vector or character vector, however, only `getModule` will respond
 #'   to a vector of values. If length-one `TRUE`, then all files that were previously downloaded
 #'   will be overwritten throughout the sequence of `setupProject` -- including those downloaded via `sideEffects`.
@@ -886,7 +887,9 @@ setupProject <- function(name, paths, modules, packages,
           dotsSUB$studyAreaReporting <- sar
           assign("studyAreaReporting", sar, envir = envir)
           ## a supplied studyArea wins; simInit() checks that it covers the buffered reporting area
-          if (is.null(substitute(studyArea)) && !is.call(sar)) {
+          ## options(spades.studyAreaFromReporting = FALSE) turns automatic creation off
+          if (is.null(substitute(studyArea)) && !is.call(sar) &&
+              isTRUE(getOption("spades.studyAreaFromReporting", TRUE))) {
             studyArea <- .studyAreaFromReporting(sar, modules, paths,
                                                  params = if (!missing(params)) params else list())
             dotsSUB$studyArea <- studyArea

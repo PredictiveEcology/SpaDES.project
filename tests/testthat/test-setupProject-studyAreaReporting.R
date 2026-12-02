@@ -36,6 +36,13 @@ test_that("setupProject - studyAreaReporting makes a buffered studyArea that lat
   expect_identical(attr(out$studyArea, "buffer"), 30000)
   expect_identical(attr(out$studyArea, "bufferFrom"), "vegMod")
 
+  ## (1c) automatic creation turned off: only studyAreaReporting is returned
+  out <- withr::with_options(list(spades.studyAreaFromReporting = FALSE),
+    quietly(setupProject(name = nm, paths = c(pp, list(modulePath = mp)), packages = NULL,
+                         modules = c("fireMod", "vegMod"), studyAreaReporting = sar)))
+  expect_null(out[["studyArea"]])   # `$` would partially match studyAreaReporting
+  expect_true(!is.null(out$studyAreaReporting))
+
   ## (2) studyArea only: a message gives the buffer it must already have
   msgs <- capture_messages(suppressWarnings(
     setupProject(name = nm, paths = c(pp, list(modulePath = mp)), packages = NULL,

@@ -298,7 +298,8 @@ is also supplied, \code{studyArea} is made from it with
 \code{.studyAreaExpectsBuffer} of the modules (a value in \code{params} replaces a module's
 default, as in \code{simInit()}; \code{params} are set up first), and clipped to their
 \code{spatialExtent}. Both are returned, and arguments after it can use them, e.g.
-\verb{rasterToMatch = \{ ... studyArea ... \}}.}
+\verb{rasterToMatch = \{ ... studyArea ... \}}. \code{options(spades.studyAreaFromReporting = FALSE)}
+turns this off: only \code{studyAreaReporting} is returned.}
 }
 \value{
 \code{setupProject} will return a named list with elements \code{modules}, \code{paths}, \code{params}, and \code{times}.
