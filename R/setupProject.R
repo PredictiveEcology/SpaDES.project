@@ -220,7 +220,7 @@ NULL
 #'        reproject the `studyArea`. Default is `NULL`, i.e., no study area is built.
 #'        See examples. A `studyArea` is used as given, so it must already include the
 #'        buffer the modules need; if any module declares one (`.studyAreaExpectsBuffer`),
-#'        `setupProject()` ends with a message saying how big. To have the buffer added,
+#'        `simInit()` gives a message saying how big. To have the buffer added,
 #'        use `studyAreaReporting` instead.
 #' @param studyAreaReporting Optional. The area results are wanted for, given as for
 #'        `studyArea` (a polygon, or a list passed to `geodata::gadm`). Unless `studyArea`
@@ -922,10 +922,6 @@ setupProject <- function(name, paths, modules, packages,
 
     # `[<-` rather than modifyList: a dot that resolved to NULL is a value and stays
     dotsSUB[names(dotsLater)] <- dotsLater
-
-    ## studyArea given without studyAreaReporting: it cannot be told whether it is buffered
-    if (is.null(dotsSUB$studyAreaReporting) && !is.null(dotsSUB$studyArea) && !is.call(dotsSUB$studyArea))
-      .studyAreaBufferMessage(modules, paths, params = if (!missing(params)) params else list())
 
 
 
@@ -5316,28 +5312,6 @@ pathsOverrideIfInTemp <- function(paths, defaultsSPO, override = c("inputPath", 
          call. = FALSE)
   SpaDES.core::studyAreaFromReporting(studyAreaReporting, unname(modules), path = paths[["modulePath"]],
                                       destinationPath = paths[["inputPath"]], params = .studyAreaParams(params))
-}
-
-## setupProject() was given `studyArea` only: say what buffer the modules need it to have
-.studyAreaBufferMessage <- function(modules, paths, params = list()) {
-  if (!.hasStudyAreaFns() || !length(modules)) return(invisible())
-  b <- tryCatch(SpaDES.core::studyAreaBuffer(unname(modules), path = paths[["modulePath"]],
-                                             params = .studyAreaParams(params)),
-                error = function(e) 0)
-  unknown <- attr(b, "unknown")
-  if (b > 0)
-    messageVerbose("You supplied studyArea. The modules in this project need it to include a buffer of ",
-                   if (length(unknown)) "at least " else "",
-                   format(as.numeric(b), big.mark = ",", scientific = FALSE),
-                   " m beyond the area you want results for (largest .studyAreaExpectsBuffer: ",
-                   attr(b, "bufferFrom"), ")",
-                   if (length(unknown)) paste0("; module(s) ", paste(unknown, collapse = ", "),
-                                               " do not declare a valid .studyAreaExpectsBuffer, ",
-                                               "so the buffer they need is unknown"),
-                   ". If it does not, supply studyAreaReporting instead, ",
-                   "and setupProject() adds the buffer, or add the buffer to studyArea yourself.",
-                   verbose = getOption("spades.verboseStudyArea", 1))
-  invisible()
 }
 
 ## `params` as setupProject() holds them (a list); anything else: none

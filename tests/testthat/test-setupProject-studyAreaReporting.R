@@ -43,25 +43,6 @@ test_that("setupProject - studyAreaReporting makes a buffered studyArea that lat
   expect_null(out[["studyArea"]])   # `$` would partially match studyAreaReporting
   expect_true(!is.null(out$studyAreaReporting))
 
-  ## (2) studyArea only: a message gives the buffer it must already have
-  msgs <- capture_messages(suppressWarnings(
-    setupProject(name = nm, paths = c(pp, list(modulePath = mp)), packages = NULL,
-                 modules = c("fireMod", "vegMod"), studyArea = sar)))
-  expect_true(any(grepl("buffer of 20,000 m.*fireMod.*studyAreaReporting", msgs)))
-  msgs <- withr::with_options(list(spades.verboseStudyArea = 0), capture_messages(suppressWarnings(
-    setupProject(name = nm, paths = c(pp, list(modulePath = mp)), packages = NULL,
-                 modules = c("fireMod", "vegMod"), studyArea = sar))))
-  expect_false(any(grepl("buffer of 20,000 m", msgs)))
-  ## (2b) a module that declares no buffer: "at least", and it is named
-  dir.create(file.path(mp, "oldMod"))
-  writeLines('defineModule(sim, list(name = "oldMod", version = list(oldMod = "0.0.1"),
-    parameters = bindrows(), inputObjects = bindrows(), outputObjects = bindrows(), reqdPkgs = list()))',
-    file.path(mp, "oldMod", "oldMod.R"))
-  msgs <- capture_messages(suppressWarnings(
-    setupProject(name = nm, paths = c(pp, list(modulePath = mp)), packages = NULL,
-                 modules = c("fireMod", "oldMod"), studyArea = sar)))
-  expect_true(any(grepl("at least 20,000 m.*fireMod.*oldMod do not declare", msgs)))
-
   ## (3) both: studyArea is used as given (simInit() checks that it covers the buffered reporting area)
   out <- quietly(setupProject(name = nm, paths = c(pp, list(modulePath = mp)), packages = NULL,
                               modules = "vegMod", studyArea = sar, studyAreaReporting = sar))

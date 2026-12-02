@@ -140,7 +140,7 @@ convenience, \code{subregion = "..."}, which will be grepped with the column
 reproject the \code{studyArea}. Default is \code{NULL}, i.e., no study area is built.
 See examples. A \code{studyArea} is used as given, so it must already include the
 buffer the modules need; if any module declares one (\code{.studyAreaExpectsBuffer}),
-\code{setupProject()} ends with a message saying how big. To have the buffer added,
+\code{simInit()} gives a message saying how big. To have the buffer added,
 use \code{studyAreaReporting} instead.}
 
 \item{alreadyRun}{Optional. A run already done, archived with \code{\link[=outSaveTarUpload]{outSaveTarUpload()}}, whose
