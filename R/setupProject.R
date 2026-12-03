@@ -5311,7 +5311,7 @@ pathsOverrideIfInTemp <- function(paths, defaultsSPO, override = c("inputPath", 
     stop("studyAreaReporting needs a SpaDES.core that has studyAreaFromReporting(); please update SpaDES.core",
          call. = FALSE)
   SpaDES.core::studyAreaFromReporting(studyAreaReporting, unname(modules), path = paths[["modulePath"]],
-                                      destinationPath = paths[["inputPath"]], params = .studyAreaParams(params))
+                                      params = .studyAreaParams(params))
 }
 
 ## `params` as setupProject() holds them (a list); anything else: none
