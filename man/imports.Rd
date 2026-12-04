@@ -62,7 +62,7 @@ fileRenameOrMove(from, to)
 
 linkOrCopy(from, to, allowSymlink = FALSE)
 
-copyPackageFilesInner(Packages, fromLib, toLib)
+copyPackageFilesInner(Packages, fromLib, toLib, method = cloneMethod())
 
 .basePkgs
 

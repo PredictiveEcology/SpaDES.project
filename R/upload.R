@@ -82,9 +82,12 @@ outTar <- function(simFilename, outputFiles = character(0), runName,
   ## with a _manifest.rds. Bundle the whole directory alongside the .rds, or the
   ## reloaded simList is a shell with nothing behind its promises.
   lazyDir   <- paste0(tools::file_path_sans_ext(simFilename), "_lazy")
-  lazyFiles <- if (dir.exists(lazyDir)) dir(lazyDir, full.names = TRUE) else character(0)
+  ## Files, not folders: utils::tar() writes a folder's contents before the
+  ## plain files, which would put the simList after its sidecar's subfolders.
+  lazyFiles <- if (dir.exists(lazyDir))
+    list.files(lazyDir, recursive = TRUE, full.names = TRUE, all.files = TRUE) else character(0)
 
-  ## simFilename first: reUntar() takes the archive's first entry as the simList.
+  ## simFilename first, so a reader can stop at the first member.
   allFiles  <- unique(c(simFilename, lazyFiles, outputFiles))
   tarball     <- file.path(tarDir, paste0(runName, ".tar.gz"))
   tar(tarball, files = allFiles,
