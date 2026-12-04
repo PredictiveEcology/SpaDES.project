@@ -55,7 +55,11 @@ Default \code{NULL} (all localhost).}
 \item{n_workers}{Integer. Number of worker panes to spawn. With \code{.group} in the queue, a
 named vector dedicates panes to groups (\code{c(fit = 1, 2)}: one for \code{fit}, two for any
 group); see \link{experimentGroups}. Defaults to \code{length(cores)}
-if \code{cores} is supplied, otherwise \code{4}.}
+if \code{cores} is supplied, otherwise \code{4}. Each pane gets a tmux \verb{@label} saying what it is:
+\verb{launcher: <queue file>}, \code{monitor: cluster}, \verb{sync: Google Sheet}, and for a local worker
+\verb{<runName>: <status>}, updated at each claim and job end. Show it in the pane border with,
+in \verb{~/.tmux.conf}: \verb{set -g pane-border-status top} and
+\verb{set -g pane-border-format " #\{pane_index\}: #\{?@label,#\{@label\},#\{pane_title\}\} "}.}
 
 \item{delay_after_split}{Numeric. Seconds to wait after each \code{split-window}. Default \code{2}.}
 

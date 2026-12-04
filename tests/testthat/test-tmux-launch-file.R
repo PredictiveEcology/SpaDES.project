@@ -69,6 +69,9 @@ test_that("experimentTmux types one short command per pane, which starts the sam
   pids <- function() list.files(outdir, "^pid_")
   expect_true(wait_for(function() length(pids()) == 1L, timeout_s = 120))
 
+  ## the launching pane is labelled with its queue (@label, which a pane-border-format can show)
+  expect_equal(trimws(tm("display", "-p", "-t", pane0, "#{@label}")$stdout), "launcher: queue.rds")
+
   ## What up-arrow, Enter types: the same command, in a shell. Put the job back and run it in a new pane.
   q <- readRDS(queue); q$status <- "PENDING"; saveRDS(q, queue)
   pane2 <- trimws(tm("split-window", "-d", "-P", "-F", "#{pane_id}", "-t", "t")$stdout)

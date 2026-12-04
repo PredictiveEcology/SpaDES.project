@@ -660,7 +660,11 @@ tmuxSetMouse <- function(on = TRUE) {
 #' @param n_workers Integer. Number of worker panes to spawn. With `.group` in the queue, a
 #'   named vector dedicates panes to groups (`c(fit = 1, 2)`: one for `fit`, two for any
 #'   group); see [experimentGroups]. Defaults to `length(cores)`
-#'   if `cores` is supplied, otherwise `4`.
+#'   if `cores` is supplied, otherwise `4`. Each pane gets a tmux `@label` saying what it is:
+#'   `launcher: <queue file>`, `monitor: cluster`, `sync: Google Sheet`, and for a local worker
+#'   `<runName>: <status>`, updated at each claim and job end. Show it in the pane border with,
+#'   in `~/.tmux.conf`: `set -g pane-border-status top` and
+#'   `set -g pane-border-format " #{pane_index}: #{?@label,#{@label},#{pane_title}} "`.
 #' @param delay_after_split Numeric. Seconds to wait after each `split-window`. Default `2`.
 #' @param delay_after_layout Numeric. Seconds to wait after `select-layout`. Default `0.2`.
 #' @param delay_between_R_start Numeric. Seconds to wait after starting R in each pane.
@@ -1195,6 +1199,7 @@ experimentTmux <- function(df,
       # 4. Launch in the new pane
       .tmux_run("select-layout", "-t", target_win, "tiled")
       .tmux_run("select-pane", "-t", mon_id, "-T", "Cluster_Monitor")
+      .tmuxSetLabel(mon_id, "monitor: cluster")
       
       .tmux_send_rscript(mon_id, mon_cmd, file.path(activeRunningPath, "cluster_monitor.R"))
       
@@ -1232,6 +1237,7 @@ experimentTmux <- function(df,
 
         # 4. Label the pane for clarity
         .tmux_run("select-pane", "-t", sync_pane_id, "-T", "GSheet_Sync")
+        .tmuxSetLabel(sync_pane_id, "sync: Google Sheet")
       }
     }
     
@@ -1541,8 +1547,10 @@ experimentTmux <- function(df,
         # tests time out with no output files. R_BROWSER / R_PDFVIEWER are
         # set to "false" by check and cause noise on first plot.
         .tmux_send_launcher(worker_ids[i], paste("exec", .localWorkerRCmd(local_script)), launcher)
+        .tmuxSetLabel(worker_ids[i], sprintf("worker %d: waiting for a run", i))
       }
     }  # end merged loop
+    .tmuxSetLabel(Sys.getenv("TMUX_PANE"), paste0("launcher: ", basename(queue_path)))
 
     if (length(worker_ids) < n_workers)
       stop(sprintf("Expected %d new worker panes, found %d.", n_workers, length(worker_ids)))
@@ -1729,6 +1737,7 @@ tmuxRunNextWorker <- function(queue_path, global_path,
           processx::run("tmux", c("select-pane", "-t", PANE, "-T", .pane_title),
                         echo_cmd = FALSE, echo = FALSE, error_on_status = FALSE)
       }
+      .tmuxSetLabel(PANE, paste0(runName, ": ", txtRunning))
     }, silent = TRUE)
     
     # Heartbeat: write directly to GS
@@ -1784,6 +1793,7 @@ tmuxRunNextWorker <- function(queue_path, global_path,
     message("[", now, "] Job finished: ", runName, "  outcome=", outcome)
 
     .gs_record_job_end(ss_id, sheet_row, row_i, col_pos, queue_path, outcome, on_interrupt, lastErr)
+    .tmuxSetLabel(PANE, paste0(runName, ": ", .jobEndUpdates(outcome, on_interrupt, txtRunning)$status))
     .guard_env$done <- TRUE   # disarm the reg.finalizer quit() guard
     return(outcome)
   }
@@ -1868,6 +1878,7 @@ tmuxRunNextWorker <- function(queue_path, global_path,
         processx::run("tmux", c("select-pane", "-t", PANE, "-T", .pane_title),
                       echo_cmd = FALSE, echo = FALSE, error_on_status = FALSE)
     }
+    .tmuxSetLabel(PANE, paste0(runName, ": ", txtRunning))
   }, silent = TRUE)
 
   
@@ -1933,6 +1944,7 @@ tmuxRunNextWorker <- function(queue_path, global_path,
   q <- .applyJobEnd(q, i, outcome, on_interrupt, lastErr)
   .queue_write(q, queue_path)
   filelock::unlock(lck)
+  .tmuxSetLabel(PANE, paste0(runName, ": ", q$status[i]))
   # if (!is.null(hb_thread)) try(tools::pskill(hb_thread$pid), silent = TRUE)
   outcome
 }
@@ -2472,6 +2484,15 @@ tmuxSetPaneTitle <- function(oldTitle, newTitle) {
 
 #' @keywords internal
 #' @noRd
+## Set pane `pane`'s `@label`. A `pane-border-format` such as
+## `#{?@label,#{@label},#{pane_title}}` shows it in place of the title, which R's title
+## escapes and other programs overwrite. Only for a pane of the local tmux server; never errors.
+.tmuxSetLabel <- function(pane, label) {
+  if (!nzchar(pane) || !nzchar(Sys.getenv("TMUX"))) return(invisible())
+  try(.tmux_run("set-option", "-p", "-t", pane, "@label", label), silent = TRUE)
+  invisible()
+}
+
 .tmux_run <- function(...) {
   if (!requireNamespace("processx", quietly = TRUE)) {
     stop("Package 'processx' is required. Install it with install.packages('processx').", call. = FALSE)
