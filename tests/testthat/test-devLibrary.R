@@ -1,29 +1,6 @@
 ## Per-job libraries: an install builds a new dev library beside the frozen stable one, and a job is
 ## given c(<dev>, <stable>). Tiny local packages, installed with R CMD INSTALL; no network.
 
-mkTinyPkg <- function(name, version, root = withr::local_tempdir(.local_envir = parent.frame())) {
-  src <- file.path(root, paste0(name, "_", version), name)
-  dir.create(file.path(src, "R"), recursive = TRUE)
-  writeLines(c(paste0("Package: ", name), paste0("Version: ", version), "Title: Tiny",
-               "Description: Tiny.", "License: GPL-3", "Authors@R: person('A', 'B', role = c('aut', 'cre'), email = 'a@b.c')"),
-             file.path(src, "DESCRIPTION"))
-  writeLines(paste0("export(f_", name, ")"), file.path(src, "NAMESPACE"))
-  writeLines(sprintf("f_%s <- function() '%s'", name, version), file.path(src, "R", "f.R"))
-  src
-}
-
-installTiny <- function(srcs, lib) {
-  for (s in srcs) {
-    st <- system2(file.path(R.home("bin"), "R"),
-                  c("CMD", "INSTALL", "--no-docs", "--no-test-load", "-l", shQuote(lib), shQuote(s)),
-                  stdout = FALSE, stderr = FALSE)
-    if (st != 0L) stop("R CMD INSTALL failed for ", s)
-  }
-}
-## Also the installFun given to newDevLibrary() (`packages` are source directories here). It is sent
-## to another process, so it carries nothing of the test's environment.
-environment(installTiny) <- globalenv()
-
 mkStable <- function(envir = parent.frame()) {
   root <- withr::local_tempdir(.local_envir = envir)
   stable <- file.path(root, "packages", "4.6")
@@ -32,7 +9,6 @@ mkStable <- function(envir = parent.frame()) {
   normalizePath(stable)
 }
 
-inodeOf <- function(p) as.numeric(fs::file_info(p)$inode)
 versionIn <- function(pkg, lib) unname(read.dcf(file.path(lib, pkg, "DESCRIPTION"), "Version")[1, 1])
 
 test_that("newDevLibrary builds a new library beside stable and leaves the previous one as it was", {
@@ -69,8 +45,40 @@ test_that("newDevLibrary builds a new library beside stable and leaves the previ
   expect_identical(inodeOf(rdbA1), inoA1)
   expect_identical(unname(tools::md5sum(rdbA1)), md5A1)
   expect_false(identical(inodeOf(file.path(dev2, "tinyA", "R", "tinyA.rdb")), inoA1))
-  ## the unchanged package is the same files, linked
-  expect_identical(inodeOf(file.path(dev2, "tinyB", "R", "tinyB.rdb")), inoB1)
+  ## the unchanged package is a copy: other inode (never a hard link, 2026-11-25), as in the other files
+  expect_false(identical(inodeOf(file.path(dev2, "tinyB", "R", "tinyB.rdb")), inoB1))
+  expect_identical(unname(tools::md5sum(file.path(dev2, "tinyB", "R", "tinyB.rdb"))),
+                   unname(tools::md5sum(rdbB1)))
+})
+
+test_that("newDevLibrary seeds the new library by copying: no shared inode, link count 1, loads, only dev packages", {
+  skip_if_not_installed("callr")
+  skip_if_not_installed("fs")
+  skip_on_os("windows")
+  stable <- mkStable()
+  devRoot <- paste0(stable, "_dev")
+  dev1 <- newDevLibrary(c(mkTinyPkg("tinyA", "1.0.0"), mkTinyPkg("tinyB", "1.0.0")),
+                        stable = stable, devRoot = devRoot, installFun = installTiny, verbose = 0)[1]
+  dev2 <- newDevLibrary(mkTinyPkg("tinyA", "2.0.0"), stable = stable, devRoot = devRoot,
+                        installFun = installTiny, verbose = 0)[1]
+  expect_false(identical(dev1, dev2))
+  files1 <- list.files(file.path(dev1, "tinyB"), recursive = TRUE, all.files = TRUE)
+  files2 <- list.files(file.path(dev2, "tinyB"), recursive = TRUE, all.files = TRUE)
+  expect_setequal(files2, files1)
+  p1 <- file.path(dev1, "tinyB", files1); p2 <- file.path(dev2, "tinyB", files1)
+  expect_false(any(inodeOf(p1) %in% inodeOf(p2)))
+  expect_true(all(fs::file_info(p1)$hard_links == 1L))
+  expect_true(all(fs::file_info(p2)$hard_links == 1L))
+  ## truncating a file in place in the previous library (the 2026-11-25 incident) leaves the new one whole
+  rdb1 <- file.path(dev1, "tinyB", "R", "tinyB.rdb"); rdb2 <- file.path(dev2, "tinyB", "R", "tinyB.rdb")
+  size2 <- file.size(rdb2)
+  cat("", file = rdb1)
+  expect_identical(file.size(rdb2), size2)
+  expect_gt(size2, 0)
+  ## only the dev packages, and the new library loads
+  expect_setequal(basename(SpaDES.project:::.packageDirs(dev2)), c("tinyA", "tinyB"))
+  expect_identical(callr::r(function() { loadNamespace("tinyA"); tinyA::f_tinyA() }, libpath = c(dev2, stable)), "2.0.0")
+  expect_identical(callr::r(function() tinyS::f_tinyS(), libpath = c(dev2, stable)), "1.0.0")
 })
 
 test_that("newDevLibrary with nothing to install keeps the current library and leaves no directory", {
@@ -124,6 +132,29 @@ test_that(".removeDevLibrary warns when a directory cannot be removed", {
   expect_warning(SpaDES.project:::.removeDevLibrary(d), "Could not remove")
 })
 
+test_that("newDevLibrary makes the new library current when it updates a dev package to stable's copy", {
+  ## 2026-12-04: setupProject() had installed tinyA 2.0.0 into stable; the dev library had 1.0.0. The install
+  ## put stable's copy of 2.0.0 into the new library, which then did not count as installed, and the old dev
+  ## library, whose 1.0.0 shadows stable's 2.0.0, stayed current
+  skip_if_not_installed("callr")
+  skip_on_os("windows")
+  stable <- mkStable()
+  devRoot <- paste0(stable, "_dev")
+  old <- newDevLibrary(mkTinyPkg("tinyA", "1.0.0"), stable = stable, devRoot = devRoot,
+                       installFun = installTiny, verbose = 0)
+  installTiny(mkTinyPkg("tinyA", "2.0.0"), stable)
+  copyFromStable <- function(packages, libPath) {
+    stable <- .libPaths()[2]
+    unlink(file.path(libPath, packages), recursive = TRUE)
+    file.copy(file.path(stable, packages), libPath, recursive = TRUE, copy.date = TRUE)
+  }
+  environment(copyFromStable) <- globalenv()
+  libs <- newDevLibrary("tinyA", stable = stable, devRoot = devRoot, installFun = copyFromStable, verbose = 0)
+  expect_false(identical(libs[1], old[1]))
+  expect_identical(currentDevLibrary(stable, devRoot), libs)
+  expect_identical(callr::r(function() tinyA::f_tinyA(), libpath = libs), "2.0.0")
+})
+
 test_that("newDevLibrary's default install sees what stable already has and installs nothing", {
   skip_if_not_installed("callr")
   skip_on_os("windows")
@@ -132,7 +163,7 @@ test_that("newDevLibrary's default install sees what stable already has and inst
   devRoot <- paste0(stable, "_dev")
   ## A project's stable library has pak, which Require uses; without it Require links pak into the new library
   if (requireNamespace("pak", quietly = TRUE))
-    SpaDES.project:::linkOrCopyFiles(find.package("pak"), toBaseDir = stable)
+    file.copy(find.package("pak"), stable, recursive = TRUE)
   withr::local_options(repos = c(CRAN = "https://cloud.r-project.org"))
   expect_identical(newDevLibrary("tinyS (>= 0.5)", stable = stable, devRoot = devRoot, verbose = 0), stable)
   expect_length(list.dirs(devRoot, recursive = FALSE), 0L)
@@ -264,4 +295,19 @@ test_that("setupPaths() does not start a scan of the cache", {
   suppressWarnings(setupPaths(paths = list(projectPath = prj, cachePath = file.path(prj, "cache"), modulePath = "modules"),
                               verbose = -2))
   expect_false(started)
+})
+
+test_that("newDevLibrary stops when the seed copy fails, and leaves no new dev library", {
+  skip_if_not_installed("callr")
+  skip_on_os("windows")
+  stable <- mkStable()
+  devRoot <- paste0(stable, "_dev")
+  libs <- newDevLibrary(mkTinyPkg("tinyA", "1.0.0"), stable = stable, devRoot = devRoot,
+                        installFun = installTiny, verbose = 0)
+  before <- list.files(devRoot, all.files = TRUE, no.. = TRUE)
+  testthat::local_mocked_bindings(copyPackageFilesInner = function(Packages, fromLib, toLib) lapply(Packages, function(p) FALSE))
+  expect_error(newDevLibrary(mkTinyPkg("tinyB", "1.0.0"), stable = stable, devRoot = devRoot,
+                             installFun = installTiny, verbose = 0), "could not copy")
+  expect_identical(list.files(devRoot, all.files = TRUE, no.. = TRUE), before)
+  expect_identical(currentDevLibrary(stable, devRoot), libs)
 })

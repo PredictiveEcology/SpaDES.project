@@ -3729,12 +3729,13 @@ setupSpaDES.ProjectDeps <- function(paths,
   if (length(needCopy)) {
     pkgs <- names(depsAlreadyInstalled)[needCopy]
     messageVerbose("Copying ", paste(pkgs, collapse = ", "), " packages to ",
-                   paths[["packagePath"]], "", verbose = verbose)
+                   paths[["packagePath"]][1], "", verbose = verbose)
 
+    # a packagePath of several paths: the first is the new, writable library
     Map(pkg = pkgs, from = nsPaths[needCopy], function(pkg, from) {
-      isInstalled <- file.exists(file.path(from, pkg, "INDEX"))
+      isInstalled <- file.exists(file.path(from, pkg, "Meta", "package.rds"))
       if (isInstalled)
-        copyPackages(pkg, from = from, to = paths[["packagePath"]], verbose = 0)
+        copyPackages(pkg, from = from, to = paths[["packagePath"]][1], verbose = 0)
     })
     messageVerbose("If you have difficulties, please restart R", verbose = verbose)
   }
@@ -3992,22 +3993,23 @@ stop_quietly <- function(mess) {
 }
 
 
+# Copies, never hard-links: a hard link shares one file between libraries, so a file damaged in
+# place in the user's library was damaged in every project library too (2026-11-25).
+# Require copies into a 00CLONE-* folder in `to`, then renames, so a failed copy leaves no
+# partial package folder.
 copyPackages <- function(pkgs, from = .libPaths()[1], to, verbose) {
   messageVerbose("Copying ", paste(pkgs, collapse = ", "), " packages to ",
                  to, "", verbose = verbose)
 
   if (!identical(normPath(from), to) &&
-      (!identical(dirname(normPath(from)), to)))
-    for (pkg in pkgs) {
-      pkgDir <- file.path(from, pkg)
-      de <- dir.exists(pkgDir)
-      pkgDir <- pkgDir[de][1]
-      files1 <- dir(pkgDir, all.files = TRUE, recursive = TRUE)
-      newFiles <- file.path(to, pkg, files1)
-      lapply(unique(dirname(newFiles)), dir.create, recursive = TRUE, showWarnings = FALSE)
-      oldFiles <- file.path(pkgDir, files1)
-      linkOrCopy(oldFiles, newFiles)
-    }
+      (!identical(dirname(normPath(from)), to))) {
+    copied <- copyPackageFilesInner(pkgs, fromLib = from, toLib = to)
+    failed <- pkgs[!unlist(copied)]
+    if (length(failed))
+      warning("Could not copy ", paste(failed, collapse = ", "), " from ", from, " into ", to,
+              call. = FALSE)
+  }
+  invisible()
 }
 
 
@@ -4388,69 +4390,6 @@ studyAreaName2 <- function(projectPath, studyArea = NULL, rasterToMatch = NULL,
   params
 
 }
-
-
-## Fewest trailing path segments that make `paths` mutually distinct, returned
-## as relative paths. Terminates by construction: bounded by the longest path,
-## and a single path needs no disambiguation.
-.uniqueTrailingPath <- function(paths) {
-  segs <- strsplit(paths, .Platform$file.sep, fixed = TRUE)
-  segs <- lapply(segs, function(s) s[nzchar(s)])
-  joinLast <- function(n) {
-    vapply(segs, function(s) paste(utils::tail(s, n), collapse = "/"), character(1))
-  }
-  n <- 1L
-  maxN <- max(c(1L, lengths(segs)))
-  while (n < maxN && anyDuplicated(joinLast(n))) n <- n + 1L
-  joinLast(n)
-}
-
-linkOrCopyFiles <- function(fromDirs, toBaseDir = tempfile(), fromFilesList, toFilesList) {
-
-  if (missing(fromFilesList)) {
-    dirCreated <- dir.create(toBaseDir, showWarnings = FALSE, recursive = TRUE)
-
-    # Destination sub-path for each source directory: the fewest trailing path
-    # segments that tell them apart. file.copy() semantics -- the destination
-    # has to preserve enough of the source path to stay distinct.
-    #
-    # The previous loop climbed to an ANCESTOR's basename instead, which both
-    # discards path information (/x/mod/sub and /y/mod/sub staged as x/ and y/,
-    # losing mod/sub) and could not terminate: it re-derived from `fromDirs`
-    # every pass, so it only ever reached one level up, and any collision that
-    # survived that level spun forever.
-    fromDirsRel <- .uniqueTrailingPath(fromDirs)
-
-    fromFilesList <- lapply(fromDirs, function(path) dir(path, recursive = TRUE, full.names = TRUE))
-    filesRel <- lapply(fromDirs, function(path) dir(path, recursive = TRUE, full.names = FALSE))
-    dirsToCreateRel <- Map(fls = filesRel, drs = fromDirsRel, function(fls, drs) {
-      dtc <- file.path(drs, unique(dirname(fls)))
-    })
-    dirsToCreateAbs <- Map(dtc = dirsToCreateRel, function(dtc) {
-      file.path(toBaseDir, dtc)
-    })
-    toFilesList <- Map(flsRel = filesRel, drs = fromDirsRel, function(flsRel, drs) {
-      file.path(toBaseDir, drs, flsRel)})
-
-  } else {
-    dirsToCreateAbs <- dirname(unique(unlist(toFilesList)))
-  }
-
-  Map(dtc = unlist(dirsToCreateAbs), function(dtc) dir.create(dtc, showWarnings = FALSE, recursive = TRUE))
-
-  Map(fls = fromFilesList, newFls = toFilesList, function(fls, newFls) {
-    done <- NULL
-    if (length(fls)) {
-      done <- suppressWarnings(file.link(fls, newFls))
-      if (any(!done))
-        done[!done] <- file.copy(fls[!done], newFls[!done], overwrite = TRUE)
-    }
-    done
-  })
-
-  list(fromFilesList = fromFilesList, toFilesList = toFilesList)
-}
-
 
 
 checkGithubComCreateOrClone <- function(gitUserName, name, paths, verbose) {

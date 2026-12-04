@@ -13,7 +13,11 @@
 #' [reIndex()] fetches the `<runName>_index.rds` written beside the tarball by [tarIndex()];
 #' [reGetMember()] uses it to fetch a single member.
 #'
-#' @param gFile A Google Drive `dribble` row, file id, or URL for the **tarball**.
+#' @param gFile A Google Drive `dribble` row, file id, or URL for the **tarball**, or the
+#'   https URL of a tarball in a public S3 folder (see [outUpload()]; [archiveLocation()]
+#'   returns the right one for a ledger row). A public URL is read with plain `Range`
+#'   requests and needs no Google sign-in; its index is the URL with the tarball's name
+#'   replaced by `<runName>_index.rds`.
 #' @param destDir Directory for the downloaded index. Default [tempdir()].
 #'
 #' @return `reIndex()`: a `data.frame` with `name`, `offset` and `size`, one row
@@ -22,15 +26,22 @@
 #' @seealso [reGetMember()], [outTar()], [reGetUntarLoad()]
 #' @export
 reIndex <- function(gFile, destDir = tempdir()) {
+  if (.isPublicUrl(gFile)) {
+    reproducible::.requireNamespace("httr", stopOnFALSE = TRUE)
+    idxName <- .indexName(basename(gFile))
+    f <- file.path(destDir, idxName)
+    resp <- httr::GET(paste0(dirname(gFile), "/", idxName), httr::write_disk(f, overwrite = TRUE))
+    if (httr::status_code(resp) >= 400L)
+      .noIndex(basename(gFile), idxName)
+    return(readRDS(f))
+  }
   reproducible::.requireNamespace("googledrive", stopOnFALSE = TRUE)
   d <- .driveFile(gFile)
   idxName <- .indexName(d$name)
   parent <- googledrive::drive_reveal(d, "parent")$id_parent[[1]]
   hits <- googledrive::drive_ls(googledrive::as_id(parent), pattern = idxName, n_max = Inf)
   if (!NROW(hits))
-    stop("No index found for ", d$name, "; expected '", idxName,
-         "' beside it. Only archives written with an index can be read this way.",
-         call. = FALSE)
+    .noIndex(d$name, idxName)
   f <- file.path(destDir, idxName)
   ## `verbose` is deprecated in googledrive >= 2.0; quiet it locally instead
   googledrive::with_drive_quiet(
@@ -54,9 +65,12 @@ reIndex <- function(gFile, destDir = tempdir()) {
 #' @rdname reIndex
 #' @export
 reGetMember <- function(gFile, member, index = NULL, file = NULL, progress = NULL) {
-  reproducible::.requireNamespace("googledrive", stopOnFALSE = TRUE)
   reproducible::.requireNamespace("httr", stopOnFALSE = TRUE)
-  d <- .driveFile(gFile)
+  isUrl <- .isPublicUrl(gFile)
+  if (!isUrl) {
+    reproducible::.requireNamespace("googledrive", stopOnFALSE = TRUE)
+    d <- .driveFile(gFile)
+  }
   if (is.null(index)) index <- reIndex(gFile)
 
   i <- which(index$name == member)
@@ -69,13 +83,14 @@ reGetMember <- function(gFile, member, index = NULL, file = NULL, progress = NUL
   ## Byte range for exactly this member. -1 because Range is inclusive.
   from <- index$offset[[i]]
   to <- from + index$size[[i]] - 1
-  url <- paste0("https://www.googleapis.com/drive/v3/files/", d$id, "?alt=media")
+  url <- if (isUrl) gFile else paste0("https://www.googleapis.com/drive/v3/files/", d$id, "?alt=media")
+  token <- if (isUrl) NULL else googledrive::drive_token()
   ## A large member can take tens of seconds. Show a progress bar when there is
   ## someone to see it, so the wait is visibly a transfer rather than a hang.
   prog <- if (isTRUE(progress) ||
               (is.null(progress) && interactive() && index$size[[i]] > 5e6))
     httr::progress() else NULL
-  resp <- httr::GET(url, googledrive::drive_token(),
+  resp <- httr::GET(url, token,
                     httr::add_headers(Range = sprintf("bytes=%s-%s",
                                                       format(from, scientific = FALSE),
                                                       format(to, scientific = FALSE))),
@@ -97,6 +112,11 @@ reGetMember <- function(gFile, member, index = NULL, file = NULL, progress = NUL
   ## saveRDS() used (gzip, bzip2, xz, none) is handled by readRDS() itself.
   if (is.null(file)) readRDS(out) else out
 }
+
+## The error both reIndex() branches give when `<runName>_index.rds` is not beside the tarball.
+.noIndex <- function(tarName, idxName)
+  stop("No index found for ", tarName, "; expected '", idxName,
+       "' beside it. Only archives written with an index can be read this way.", call. = FALSE)
 
 ## A one-row dribble for a dribble / id / URL.
 .driveFile <- function(gFile) {
@@ -121,6 +141,20 @@ reGetMember <- function(gFile, member, index = NULL, file = NULL, progress = NUL
   p
 }
 
+## The simList among an archive's members: the .rds whose own
+## `<name>_lazy/_manifest.rds` is also a member. outTar() writes it first, but
+## archives written before 1.2.0.9050 have it after the files in its `_lazy`
+## subfolders: utils::tar() writes a folder's contents before the plain files.
+## An archive without a lazy sidecar has the simList first.
+.simListMember <- function(members) {
+  man <- grep("_lazy/_manifest\\.rds$", members, value = TRUE)
+  ix <- which(members %in% paste0(sub("_lazy/_manifest\\.rds$", "", man), ".rds"))
+  if (length(ix) > 1L)
+    stop("More than one simList in the archive: ", paste(basename(members[ix]), collapse = ", "),
+         call. = FALSE)
+  if (length(ix)) ix else 1L
+}
+
 ## Load one simList whose objects stay remote. The shell, the manifest and the
 ## output files are fetched now -- the outputs because they are read anyway, and
 ## because `outputs(sim)$file` must point at real paths for downstream code.
@@ -128,14 +162,13 @@ reGetMember <- function(gFile, member, index = NULL, file = NULL, progress = NUL
 .reLoadRemoteOne <- function(gFile, pathRemap = NULL, projectPath = getwd(),
                              parse = TRUE, verbose = TRUE, outputsPattern = NULL) {
   idx <- reIndex(gFile)
-  ## outTar() writes the simList first, and reUntar() relies on that too.
   ## Derive the sidecar directory from the shell's own name, exactly as
   ## loadSimList() does. A looser pattern such as "[^/]+_lazy/" is wrong: the
   ## shell's PARENT directory is itself often named `<rep>_lazy`, so the shell
   ## gets misclassified as one of its own sidecar objects.
-  shellIx <- 1L
+  shellIx <- .simListMember(idx$name)
   if (!grepl("\\.rds$", idx$name[shellIx]))
-    stop("First archive member is not the simList: ", basename(idx$name[shellIx]),
+    stop("Cannot find the simList in the archive; its first member is ", basename(idx$name[shellIx]),
          call. = FALSE)
   lazyDirName <- paste0(tools::file_path_sans_ext(basename(idx$name[shellIx])), "_lazy")
   isSide <- grepl(paste0("(^|/)", lazyDirName, "/"), idx$name)
