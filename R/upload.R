@@ -82,9 +82,12 @@ outTar <- function(simFilename, outputFiles = character(0), runName,
   ## with a _manifest.rds. Bundle the whole directory alongside the .rds, or the
   ## reloaded simList is a shell with nothing behind its promises.
   lazyDir   <- paste0(tools::file_path_sans_ext(simFilename), "_lazy")
-  lazyFiles <- if (dir.exists(lazyDir)) dir(lazyDir, full.names = TRUE) else character(0)
+  ## Files, not folders: utils::tar() writes a folder's contents before the
+  ## plain files, which would put the simList after its sidecar's subfolders.
+  lazyFiles <- if (dir.exists(lazyDir))
+    list.files(lazyDir, recursive = TRUE, full.names = TRUE, all.files = TRUE) else character(0)
 
-  ## simFilename first: reUntar() takes the archive's first entry as the simList.
+  ## simFilename first, so a reader can stop at the first member.
   allFiles  <- unique(c(simFilename, lazyFiles, outputFiles))
   tarball     <- file.path(tarDir, paste0(runName, ".tar.gz"))
   tar(tarball, files = allFiles,
@@ -183,30 +186,42 @@ tarIndex <- function(tarball) {
 }
 
 
-#' Upload a file to Google Drive
+#' Upload a file to Google Drive or a public S3 folder
 #'
 #' @description
 #' Uploads a local file (typically a tarball produced by [outTar()]) to a
-#' Google Drive folder via [googledrive::drive_upload()].
+#' Google Drive folder via [googledrive::drive_upload()], or, when `gFolder` is
+#' an https URL that is not a Google URL, to a public S3 folder (Arbutus object
+#' storage) with the `rclone` command line tool.
 #'
 #' @param tarball Character scalar. Path to the local file to upload.
 #' @param gFolder A Google Drive folder identifier accepted by
 #'   [googledrive::drive_upload()]  -- a `dribble`, a Drive URL, or a bare
-#'   folder ID from [googledrive::as_id()].
+#'   folder ID from [googledrive::as_id()]. Or the URL of a public S3 folder,
+#'   `https://<host>/<project>:<bucket>/<prefix>` (e.g.
+#'   `https://object-arbutus.alliancecan.ca/<project>:predictiveecology/nrvRuns`).
+#'   Then the files are copied with `rclone copyto <file> <remote>:<bucket>/<prefix>/<name>
+#'   --s3-acl public-read`, where `<remote>` is `getOption("SpaDES.project.rcloneRemote")`
+#'   (no default) and `rclone` is found on the `PATH`. A failing `rclone` is an error, and so is
+#'   a public copy whose `content-length` differs from the local file's size.
 #' @param overwrite Logical. Overwrite an existing file of the same name in
 #'   the Drive folder.  Default `TRUE`.
 #' @param cleanup Logical. Delete the local tarball after a successful upload.
 #'   Default `FALSE`.
 #'
 #' @return Invisibly returns the `dribble` returned by
-#'   [googledrive::drive_upload()] for the tarball. If `<runName>_index.rds`
-#'   (from [tarIndex()]) is beside the tarball it is uploaded to the same folder.
+#'   [googledrive::drive_upload()] for the tarball. For a public S3 folder, a list
+#'   with `id = NA_character_` and `url`, the public URL of the tarball. If
+#'   `<runName>_index.rds` (from [tarIndex()]) is beside the tarball it is uploaded
+#'   to the same folder.
 #' @seealso [outSave()], [outTar()], [outSaveTarUpload()]
 #' @export
 outUpload <- function(tarball, gFolder, overwrite = TRUE, cleanup = FALSE) {
   if (is.null(gFolder))
     stop("gFolder must be supplied for Google Drive upload.", call. = FALSE)
-  
+  if (.isPublicUrl(gFolder))
+    return(invisible(.outUploadS3(tarball, gFolder, cleanup = cleanup)))
+
   # Sometimes the tempdir() is deleted for one reason or another
   tempdir(check = TRUE)
   
@@ -232,6 +247,56 @@ outUpload <- function(tarball, gFolder, overwrite = TRUE, cleanup = FALSE) {
 }
 
 
+## An https URL that is not a Google one: a public S3 object or folder.
+.isPublicUrl <- function(x)
+  is.character(x) & grepl("^https?://", x) & !grepl("^https?://[^/]*google\\.com(/|$)", x)
+
+## `<remote>:<bucket/prefix>` for the public folder URL `https://<host>/<project>:<bucket>/<prefix>`.
+.s3Folder <- function(gFolder) {
+  p <- sub("^https?://[^/]+/[^/:]+:", "", sub("/+$", "", gFolder))
+  if (identical(p, sub("/+$", "", gFolder)))
+    stop("A public S3 folder URL must look like https://<host>/<project>:<bucket>/<prefix>, not '",
+         gFolder, "'.", call. = FALSE)
+  p
+}
+
+.outUploadS3 <- function(tarball, gFolder, cleanup = FALSE) {
+  remote <- getOption("SpaDES.project.rcloneRemote")
+  if (is.null(remote) || !nzchar(remote))
+    stop("Uploading to a public S3 folder needs the name of the rclone remote: ",
+         "set options(SpaDES.project.rcloneRemote = \"<remote>\").", call. = FALSE)
+  rclone <- unname(Sys.which("rclone"))
+  if (!nzchar(rclone))
+    stop("Uploading to a public S3 folder needs the rclone command line tool, but `rclone` is not on the PATH.",
+         call. = FALSE)
+  reproducible::.requireNamespace("httr", stopOnFALSE = TRUE)
+  folder <- .s3Folder(gFolder)
+  base <- sub("/+$", "", gFolder)
+  idxFile <- file.path(dirname(tarball), .indexName(basename(tarball)))
+  for (f in c(tarball, if (file.exists(idxFile)) idxFile)) {
+    ## without --s3-acl public-read the object is private (403)
+    status <- system2(rclone, c("copyto", shQuote(f),
+                                shQuote(paste0(remote, ":", folder, "/", basename(f))),
+                                "--s3-acl", "public-read"))
+    if (!identical(status, 0L))
+      stop("rclone failed (exit status ", status, ") uploading ", basename(f), " to ", remote, ":", folder,
+           call. = FALSE)
+    message("Uploaded ", basename(f), " to ", base)
+  }
+  url <- paste0(base, "/", basename(tarball))
+  len <- httr::headers(httr::HEAD(url))[["content-length"]]
+  if (!identical(as.numeric(len), as.numeric(file.size(tarball))))
+    stop("The public copy of ", basename(tarball), " has content-length ",
+         if (is.null(len)) "NULL" else len, ", but the local file is ", file.size(tarball),
+         " bytes: the upload is incomplete or not public.", call. = FALSE)
+  if (isTRUE(cleanup)) {
+    unlink(c(tarball, if (file.exists(idxFile)) idxFile))
+    message("Deleted local tarball: ", tarball)
+  }
+  list(id = NA_character_, url = url)
+}
+
+
 #' Save, tar, and upload a SpaDES simulation to Google Drive
 #'
 #' @description
@@ -252,7 +317,8 @@ outUpload <- function(tarball, gFolder, overwrite = TRUE, cleanup = FALSE) {
 #'   the row's geometry. Required when `ledger` is given.
 #' @param scenario Named list; each element becomes a column of the ledger row.
 #'
-#' @return Invisibly returns the `dribble` from [googledrive::drive_upload()].
+#' @return Invisibly returns what [outUpload()] returns: the `dribble` from
+#'   [googledrive::drive_upload()], or for a public S3 folder a list with `id` (`NA`) and `url`.
 #' @seealso [outSave()], [outTar()], [outUpload()], [outLedgerRow()]
 #' @export
 outSaveTarUpload <- function(runName, sim, gFolder = NULL, simFilename = NULL,
@@ -287,6 +353,7 @@ outSaveTarUpload <- function(runName, sim, gFolder = NULL, simFilename = NULL,
     reproducible::CacheGeoWrite(
       ledger,
       outLedgerRow(runName, driveId = result$id,
+                   url = if (is.null(result[["url"]])) NA_character_ else result[["url"]],
                    saveTimes = SpaDES.core::outputs(sim)$saveTime,
                    area = area, outputPath = dirname(simFilename),
                    scenario = scenario))
@@ -324,19 +391,42 @@ outSaveTarUpload <- function(runName, sim, gFolder = NULL, simFilename = NULL,
 #'   members under its own folder.
 #' @param scenario Named list; each element becomes a column.
 #' @param uploaded Time of the upload. Default [Sys.time()].
+#' @param url The public URL of the uploaded tarball when it is in a public S3
+#'   folder (see [outUpload()]); `NA` for a Google Drive archive. Ledgers written
+#'   before this column existed have no `url`; [archiveLocation()] reads both.
 #'
-#' @return A one-row `sf` object with columns `runName`, `driveId`, `saveTimes`,
+#' @return A one-row `sf` object with columns `runName`, `driveId`, `url`, `saveTimes`,
 #'   `outputPath`, `uploaded`, the `scenario` columns, and the geometry.
 #' @seealso [outSaveTarUpload()]
 #' @export
 outLedgerRow <- function(runName, driveId, saveTimes, area, outputPath,
-                         scenario = list(), uploaded = Sys.time()) {
+                         scenario = list(), uploaded = Sys.time(), url = NA_character_) {
   geom <- if (inherits(area, "sf")) sf::st_geometry(area) else if (inherits(area, "sfc")) area else
     sf::st_geometry(sf::st_as_sf(area))
-  row <- sf::st_sf(runName = runName, driveId = as.character(driveId),
+  row <- sf::st_sf(runName = runName, driveId = as.character(driveId), url = as.character(url),
                    outputPath = as.character(outputPath), uploaded = uploaded,
                    geometry = sf::st_union(geom))
   row$saveTimes <- list(sort(unique(saveTimes)))
   for (nm in names(scenario)) row[[nm]] <- scenario[[nm]]
-  row[, c("runName", "driveId", "saveTimes", "outputPath", "uploaded", names(scenario), "geometry")]
+  row[, c("runName", "driveId", "url", "saveTimes", "outputPath", "uploaded", names(scenario), "geometry")]
+}
+
+
+#' Where a ledger row's archive is
+#'
+#' @description
+#' An archive is in Google Drive (the row's `driveId`) or in a public S3 folder
+#' (its `url`; see [outUpload()]). This returns the one to hand to [reIndex()],
+#' [reGetMember()] and [reGetUntarLoad()]: the `url` when the row has one that is
+#' not `NA`, else the `driveId`. A ledger written before the `url` column existed
+#' has none, and still works.
+#'
+#' @param run One row of a ledger, a `data.frame` or `sf`.
+#'
+#' @return A character scalar: the URL or the Drive id.
+#' @seealso [outLedgerRow()], [reGetUntarLoad()]
+#' @export
+archiveLocation <- function(run) {
+  if ("url" %in% names(run) && !is.na(run[["url"]][[1L]])) as.character(run[["url"]][[1L]])
+  else as.character(run[["driveId"]][[1L]])
 }

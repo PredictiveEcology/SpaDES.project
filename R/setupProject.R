@@ -251,6 +251,8 @@ NULL
 #'   `fetch` (fetches output files of the run from the remote archive).
 #'   [SpaDES.core::simInit()] takes it as its `alreadyRun` argument and loads the saved
 #'   outputs the new modules expect, so `simInitAndSpades2(out)` replays the run.
+#'   Arguments written after `paths` can use the run by the name `alreadyRun`, e.g.
+#'   `studyArea = alreadyRun$sim$studyArea` (only the objects used are fetched).
 #'   Several runs, for modules that summarise replicates (e.g. `mode = "multi"`): a list, named
 #'   by run (unnamed: `"1"`, `"2"`, ...), whose elements are each a ledger run as above, the
 #'   path of a saved `simList` (e.g. `"<run>_3020.rds"`, its objects left on disk until used), or
@@ -762,6 +764,8 @@ setupProject <- function(name, paths, modules, packages,
         if (!is.null(alreadyRunVal)) # e.g. `alreadyRun = if (report) <runs>`: NULL is none
           alreadyRunInfo <- .alreadyRunRead(alreadyRunVal, destDir = file.path(paths[["inputPath"]], "alreadyRun"),
                                             verbose = verbose)
+        # so later arguments can use the run, e.g. `studyArea = alreadyRun$sim$studyArea`
+        assign("alreadyRun", alreadyRunInfo, envir = envir)
       }
       modulePackages <- setupModules(name, paths, modulesSUB, inProject = inProject, useGit = useGit,
                                      gitUserName = gitUserName, updateRprofile = updateRprofile,
@@ -1187,24 +1191,6 @@ setupPaths <- function(name, paths, inProject, standAlone = TRUE, libPaths = NUL
     ## reference to a symbol that older reproducible versions don't export.
     fn <- getExportedValue("reproducible", "prepopulateCacheAsync")
     try(fn(paths[["cachePath"]]), silent = TRUE)
-  }
-
-  # Detect an R version change since the last setupProject run. The stale
-  # .Rprofile re-pins .libPaths()[1] to the previous R version's package dir,
-  # and Require::setLibPaths(updateRprofile = TRUE) silently skips rewriting
-  # an already-present block -- so without this, the new version would never
-  # be persisted to .Rprofile. Clear the block via Require::setupOff() and let
-  # the regular setLibPaths call below write a fresh one for the running R.
-  libPathLeaf <- basename(.libPaths()[1])
-  currentRMajMin <- paste0(version$major, ".",
-                           strsplit(version$minor, "[.]")[[1]][1])
-  if (grepl("^[0-9]+\\.[0-9]+$", libPathLeaf) &&
-      !identical(libPathLeaf, currentRMajMin)) {
-    messageVerbose(
-      yellow("R version change detected (", libPathLeaf, " -> ", currentRMajMin,
-             "); resetting project library via Require::setupOff()"),
-      verbose = verbose, verboseLevel = 0)
-    Require::setupOff(verbose = verbose)
   }
 
   # every library given stays, in order (a worker's dev library, then the stable one; see ?devLibrary):
@@ -1824,7 +1810,8 @@ setupModules <- function(name, paths, modules, inProject, useGit = getOption("Sp
       out <- getModule(modules, paths[["modulePath"]], overwrite = overwrite, verbose = verbose)
       if (isTRUE(offlineMode))
         base::options(opt)
-      anyfailed <- out$failed
+      ## a module missing from a repository that did download: a git clone would not help
+      anyfailed <- setdiff(out$failed, out$notInRepository)
       modules <- anyfailed
     }
 
@@ -1928,6 +1915,7 @@ setupModules <- function(name, paths, modules, inProject, useGit = getOption("Sp
                paste(mods, collapse = "\n"))
 
         gitSplit <- unique(gitSplit) # there could be several modules within the same repository; only clone once
+        notPulled <- character()
         mapply(split = gitSplit, i = seq_along(gitSplit), function(split, i) {
           modPath <- file.path(split$acct, split$repo)
           # the modulePath already holding this repo, else the first one
@@ -1937,9 +1925,11 @@ setupModules <- function(name, paths, modules, inProject, useGit = getOption("Sp
           dotGit <- file.path(localPath, ".git")
 
           reportBranch <- TRUE
+          # an existing clone, not one made below; a half-made one (no commit) is not
+          wasClone <- .isUsableClone(localPath)
 
           for(attempt in 1:2) {
-            dirExistsButNotGit <- dir.exists(localPath) && !file.exists(dotGit)
+            dirExistsButNotGit <- dir.exists(localPath) && !.isUsableClone(localPath)
             if (!dir.exists(localPath) || dirExistsButNotGit) {
 
               prev <- setwd(repoModulePath)
@@ -1952,8 +1942,12 @@ setupModules <- function(name, paths, modules, inProject, useGit = getOption("Sp
                 cloneOrSubmodule <- gert::git_clone
                 clonePath <- split$repo
               }
-              if (dirExistsButNotGit) {
+              if (dirExistsButNotGit &&
+                  length(setdiff(dir(localPath, all.files = TRUE, no.. = TRUE), ".git"))) {
                 dirExistsButNotAGitFolder(paths[["projectPath"]], modPath, localPath, localPathRelative)
+              } else {
+                # nothing of the user's here: what an interrupted clone left, if anything
+                .removeCloneRemnants(paths[["projectPath"]], localPath, localPathRelative)
               }
 
               messageVerbose("Cloning ", split$acct, "/", split$repo, "@", split$br,
@@ -1961,6 +1955,13 @@ setupModules <- function(name, paths, modules, inProject, useGit = getOption("Sp
                              verbose = verbose)
               out <- try(cloneOrSubmodule(.gh_url(split$acct, split$repo),
                                       path = clonePath))
+              if (is(out, "try-error") || !.isUsableClone(localPath)) {
+                # without this, the checkout below ran in an empty folder, i.e., in the project
+                .removeCloneRemnants(paths[["projectPath"]], localPath, localPathRelative)
+                stop("Could not clone ", split$acct, "/", split$repo, "@", split$br, " into ",
+                     localPath, if (is(out, "try-error")) paste0(": ", conditionMessage(attr(out, "condition"))),
+                     "\nRun again to retry.", call. = FALSE)
+              }
               checkPath(localPath, create = TRUE)
               setwd(localPath)
               .checkoutRef(split$br)
@@ -2000,12 +2001,17 @@ setupModules <- function(name, paths, modules, inProject, useGit = getOption("Sp
 
           prev <- setwd(localPath)
           curBr <- gert::git_branch()
-          split <- setUpstreamWithTry(split, curBr)
+          split <- .updateModuleClone(split, curBr, modSpec = .specOfRepo(mods, split$repo),
+                                      verbose = verbose)
+          if (wasClone && isTRUE(attr(split, "notPulled")))
+            notPulled <<- c(notPulled, paste0(split$acct, "/", split$repo, "@", split$br))
 
           if (reportBranch)
             messageVerbose("\b ... on ", split$br, " branch")
         })
         setwd(origDir)
+        if (length(notPulled))
+          message(.messages$notPulled(notPulled))
         modName <- extractModName(mods)
         here <- dir.exists(file.path(whichModulePath(modName, paths[["modulePath"]]),
                                      fileRelPathFromFullGHpath(mods), modName))
@@ -2034,6 +2040,11 @@ setupModules <- function(name, paths, modules, inProject, useGit = getOption("Sp
         stop("git push failed; perhaps no rights to push; perhaps open a Git GUI to complete this step")
 
     }
+
+    ## neither getModule() nor the git fallback found these (#182); stop once the others are in place
+    notFound <- !dir.exists(Require::trimVersionNumber(actualModPaths)) &
+      !dir.exists(Require::trimVersionNumber(wantedModPath))
+    isNested <- setdiff(isNested, which(notFound))
 
     # Need full path
     m <- fileRelPathFromFullGHpath(modulesOrig)
@@ -2115,6 +2126,10 @@ setupModules <- function(name, paths, modules, inProject, useGit = getOption("Sp
         messageVerbose("Adding the hardlinked flat modules to .gitignore")
       }
     }
+
+    if (any(notFound))
+      stop("These modules could not be found: ", paste(modulesOrig[notFound], collapse = ", "),
+           "\nDoes each one exist at that path on that branch?", call. = FALSE)
 
     messageVerbose(yellow("  done setting up modules"), verbose = verbose, verboseLevel = 0)
   }
@@ -3732,12 +3747,13 @@ setupSpaDES.ProjectDeps <- function(paths,
   if (length(needCopy)) {
     pkgs <- names(depsAlreadyInstalled)[needCopy]
     messageVerbose("Copying ", paste(pkgs, collapse = ", "), " packages to ",
-                   paths[["packagePath"]], "", verbose = verbose)
+                   paths[["packagePath"]][1], "", verbose = verbose)
 
+    # a packagePath of several paths: the first is the new, writable library
     Map(pkg = pkgs, from = nsPaths[needCopy], function(pkg, from) {
-      isInstalled <- file.exists(file.path(from, pkg, "INDEX"))
+      isInstalled <- file.exists(file.path(from, pkg, "Meta", "package.rds"))
       if (isInstalled)
-        copyPackages(pkg, from = from, to = paths[["packagePath"]], verbose = 0)
+        copyPackages(pkg, from = from, to = paths[["packagePath"]][1], verbose = 0)
     })
     messageVerbose("If you have difficulties, please restart R", verbose = verbose)
   }
@@ -3995,22 +4011,23 @@ stop_quietly <- function(mess) {
 }
 
 
+# Copies, never hard-links: a hard link shares one file between libraries, so a file damaged in
+# place in the user's library was damaged in every project library too (2026-11-25).
+# Require copies into a 00CLONE-* folder in `to`, then renames, so a failed copy leaves no
+# partial package folder.
 copyPackages <- function(pkgs, from = .libPaths()[1], to, verbose) {
   messageVerbose("Copying ", paste(pkgs, collapse = ", "), " packages to ",
                  to, "", verbose = verbose)
 
   if (!identical(normPath(from), to) &&
-      (!identical(dirname(normPath(from)), to)))
-    for (pkg in pkgs) {
-      pkgDir <- file.path(from, pkg)
-      de <- dir.exists(pkgDir)
-      pkgDir <- pkgDir[de][1]
-      files1 <- dir(pkgDir, all.files = TRUE, recursive = TRUE)
-      newFiles <- file.path(to, pkg, files1)
-      lapply(unique(dirname(newFiles)), dir.create, recursive = TRUE, showWarnings = FALSE)
-      oldFiles <- file.path(pkgDir, files1)
-      linkOrCopy(oldFiles, newFiles)
-    }
+      (!identical(dirname(normPath(from)), to))) {
+    copied <- copyPackageFilesInner(pkgs, fromLib = from, toLib = to)
+    failed <- pkgs[!unlist(copied)]
+    if (length(failed))
+      warning("Could not copy ", paste(failed, collapse = ", "), " from ", from, " into ", to,
+              call. = FALSE)
+  }
+  invisible()
 }
 
 
@@ -4336,6 +4353,13 @@ assignDefaults <- function(checkDefaults = c("Restart", "useGit", "setLinuxBinar
   "please install git command line e.g., git for Windows"
 }
 
+## setupProject() used to `git pull` every existing module clone on every call; since this
+## version it pulls only for `(HEAD)` or a `(>= x)` that the clone fails
+.messages$notPulled <- function(specs) {
+  paste0("Existing module clone(s) not pulled: ", paste(specs, collapse = ", "), ".\n",
+         "setupProject() no longer runs `git pull` on module clones every time. ",
+         "Add (HEAD) to a module to get the previous behaviour, e.g., \"", specs[1], " (HEAD)\"")
+}
 .messages$gitRepoExistsCloneNowTxt <- function(repo, to = getwd()) {
   paste0("The github repository already exists: ", repo,
          "\nWould you like to clone it now to ", to, "\nType (y)es or any other key for no: ")
@@ -4384,69 +4408,6 @@ studyAreaName2 <- function(projectPath, studyArea = NULL, rasterToMatch = NULL,
   params
 
 }
-
-
-## Fewest trailing path segments that make `paths` mutually distinct, returned
-## as relative paths. Terminates by construction: bounded by the longest path,
-## and a single path needs no disambiguation.
-.uniqueTrailingPath <- function(paths) {
-  segs <- strsplit(paths, .Platform$file.sep, fixed = TRUE)
-  segs <- lapply(segs, function(s) s[nzchar(s)])
-  joinLast <- function(n) {
-    vapply(segs, function(s) paste(utils::tail(s, n), collapse = "/"), character(1))
-  }
-  n <- 1L
-  maxN <- max(c(1L, lengths(segs)))
-  while (n < maxN && anyDuplicated(joinLast(n))) n <- n + 1L
-  joinLast(n)
-}
-
-linkOrCopyFiles <- function(fromDirs, toBaseDir = tempfile(), fromFilesList, toFilesList) {
-
-  if (missing(fromFilesList)) {
-    dirCreated <- dir.create(toBaseDir, showWarnings = FALSE, recursive = TRUE)
-
-    # Destination sub-path for each source directory: the fewest trailing path
-    # segments that tell them apart. file.copy() semantics -- the destination
-    # has to preserve enough of the source path to stay distinct.
-    #
-    # The previous loop climbed to an ANCESTOR's basename instead, which both
-    # discards path information (/x/mod/sub and /y/mod/sub staged as x/ and y/,
-    # losing mod/sub) and could not terminate: it re-derived from `fromDirs`
-    # every pass, so it only ever reached one level up, and any collision that
-    # survived that level spun forever.
-    fromDirsRel <- .uniqueTrailingPath(fromDirs)
-
-    fromFilesList <- lapply(fromDirs, function(path) dir(path, recursive = TRUE, full.names = TRUE))
-    filesRel <- lapply(fromDirs, function(path) dir(path, recursive = TRUE, full.names = FALSE))
-    dirsToCreateRel <- Map(fls = filesRel, drs = fromDirsRel, function(fls, drs) {
-      dtc <- file.path(drs, unique(dirname(fls)))
-    })
-    dirsToCreateAbs <- Map(dtc = dirsToCreateRel, function(dtc) {
-      file.path(toBaseDir, dtc)
-    })
-    toFilesList <- Map(flsRel = filesRel, drs = fromDirsRel, function(flsRel, drs) {
-      file.path(toBaseDir, drs, flsRel)})
-
-  } else {
-    dirsToCreateAbs <- dirname(unique(unlist(toFilesList)))
-  }
-
-  Map(dtc = unlist(dirsToCreateAbs), function(dtc) dir.create(dtc, showWarnings = FALSE, recursive = TRUE))
-
-  Map(fls = fromFilesList, newFls = toFilesList, function(fls, newFls) {
-    done <- NULL
-    if (length(fls)) {
-      done <- suppressWarnings(file.link(fls, newFls))
-      if (any(!done))
-        done[!done] <- file.copy(fls[!done], newFls[!done], overwrite = TRUE)
-    }
-    done
-  })
-
-  list(fromFilesList = fromFilesList, toFilesList = toFilesList)
-}
-
 
 
 checkGithubComCreateOrClone <- function(gitUserName, name, paths, verbose) {
@@ -4856,7 +4817,68 @@ setupGitHub <- function(useGit, name, paths, verbose) {
 
 
 
-setUpstreamWithTry <- function(split, curBr = NULL, verbose = getOption("Require.verbose")) {
+## The last of `mods` that is in repository `repo`: the spec the user wrote for it.
+.specOfRepo <- function(mods, repo) {
+  mods <- mods[extractPkgName(mods) %in% repo]
+  if (length(mods)) mods[length(mods)] else NA_character_
+}
+
+## Bring a module's existing clone (the working directory) to what `modSpec` asks, pulling only when
+## it asks for it, so that local work is not touched by every run:
+##  * no version spec, on the requested branch: nothing (a "(HEAD)" branch, or none, is the current one);
+##  * another branch: check it out and pull; a failed pull is a message, with git's words;
+##  * "(HEAD)": pull; a failed pull (local edits it would overwrite, ...) stops, with git's words;
+##  * "(>= x)": nothing if the local version meets it; else pull, and stop if it still does not;
+##  * a commit: as setUpstreamWithTry().
+.updateModuleClone <- function(split, curBr, modSpec = NA_character_, verbose = getOption("Require.verbose")) {
+  if (length(split$br) && .isCommitRef(split$br))
+    return(setUpstreamWithTry(split, curBr, verbose = verbose))
+  modName <- split$repo
+  isHEAD <- extractVersionNumber(modSpec) %in% "HEAD"
+  if (identical(split$br, "HEAD")) split$br <- curBr
+  pulled <- FALSE
+  pullIt <- function(mustWork) {
+    gpull <- try(gert::git_pull(), silent = TRUE)
+    if (is(gpull, "try-error")) { # a branch checked out from a remote may have no upstream yet
+      try(gert::git_branch_set_upstream(paste0("origin/", split$br), branch = split$br), silent = TRUE)
+      gpull <- try(gert::git_pull(), silent = TRUE)
+    }
+    if (is(gpull, "try-error")) {
+      err <- paste0("Module ", modName, ": git pull failed: ", conditionMessage(attr(gpull, "condition")))
+      if (mustWork) stop(err, call. = FALSE) else message(err)
+    }
+    pulled <<- TRUE
+  }
+  hasVersion <- !is.na(modSpec) && !isHEAD && !is.na(extractVersionNumber(modSpec))
+  versionOK <- function() {
+    checkModuleVersion(data.table(moduleFullName = modSpec, versionSpec = extractVersionNumber(modSpec),
+                                  modPath = dirname(getwd()), sufficient = NA, hasVersionSpec = TRUE),
+                       verbose = -1)
+  }
+
+  if (!identical(split$br, curBr)) {
+    split <- setUpstreamWithTry(split, curBr, verbose = verbose, pull = FALSE)
+    if (!identical(split$br, curBr)) # the checkout worked
+      pullIt(mustWork = isHEAD || hasVersion)
+  } else if (isHEAD) {
+    pullIt(mustWork = TRUE)
+  } else if (hasVersion && !versionOK()$sufficient) {
+    pullIt(mustWork = TRUE)
+  } else if (!hasVersion && !isHEAD) {
+    attr(split, "notPulled") <- TRUE # gitFetch() says once that these were not pulled
+  }
+  if (hasVersion && pulled) {
+    chk <- versionOK()
+    if (!chk$sufficient)
+      stop("Module ", modName, " is version ", chk$version, ", after pulling its branch '", split$br,
+           "'; ", modSpec, " needs ", chk$inequ, " ", chk$versionSpec, call. = FALSE)
+  }
+  split
+}
+
+## With `pull = FALSE` the branch is checked out (and found, if need be, on other remotes) but not pulled:
+## .updateModuleClone() pulls, and reports a failure.
+setUpstreamWithTry <- function(split, curBr = NULL, verbose = getOption("Require.verbose"), pull = TRUE) {
   if (is.null(curBr))
     curBr <- gert::git_branch()
   # A freshly initialised repo with no commits yet sits on an "unborn" branch:
@@ -4985,6 +5007,7 @@ setUpstreamWithTry <- function(split, curBr = NULL, verbose = getOption("Require
       # would hit the same gpull/set_upstream errors a second time).
       curBr <- split$br
     }
+    if (!pull) break
     gpull <- try(gert::git_pull(), silent = TRUE)
     if (is(gpull, "try-error")) {
       setUpstreamTry <- try(
@@ -5062,30 +5085,50 @@ readLineYoNDelFolder <- function() {
 
 
 cleanUpFailedGitSubrepo <- function(projectPath, modPath, localPath, localPathRelative) {
+  .removeCloneRemnants(projectPath, localPath, localPathRelative)
+}
+
+## TRUE if `path` is a git repository of its own (not a folder in another one) with a commit.
+## An interrupted clone leaves a `.git` with no commit, which is not one.
+.isUsableClone <- function(path) {
+  info <- try(gert::git_info(repo = path), silent = TRUE)
+  !is(info, "try-error") && !is.na(info$commit) &&
+    identical(normPath(info$path), normPath(path))
+}
+
+## Remove what a failed or interrupted clone of a module left: its folder and, when the module
+## is a submodule of the project, its registration (.gitmodules, .git/config, the index) and its
+## git directory. Without all of these, the next clone stops ("already exists", "attempt to
+## reinitialize"). A git directory that holds commits is renamed, not deleted.
+.removeCloneRemnants <- function(projectPath, localPath, localPathRelative) {
   unlink(localPath, recursive = TRUE, force = TRUE)
-  dotGitModulesFile <- file.path(projectPath, ".gitmodules")
-  rl <- readLines(dotGitModulesFile)
-  rl <- grep(paste0(modPath, "|", localPathRelative), value = TRUE, rl, invert = TRUE)
-  writeLines(rl, dotGitModulesFile)
-  # usethis::use_git()
-  gitEvalWithGitConfigOnError(quote(gert::git_commit_all(message = "Delete folder")))
-  # for (iii in 1:2) {
-  #   bbb <- try(gert::git_commit_all(message = "Delete folder"))
-  #   if (is(bbb, "try-error")) {
-  #     if (any(grepl("user.name", bbb))) {
-  #       message("Your git account is missing information; either quit",
-  #               "and set username and email in the git global config, or specify here:",
-  #               "What is your git username: ")
-  #       un <- readline()
-  #       em <- readline("What is your git email for github.com: ")
-  #       usethis::use_git_config(user.name = un, user.email = em, scope = "project")
-  #     }
-  #   } else {
-  #     break
-  #   }
-  # }
-  unlink(file.path(projectPath, ".git/modules", localPathRelative),
-         recursive = TRUE, force = TRUE)
+  if (!dir.exists(file.path(projectPath, ".git")))
+    return(invisible())
+  gm <- file.path(projectPath, ".gitmodules")
+  if (file.exists(gm)) {
+    rl <- readLines(gm)
+    block <- cumsum(grepl("^\\s*\\[", rl)) # 0: lines before the first section
+    mine <- tapply(trimws(rl), block, function(b)
+      any(b %in% c(sprintf('[submodule "%s"]', localPathRelative),
+                   paste0("path = ", localPathRelative))))
+    writeLines(rl[!block %in% as.numeric(names(mine)[mine])], gm)
+  }
+  for (key in c("url", "active", "branch"))
+    try(gert::git_config_set(paste0("submodule.", localPathRelative, ".", key), NULL,
+                             repo = projectPath), silent = TRUE)
+  try(gert::git_rm(localPathRelative, repo = projectPath), silent = TRUE)
+  gitDir <- file.path(projectPath, ".git", "modules", localPathRelative)
+  if (dir.exists(gitDir)) {
+    head <- try(gert::git_info(repo = gitDir)$commit, silent = TRUE)
+    if (!is(head, "try-error") && !is.na(head)) {
+      kept <- paste0(gitDir, ".bak-", format(Sys.time(), "%Y%m%d%H%M%S"))
+      file.rename(gitDir, kept)
+      message("Kept the git directory of ", localPathRelative, ", which holds commits, as ", kept)
+    } else {
+      unlink(gitDir, recursive = TRUE, force = TRUE)
+    }
+  }
+  invisible()
 }
 
 

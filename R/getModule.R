@@ -3,7 +3,7 @@ utils::globalVariables(c(
     "hasSubFolder", "repoLocation", "isGH", "canDownload", "OKtoDL",
     "downloaded", "hasVersionSpec", "inequ", "moduleFullName",
     "needDownload", "pkg", "status", "sufficient", "versionSpec",
-    "modulesNoVersion", "modPath", "modDir")
+    "modulesNoVersion", "modPath", "modDir", "overwriteIt", "repoDir", "repoExisted", "found")
 ))
 
 #' Simple function to download a SpaDES module as GitHub repository
@@ -22,6 +22,12 @@ utils::globalVariables(c(
 #'   set, it will use `getOption("spades.modulePath")`, otherwise it will use `"."`.
 #'
 #' @details
+#' A spec may end in `(HEAD)` (the latest of the branch) or `(>= x.y.z)`, as for packages in
+#' `Require`. A module already in `modulePath` is replaced only when `overwrite` says so: with
+#' `(HEAD)`, or a version below `(>= x.y.z)`, it is otherwise kept, with a message. With `useGit`
+#' (see [setupModules()]) an existing clone is pulled only for `(HEAD)`, a version too low, or
+#' another branch.
+#'
 #' A parent module lists its children in `childModules`. After a module is fetched (or
 #' found locally), its children are fetched too, recursively: an entry written as
 #' `"owner/repo@branch"` is fetched as written; a plain name (or `"name@branch"`) is fetched
@@ -32,11 +38,15 @@ utils::globalVariables(c(
 #' parent release names the release of every child. The same holds when the parent has no
 #' ref (`"owner/parent"`): it comes from its default branch, normally its latest release, and
 #' its children at the releases its list names. A child missing from that list, or listed at
-#' a development version (four components, e.g. `"2.2.0.9000"`), falls back to the parent's ref. A module also named in
+#' a development version (four components, e.g. `"2.2.0.9000"`), falls back to the parent's ref. A parent asked
+#' for at `(HEAD)` passes `(HEAD)` to each child that has no version spec of its own, so an existing copy
+#' or clone of each child is brought up to date too; with no ref, the children are then at their
+#' default branch, not at the releases the parent's list names. A module also named in
 #' `modules` is fetched only as it is written there, never from a parent's entry.
 #'
 #' @return A list with `success` and `failed`, the module specifications (children included)
-#'   that are, or are not, available locally.
+#'   that are, or are not, available locally, and `notInRepository`, those in `failed` whose
+#'   GitHub repository downloaded without them.
 #'
 #' @export
 #' @seealso [getGithubFile]
@@ -51,7 +61,8 @@ getModule <- function(modules, modulePath, overwrite = FALSE,
   out <- .getModuleNoChildren(modules, modulePath, overwrite = overwrite, verbose = verbose)
   kids <- .getChildModules(out$success, explicit = modules, modulePath = modulePath,
                            overwrite = overwrite, verbose = verbose)
-  list(success = c(out$success, kids$success), failed = c(out$failed, kids$failed))
+  list(success = c(out$success, kids$success), failed = c(out$failed, kids$failed),
+       notInRepository = out$notInRepository)
 }
 
 .getModuleNoChildren <- function(modules, modulePath, overwrite = FALSE,
@@ -70,14 +81,19 @@ getModule <- function(modules, modulePath, overwrite = FALSE,
   localExists <- dir.exists(file.path(modPath, modulesOrigNestedName)) # |
     # dir.exists(file.path(modulePath, m))
 
+  ## "(HEAD)" is the latest of the branch, as Require reads it for packages: it is never compared
+  ## as a version, so `versionSpec` is NA for it
+  versionSpec <- extractVersionNumber(modules)
+  isHEAD <- versionSpec %in% "HEAD"
+  versionSpec[isHEAD] <- NA_character_
   stateDT <- data.table(moduleFullName = modules, modNam = extractPkgName(modules),
                         modPath = modPath, modDir = file.path(modPath, modulesOrigNestedName),
-                        versionSpec = extractVersionNumber(modules),
+                        versionSpec = versionSpec, isHEAD = isHEAD,
                         modulesNoVersion = Require::trimVersionNumber(modules),
                         sufficient = NA, version = NA_character_,
-                        localExists = localExists,
+                        localExists = localExists, overwriteIt = FALSE,
                         status = c(NA, "already local")[localExists + 1],
-                        hasVersionSpec = !is.na(extractVersionNumber(modules)))
+                        hasVersionSpec = !is.na(versionSpec))
 
   stateDT[localExists & is.na(versionSpec), sufficient := TRUE]
   if (any(!overwrite %in% FALSE)) {
@@ -91,7 +107,7 @@ getModule <- function(modules, modulePath, overwrite = FALSE,
       mess <- paste0("c('", mess, "')")
     }
     stateDT[localExists & (modNam %in% modsToOverwrite | moduleFullName %in% modsToOverwrite),
-            sufficient := FALSE]
+            `:=`(sufficient = FALSE, overwriteIt = TRUE)]
     if (isTRUE(any(stateDT$localExists)))
       messageVerbose("overwrite = ", mess,"; redownloading ", paste(modsToOverwrite, collapse = ", "))
   }
@@ -104,7 +120,24 @@ getModule <- function(modules, modulePath, overwrite = FALSE,
     stateDT <- rbindlist(list(checkModuleVersion(stateDT[toCheck], verbose = getOption("Require.verbose")),
                               stateDT[!toCheck]), fill = TRUE)
   }
-  stateDT[localExists %in% FALSE | sufficient %in% FALSE, needDownload := TRUE]
+  ## A local copy is replaced only with `overwrite`: it may hold edits. One that fails its
+  ## "(>= x)", or whose spec is "(HEAD)", is otherwise kept, and the user told.
+  stateDT[localExists %in% FALSE | overwriteIt %in% TRUE, needDownload := TRUE]
+  keptOld <- stateDT$localExists %in% TRUE & !stateDT$overwriteIt & stateDT$sufficient %in% FALSE
+  keptHEAD <- stateDT$localExists %in% TRUE & !stateDT$overwriteIt & stateDT$isHEAD
+  if (any(keptOld | keptHEAD)) {
+    stateDT[keptOld, status := "local version too old; not replaced"]
+    messageVerbose(
+      paste0(stateDT$modNam[keptOld | keptHEAD],
+             ifelse(keptOld[keptOld | keptHEAD],
+                    paste0(" is version ", stateDT$version[keptOld | keptHEAD], ", below ",
+                           stateDT$moduleFullName[keptOld | keptHEAD]),
+                    " is present; (HEAD) asks for the latest"),
+             collapse = "\n"),
+      "\nThese modules are in ", paste(unique(stateDT$modPath[keptOld | keptHEAD]), collapse = ", "),
+      " and may have local edits, so they are kept; set `overwrite = TRUE` to replace them.",
+      verbose = verbose)
+  }
 
   if (any(stateDT$needDownload %in% TRUE)) {
     modsToDL <- stateDT[stateDT$needDownload %in% TRUE]
@@ -116,7 +149,7 @@ getModule <- function(modules, modulePath, overwrite = FALSE,
     noAt <- stateDT[["needDownload"]] %in% TRUE & isGitHub(stateDT[["moduleFullName"]]) &
       !grepl("@", stateDT[["moduleFullName"]])
     if (any(noAt))
-      stateDT[noAt %in% TRUE, moduleFullName := paste0(moduleFullName, "@HEAD")]
+      stateDT[noAt %in% TRUE, moduleFullName := sub("^(\\S+)", "\\1@HEAD", moduleFullName)] # before any "(spec)"
     stateDT[needDownload %in% TRUE,
             isGH := isGitHub(moduleFullName) & grepl("@", moduleFullName)] # the default isGitHub allows no branch]
     stateDT[, canDownload := needDownload %in% TRUE & isGH %in% TRUE]
@@ -133,6 +166,10 @@ getModule <- function(modules, modulePath, overwrite = FALSE,
       }
       ]
 
+      ## the repository's folder, and whether it was there before this download
+      stateDT[OKtoDL %in% TRUE, repoDir := file.path(modPath, extractPkgName(modulesNoVersion))]
+      stateDT[OKtoDL %in% TRUE, repoExisted := dir.exists(repoDir)]
+
       stateDT[OKtoDL %in% TRUE, {
         downloadGHRepoOuter(modToDL = moduleFullName[[1]],
                             overwrite = OKtoDL[[1]],
@@ -141,8 +178,22 @@ getModule <- function(modules, modulePath, overwrite = FALSE,
       }
       , by = c("acct", "repo")] # if there is one large repository with many SpaDES modules, download only once
 
+      ## look for the module itself, at <modPath>/<repo>/<sub>/<mod>, not the repository:
+      ## the repository folder exists even when `sub/mod` does not (#182)
       stateDT[OKtoDL %in% TRUE, downloaded :=
-                dir.exists(file.path(modPath, Require::extractPkgName(moduleFullName)))]
+                dir.exists(file.path(modPath, fileRelPathFromFullGHpath(modulesNoVersion),
+                                     extractModName(modulesNoVersion)))]
+      ## the repository arrived but the module is not in it (a git clone would not help);
+      ## remove a repository folder this call created when none of its modules was in it
+      stateDT[OKtoDL %in% TRUE & !downloaded %in% TRUE & dir.exists(repoDir),
+              status := "not in repository"]
+      emptyRepos <- stateDT[OKtoDL %in% TRUE & !repoExisted %in% TRUE,
+                            list(found = any(downloaded %in% TRUE)), by = repoDir][found %in% FALSE]
+      unlink(emptyRepos$repoDir, recursive = TRUE)
+      if (any(stateDT$status %in% "not in repository"))
+        warning("These modules are not in their GitHub repository: ",
+                paste(stateDT$moduleFullName[stateDT$status %in% "not in repository"], collapse = ", "),
+                "\nDoes each one exist at that path on that branch?", call. = FALSE)
 
       if (any(stateDT$downloaded %in% TRUE)) {
         messageVerbose("Downloaded copies: ", verbose = verbose)
@@ -152,7 +203,7 @@ getModule <- function(modules, modulePath, overwrite = FALSE,
       }
       stateDT[sufficient %in% TRUE & downloaded %in% TRUE, status := "downloaded"]
       stateDT[sufficient %in% FALSE & downloaded %in% TRUE, status := "downloaded but incorrect version"]
-      stateDT[sufficient %in% FALSE & !downloaded %in% TRUE, status := "failed"]
+      stateDT[OKtoDL %in% TRUE & !downloaded %in% TRUE & is.na(status), status := "failed"]
     }
 
     if (any(stateDT$OKtoDL %in% FALSE)) {
@@ -167,7 +218,8 @@ getModule <- function(modules, modulePath, overwrite = FALSE,
   df <- stateDT[, list(moduleFullName, status, modulePath = modDir)]
   messageDF(df, verbose = verbose)
 
-  return(list(success = successes, failed = failed))
+  return(list(success = successes, failed = failed,
+              notInRepository = stateDT$moduleFullName[stateDT$status %in% "not in repository"]))
 }
 
 
@@ -383,6 +435,16 @@ downloadGHRepoOuter <- function(modToDL, verbose, overwrite, modulePath) {
 ## "name@branch", from the parent's account and (unless given) branch. A parent that is
 ## local only, or nested in another repository, leaves its plain children as they are.
 .childModuleSpec <- function(kid, parent, versions = NULL) {
+  ## a parent asked for at "(HEAD)" (its latest) asks the same of each child without a spec of its own;
+  ## with no ref the parent is its default branch, not its latest release, so the child is too
+  if (identical(unname(extractVersionNumber(parent)), "HEAD")) {
+    if (grepl("(", kid, fixed = TRUE)) return(kid) # its own "(>= x)" or "(HEAD)"
+    parent <- trimVersionNumber(parent)
+    kidSpec <- if (!grepl("/", sub("@.*$", "", kid)) && !grepl("@", kid) && isGitHub(parent) &&
+                   identical(unname(unlist(splitGitRepo(parent)$br)), "HEAD"))
+      paste0(unlist(splitGitRepo(parent)$acct), "/", kid) else .childModuleSpec(kid, parent, versions)
+    return(if (grepl("/", kidSpec)) paste0(kidSpec, " (HEAD)") else kidSpec)
+  }
   if (grepl("/", sub("@.*$", "", kid))) return(kid)
   parent <- trimVersionNumber(parent)
   if (!isGitHub(parent)) return(kid)

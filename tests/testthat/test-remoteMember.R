@@ -205,3 +205,26 @@ test_that("paths reach loadSimList, so the run's outputPath is the folder its fi
                                   outputsPattern = "^$"))
   expect_null(seen$args$paths)                       # unchanged without `paths`
 })
+
+test_that(".simListMember finds the shell by its manifest, wherever it is", {
+  nm <- c("out/rep3_lazy/run_3020_lazy/cacheOutputs/b.tif",   # sidecar subfolder first (old outTar)
+          "out/rep3_lazy/run_3020.rds",
+          "out/rep3_lazy/run_3020_lazy/_manifest.rds",
+          "out/rep3_lazy/cohortData_year2020.rds")
+  expect_identical(SpaDES.project:::.simListMember(nm), 2L)
+  ## no lazy sidecar: the first member, as outTar() writes it
+  expect_identical(SpaDES.project:::.simListMember(c("o/run.rds", "o/a.tif")), 1L)
+})
+
+test_that("a remote archive with the simList after its sidecar's subfolders loads", {
+  fetched <- .mockRemote()
+  ## the mock's index, reordered as the 2026-11 NRV archives are
+  idx <- data.frame(
+    name = c("o/run_lazy/cacheOutputs/b.tif", "o/run.rds", "o/run_lazy/_manifest.rds",
+             "o/burnMap_year2020.tif"),
+    offset = seq(512, by = 1024, length.out = 4), size = rep(100, 4), stringsAsFactors = FALSE)
+  local_mocked_bindings(reIndex = function(...) idx)
+  rm <- c(old = "/o", new = withr::local_tempdir())
+  suppressMessages(reGetUntarLoad("ID", destDir = tempdir(), remote = TRUE, pathRemap = rm))
+  expect_setequal(fetched$m, c("o/run.rds", "o/run_lazy/_manifest.rds", "o/burnMap_year2020.tif"))
+})

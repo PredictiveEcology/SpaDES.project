@@ -55,7 +55,7 @@
 ## put in, so a file-backed object saved in its outputPath is restored there too.
 .alreadyRunShell <- function(run, destDir) {
   runDir <- file.path(destDir, run$runName)
-  reGetUntarLoad(run$driveId, destDir = destDir, projectPath = destDir,
+  reGetUntarLoad(archiveLocation(run), destDir = destDir, projectPath = destDir,
                  pathRemap = c(old = run$outputPath, new = runDir),
                  paths = list(outputPath = runDir),
                  remote = TRUE, parse = FALSE, outputsPattern = "^$", verbose = FALSE)[[1]]

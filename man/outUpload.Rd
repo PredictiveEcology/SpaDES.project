@@ -2,7 +2,7 @@
 % Please edit documentation in R/upload.R
 \name{outUpload}
 \alias{outUpload}
-\title{Upload a file to Google Drive}
+\title{Upload a file to Google Drive or a public S3 folder}
 \usage{
 outUpload(tarball, gFolder, overwrite = TRUE, cleanup = FALSE)
 }
@@ -11,7 +11,12 @@ outUpload(tarball, gFolder, overwrite = TRUE, cleanup = FALSE)
 
 \item{gFolder}{A Google Drive folder identifier accepted by
 \code{\link[googledrive:drive_upload]{googledrive::drive_upload()}}  -- a \code{dribble}, a Drive URL, or a bare
-folder ID from \code{\link[googledrive:as_id]{googledrive::as_id()}}.}
+folder ID from \code{\link[googledrive:as_id]{googledrive::as_id()}}. Or the URL of a public S3 folder,
+\verb{https://<host>/<project>:<bucket>/<prefix>} (e.g.
+\verb{https://object-arbutus.alliancecan.ca/<project>:predictiveecology/nrvRuns}).
+Then the files are copied with \verb{rclone copyto <file> <remote>:<bucket>/<prefix>/<name> --s3-acl public-read}, where \verb{<remote>} is \code{getOption("SpaDES.project.rcloneRemote")}
+(no default) and \code{rclone} is found on the \code{PATH}. A failing \code{rclone} is an error, and so is
+a public copy whose \code{content-length} differs from the local file's size.}
 
 \item{overwrite}{Logical. Overwrite an existing file of the same name in
 the Drive folder.  Default \code{TRUE}.}
@@ -21,12 +26,16 @@ Default \code{FALSE}.}
 }
 \value{
 Invisibly returns the \code{dribble} returned by
-\code{\link[googledrive:drive_upload]{googledrive::drive_upload()}} for the tarball. If \verb{<runName>_index.rds}
-(from \code{\link[=tarIndex]{tarIndex()}}) is beside the tarball it is uploaded to the same folder.
+\code{\link[googledrive:drive_upload]{googledrive::drive_upload()}} for the tarball. For a public S3 folder, a list
+with \code{id = NA_character_} and \code{url}, the public URL of the tarball. If
+\verb{<runName>_index.rds} (from \code{\link[=tarIndex]{tarIndex()}}) is beside the tarball it is uploaded
+to the same folder.
 }
 \description{
 Uploads a local file (typically a tarball produced by \code{\link[=outTar]{outTar()}}) to a
-Google Drive folder via \code{\link[googledrive:drive_upload]{googledrive::drive_upload()}}.
+Google Drive folder via \code{\link[googledrive:drive_upload]{googledrive::drive_upload()}}, or, when \code{gFolder} is
+an https URL that is not a Google URL, to a public S3 folder (Arbutus object
+storage) with the \code{rclone} command line tool.
 }
 \seealso{
 \code{\link[=outSave]{outSave()}}, \code{\link[=outTar]{outTar()}}, \code{\link[=outSaveTarUpload]{outSaveTarUpload()}}
