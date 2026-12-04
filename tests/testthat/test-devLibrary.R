@@ -132,6 +132,29 @@ test_that(".removeDevLibrary warns when a directory cannot be removed", {
   expect_warning(SpaDES.project:::.removeDevLibrary(d), "Could not remove")
 })
 
+test_that("newDevLibrary makes the new library current when it updates a dev package to stable's copy", {
+  ## 2026-12-04: setupProject() had installed tinyA 2.0.0 into stable; the dev library had 1.0.0. The install
+  ## put stable's copy of 2.0.0 into the new library, which then did not count as installed, and the old dev
+  ## library, whose 1.0.0 shadows stable's 2.0.0, stayed current
+  skip_if_not_installed("callr")
+  skip_on_os("windows")
+  stable <- mkStable()
+  devRoot <- paste0(stable, "_dev")
+  old <- newDevLibrary(mkTinyPkg("tinyA", "1.0.0"), stable = stable, devRoot = devRoot,
+                       installFun = installTiny, verbose = 0)
+  installTiny(mkTinyPkg("tinyA", "2.0.0"), stable)
+  copyFromStable <- function(packages, libPath) {
+    stable <- .libPaths()[2]
+    unlink(file.path(libPath, packages), recursive = TRUE)
+    file.copy(file.path(stable, packages), libPath, recursive = TRUE, copy.date = TRUE)
+  }
+  environment(copyFromStable) <- globalenv()
+  libs <- newDevLibrary("tinyA", stable = stable, devRoot = devRoot, installFun = copyFromStable, verbose = 0)
+  expect_false(identical(libs[1], old[1]))
+  expect_identical(currentDevLibrary(stable, devRoot), libs)
+  expect_identical(callr::r(function() tinyA::f_tinyA(), libpath = libs), "2.0.0")
+})
+
 test_that("newDevLibrary's default install sees what stable already has and installs nothing", {
   skip_if_not_installed("callr")
   skip_on_os("windows")
