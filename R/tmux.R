@@ -1784,6 +1784,7 @@ tmuxRunNextWorker <- function(queue_path, global_path,
     message("[", now, "] Job finished: ", runName, "  outcome=", outcome)
 
     .gs_record_job_end(ss_id, sheet_row, row_i, col_pos, queue_path, outcome, on_interrupt, lastErr)
+    try(.setPaneTitle(PANE, paste0(.pane_title, ": ", .jobEndUpdates(outcome, on_interrupt, txtRunning)$status)), silent = TRUE)
     .guard_env$done <- TRUE   # disarm the reg.finalizer quit() guard
     return(outcome)
   }
@@ -1933,6 +1934,7 @@ tmuxRunNextWorker <- function(queue_path, global_path,
   q <- .applyJobEnd(q, i, outcome, on_interrupt, lastErr)
   .queue_write(q, queue_path)
   filelock::unlock(lck)
+  try(.setPaneTitle(PANE, paste0(.pane_title, ": ", q$status[i])), silent = TRUE)
   # if (!is.null(hb_thread)) try(tools::pskill(hb_thread$pid), silent = TRUE)
   outcome
 }
@@ -2472,6 +2474,13 @@ tmuxSetPaneTitle <- function(oldTitle, newTitle) {
 
 #' @keywords internal
 #' @noRd
+## A worker pane's title at a job end: the run's title and how it ended (`<title>: DONE`). The
+## escape reaches the pane through ssh too, so remote workers' titles change as well.
+.setPaneTitle <- function(pane, title) {
+  if (nzchar(Sys.getenv("TMUX")) || isatty(stdout())) cat(sprintf("\033]2;%s\007", title))
+  if (nzchar(pane)) try(.tmux_run("select-pane", "-t", pane, "-T", title), silent = TRUE)
+}
+
 .tmux_run <- function(...) {
   if (!requireNamespace("processx", quietly = TRUE)) {
     stop("Package 'processx' is required. Install it with install.packages('processx').", call. = FALSE)
@@ -3013,15 +3022,19 @@ tmuxFindDuplicates <- function(panes = NULL, runPattern = "outputs-") {
 #' - heartbeat_at: latest timestamp (as character) detected by heartbeat
 #' - heartbeat_iter: latest iteration number (integer) detected by heartbeat
 #'
-#' @param df data.frame; experiment rows (columns become objects in workers)
+#' @param df data.frame; experiment rows (columns become objects in workers). A `status`
+#'   column, if any, gives rows their starting status (empty: `PENDING`); see [experimentStatus].
 #' @param queue_path character; path to the queue `.rds` (absolute recommended)
 #' @return Invisibly returns `queue_path`.
 #' @export
 tmuxPrepareQueueFromDF <- function(df, queue_path) {
   stopifnot(is.data.frame(df), is.character(queue_path), length(queue_path) == 1)
+  status <- .dfStatus(df)
+  status[is.na(status)] <- txtPending
+  df$status <- NULL
   q <- cbind(
     df,
-    status         = txtPending,
+    status         = status,
     claimed_by     = NA_character_,
     started_at     = as.character(NA),
     finished_at    = as.character(NA),

@@ -23,6 +23,34 @@ meta_cols <- c("status", "claimed_by", "started_at", "finished_at",
 .openStatus   <- function() c(txtPending, txtInterrupted)             # a worker may claim
 .activeStatus <- function() c(txtPending, txtInterrupted, txtRunning) # not finished
 
+## The launch `df`'s `status` column, NA where it has none or a row's is empty.
+.dfStatus <- function(df) {
+  if (!"status" %in% names(df)) return(rep(NA_character_, NROW(df)))
+  st <- as.character(df[["status"]])
+  st[!nzchar(st)] <- NA_character_
+  st
+}
+
+## Set an existing queue's statuses from the launch `df` (see ?experimentStatus). `dfRow` is,
+## for each row of `q`, its row in `df` (NA: not in `df`). A RUNNING or DONE row is never
+## changed. An empty status in `df` leaves the package's own statuses alone, and sets any
+## other (one the user set before, e.g. SKIP) back to PENDING.
+.statusFromDF <- function(q, dfStatus, dfRow) {
+  pkgStatus <- c(txtPending, txtInterrupted, txtRunning, txtDone, txtError, txtHold)
+  cur <- as.character(q$status)
+  want <- dfStatus[dfRow]
+  new <- ifelse(is.na(want), ifelse(cur %in% pkgStatus, cur, txtPending), want)
+  keep <- is.na(dfRow) | cur %in% c(txtRunning, txtDone)
+  new[keep] <- cur[keep]
+  changed <- which(new != cur)
+  if (length(changed)) {
+    q$status[changed] <- new[changed]
+    message("Set ", length(changed), " row(s)' status from `df`'s status column (row ",
+            paste(changed, collapse = ", "), ")")
+  }
+  q
+}
+
 #' The experiment queue's statuses
 #'
 #' @description
@@ -46,7 +74,8 @@ meta_cols <- c("status", "claimed_by", "started_at", "finished_at",
 #'     the next launch on this queue sets it back to `PENDING`. Set it on the queue's
 #'     record: the Google Sheet when the launch had `ss_id`, else the `.rds` file.}
 #'   \item{anything else}{Yours. The package never claims, changes or releases such a row
-#'     (`QUARANTINED`, say).}
+#'     (`QUARANTINED`, say). To keep a row out of a run without removing it from `df`, give
+#'     `df` a `status` column with such a value (`SKIP`, say) for that row.}
 #' }
 #' What changes a status:
 #' \itemize{
