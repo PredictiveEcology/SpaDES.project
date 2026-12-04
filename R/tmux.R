@@ -1784,6 +1784,7 @@ tmuxRunNextWorker <- function(queue_path, global_path,
     message("[", now, "] Job finished: ", runName, "  outcome=", outcome)
 
     .gs_record_job_end(ss_id, sheet_row, row_i, col_pos, queue_path, outcome, on_interrupt, lastErr)
+    try(.setPaneTitle(PANE, paste0(.pane_title, ": ", .jobEndUpdates(outcome, on_interrupt, txtRunning)$status)), silent = TRUE)
     .guard_env$done <- TRUE   # disarm the reg.finalizer quit() guard
     return(outcome)
   }
@@ -1933,6 +1934,7 @@ tmuxRunNextWorker <- function(queue_path, global_path,
   q <- .applyJobEnd(q, i, outcome, on_interrupt, lastErr)
   .queue_write(q, queue_path)
   filelock::unlock(lck)
+  try(.setPaneTitle(PANE, paste0(.pane_title, ": ", q$status[i])), silent = TRUE)
   # if (!is.null(hb_thread)) try(tools::pskill(hb_thread$pid), silent = TRUE)
   outcome
 }
@@ -2472,6 +2474,13 @@ tmuxSetPaneTitle <- function(oldTitle, newTitle) {
 
 #' @keywords internal
 #' @noRd
+## A worker pane's title at a job end: the run's title and how it ended (`<title>: DONE`). The
+## escape reaches the pane through ssh too, so remote workers' titles change as well.
+.setPaneTitle <- function(pane, title) {
+  if (nzchar(Sys.getenv("TMUX")) || isatty(stdout())) cat(sprintf("\033]2;%s\007", title))
+  if (nzchar(pane)) try(.tmux_run("select-pane", "-t", pane, "-T", title), silent = TRUE)
+}
+
 .tmux_run <- function(...) {
   if (!requireNamespace("processx", quietly = TRUE)) {
     stop("Package 'processx' is required. Install it with install.packages('processx').", call. = FALSE)
