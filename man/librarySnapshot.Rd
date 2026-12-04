@@ -22,14 +22,16 @@ libraryInUse(activeRunningPath = getOption("spades.activeRunningPath"))
 
 snapshotLibrary(
   libPath = .libPaths()[1],
-  where = getOption("spades.activeRunningPath"),
-  id = paste0(Sys.info()[["nodename"]], "_", Sys.getpid()),
+  where = NULL,
+  id = .snapshotId(),
   setLibPaths = TRUE
 )
 
 releaseLibrarySnapshot(snapshot = Sys.getenv("SPADES_PROJECT_LIB_SNAPSHOT"))
 
-sweepLibrarySnapshots(where = getOption("spades.activeRunningPath"))
+sweepLibrarySnapshots(
+  where = c(getOption("spades.activeRunningPath"), .snapshotDirs())
+)
 }
 \arguments{
 \item{packages}{Character vector of package specifications as accepted by
@@ -40,8 +42,10 @@ declared there are the single source of truth.}
 
 \item{libPath}{The shared library. Defaults to \code{.libPaths()[1]}.}
 
-\item{activeRunningPath}{Where the experiment keeps its \verb{Running_*} sentinels;
-snapshots are created there as \verb{lib_<id>/} unless \code{where} says otherwise.}
+\item{activeRunningPath}{Where the experiment keeps its \verb{Running_*} sentinels.
+Snapshots made before they moved beside the library are still found there,
+and it is where a snapshot goes when the directory beside the library
+cannot be created.}
 
 \item{requireIdle}{Logical. Refuse to install while \code{libraryInUse()} finds a
 worker. Set to \code{FALSE} only when you know the workers are idle.}
@@ -51,10 +55,21 @@ defaults to \code{Require::Install()}. Exposed for tests.}
 
 \item{verbose}{Numeric.}
 
-\item{where}{Directory holding snapshots; defaults to \code{activeRunningPath}.}
+\item{where}{Directory holding snapshots. For \code{snapshotLibrary()} the default
+(\code{NULL}) is \verb{<dirname(libPath)>/<basename(libPath)>_snapshots/}, beside the
+library and so on its filesystem. When that
+directory is not writable the snapshot goes to
+\code{getOption("spades.activeRunningPath")} instead, with a message.
+For \code{sweepLibrarySnapshots()} the default is every place a snapshot can be:
+that option, the directory beside the library, and the directory of this
+session's own snapshot.}
 
-\item{id}{Snapshot id; defaults to \verb{<nodename>_<pid>} so
-\code{sweepLibrarySnapshots()} can tell a live owner from a dead one.}
+\item{id}{Snapshot id; defaults to \verb{<nodename>_<pid>-<token>} (see
+\code{.snapshotId()}), where the token is \verb{j<SLURM_JOB_ID>[s<SLURM_PROCID>]} under
+Slurm and \verb{r<random hex>} otherwise. The token keeps two processes that share
+a nodename and a pid (jobs in separate PID namespaces) apart, and
+\code{sweepLibrarySnapshots()} reads the pid to tell a live owner from a dead one.
+An id whose directory already exists is never reused: a random suffix is added.}
 
 \item{setLibPaths}{Logical. Put the snapshot first on \code{.libPaths()} in place
 of \code{libPath}, and record it in \code{SPADES_PROJECT_LIB_SNAPSHOT} so the worker
@@ -83,11 +98,12 @@ library safe:
 a fresh R process (this session may itself have them loaded), and refuses
 to run while any worker is alive. The backends call it when given
 \verb{sync_library = <package specs>}.
-\item \code{snapshotLibrary()} gives \strong{one job} its own copy of the library, made of
-hardlinks (\code{file.link()}, so it costs seconds and no disk), falling back to
-\code{file.copy()} across filesystems. A hardlink keeps the old inode alive: an
-install into the shared library replaces files \emph{there} and cannot touch
-what the running job has open. Every job thereby also records exactly which
+\item \code{snapshotLibrary()} gives \strong{one job} its own copy of the library, made with
+\code{file.copy()} (a dev library is a few to some tens of MB). It is a copy and
+never a hard link, which would share one inode with the library: a file
+damaged in place there (the 2026-11-25 incident) would be damaged in every
+job's snapshot too. An install into the shared library replaces files \emph{there}
+and cannot touch what the running job has open. Every job thereby also records exactly which
 package versions it ran with. The backends take the snapshot in the worker
 startup script, before any package is loaded, when \code{snapshot_library = TRUE}
 (the default).
@@ -95,7 +111,8 @@ startup script, before any package is loaded, when \code{snapshot_library = TRUE
 
 \code{libraryInUse()} reports the workers that make a sync unsafe;
 \code{releaseLibrarySnapshot()} removes one snapshot (the worker loop does this at
-exit) and \code{sweepLibrarySnapshots()} removes those whose owning process is gone.
+exit) and \code{sweepLibrarySnapshots()} removes those whose owning process is gone, and the unfinished
+copies (no \code{.snapshot_of} marker) left by an interrupted snapshot once they are over an hour old.
 }
 \examples{
 \dontrun{

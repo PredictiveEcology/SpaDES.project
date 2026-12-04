@@ -6,7 +6,7 @@ URL:
     https://spades-project.predictiveecology.org/,
     https://github.com/PredictiveEcology/SpaDES.project
 Date: 2026-10-15
-Version: 1.2.0.9023
+Version: 1.2.0.9050
 Authors@R: c(
     person("Eliot J B", "McIntire", email = "eliot.mcintire@nrcan-rncan.gc.ca",
            role = c("aut", "cre"), comment = c(ORCID = "0000-0002-6914-8316")),
@@ -26,7 +26,7 @@ Imports:
     grDevices,
     magick,
     methods,
-    Require (>= 1.0.0),
+    Require (>= 2.1.1.9025),
     rprojroot,
     rstudioapi,
     stats,
@@ -57,6 +57,7 @@ Suggests:
     knitr,
     leaflet,
     leafem,
+    pak,
     parallelly,
     pkgload,
     processx,
@@ -78,6 +79,7 @@ Suggests:
     usethis,
     visNetwork,
     waldo,
+    webfakes,
     withr
 Encoding: UTF-8
 Language: en-CA
@@ -93,6 +95,7 @@ Collate:
     'as.data.table-simLists.R'
     'checkProject.R'
     'dataInventory.R'
+    'devLibrary.R'
     'diagnostics.R'
     'download.R'
     'environment.R'
@@ -110,13 +113,18 @@ Collate:
     'librarySnapshot.R'
     'listModules.R'
     'makeDESCRIPTION.R'
+    'options-family.R'
     'packages.R'
     'paths2.R'
     'pkgload2.R'
+    'queue-peek.R'
+    'queue-status.R'
+    'queueGroups.R'
     'remoteMember.R'
     'resolveDots.R'
     'sbatch.R'
     'scenario.R'
+    'setupAlreadyRun.R'
     'setupProject.R'
     'spades-project-package.R'
     'stageFilesForHPC.R'

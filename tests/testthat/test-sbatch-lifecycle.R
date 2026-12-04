@@ -107,7 +107,7 @@ test_that("awaitExperimentSBATCH returns straight away for a dry-run handle", {
 test_that("awaitExperimentSBATCH polls until nothing is alive", {
   calls <- 0L
   testthat::local_mocked_bindings(
-    .sbatch_squeue_alive = function(ids) {
+    .sbatch_squeue_alive = function(ids, clusters = NULL) {
       calls <<- calls + 1L
       if (calls < 3L) rep(TRUE, length(ids)) else rep(FALSE, length(ids))
     }
@@ -119,6 +119,52 @@ test_that("awaitExperimentSBATCH polls until nothing is alive", {
 
   expect_identical(calls, 3L)
   expect_true(any(grepl("All SBATCH job\\(s\\) finished", msgs)))
+})
+
+test_that("awaitExperimentSBATCH asks squeue about the handle's cluster", {
+  seen <- NULL
+  testthat::local_mocked_bindings(
+    .sbatch_squeue_alive = function(ids, clusters = NULL) {
+      seen <<- clusters; rep(FALSE, length(ids))
+    }
+  )
+  es <- structure(list(job_ids = list(1L), queue_path = NULL, clusters = "gpsc8"),
+                  class = "experimentSBATCH")
+
+  suppressMessages(awaitExperimentSBATCH(es, interval_s = 0))
+
+  expect_identical(seen, "gpsc8")
+})
+
+test_that("experimentSBATCH keeps sbatch_opts$clusters in the handle", {
+  td <- withr::local_tempdir()
+
+  es <- suppressMessages(experimentSBATCH(
+    df = mkDf(1), global_path = mkGlobal(td), n_workers = 1L,
+    queue_path = file.path(td, "q.rds"), log_dir = file.path(td, "logs"),
+    sbatch_opts = list(clusters = "gpsc8"), dry_run = TRUE))
+
+  expect_identical(es$clusters, "gpsc8")
+})
+
+test_that(".sbatch_squeue_alive passes -M <cluster> to squeue", {
+  cap <- new.env(parent = emptyenv())
+  testthat::local_mocked_bindings(
+    Sys.which = function(...) "/usr/bin/squeue",
+    system2 = function(command, args, ...) {
+      cap$args <- args; c("CLUSTER: gpsc8", "1953798|RUNNING")
+    },
+    .package = "base"
+  )
+  withr::local_envvar(SLURM_JOB_ID = NA, SLURM_CLUSTER_NAME = NA)
+
+  res <- SpaDES.project:::.sbatch_squeue_alive(c(1953798L, 7L), clusters = "gpsc8")
+
+  expect_identical(cap$args[1:2], c("-M", "gpsc8"))
+  expect_identical(res, c(TRUE, FALSE))
+
+  SpaDES.project:::.sbatch_squeue_alive(1L)
+  expect_false("-M" %in% cap$args)
 })
 
 # --- killExperimentSBATCH -----------------------------------------------------
@@ -178,6 +224,21 @@ test_that("killExperimentSBATCH force sends every live id to scancel", {
   expect_setequal(cap$args, c("11", "22"))
 })
 
+test_that("killExperimentSBATCH force passes -M <cluster> to scancel", {
+  cap <- new.env(parent = emptyenv())
+  testthat::local_mocked_bindings(
+    Sys.which = function(...) "/usr/bin/scancel",
+    system2 = function(command, args, ...) { cap$args <- args; "" },
+    .package = "base"
+  )
+  es <- structure(list(job_ids = list(11L), stop_files = list(), clusters = "gpsc8"),
+                  class = "experimentSBATCH")
+
+  suppressMessages(killExperimentSBATCH(es, force = TRUE))
+
+  expect_identical(cap$args, c("-M", "gpsc8", "11"))
+})
+
 test_that("killExperimentSBATCH force reports when there is nothing to cancel", {
   es <- structure(list(job_ids = list(NA_integer_), stop_files = list()),
                   class = "experimentSBATCH")
@@ -186,4 +247,46 @@ test_that("killExperimentSBATCH force reports when there is nothing to cancel", 
 
   expect_true(any(grepl("No live job IDs to cancel", msgs)))
   expect_identical(res, es)
+})
+
+# --- the job script's exit status ----------------------------------------------
+
+# Run the generated job script for a one-row queue under bash (as Slurm would) and
+# return its exit status. `globalCode` is the body of the row's global.R.
+runSbatchScript <- function(td, globalCode) {
+  qp <- file.path(td, "queue.rds")
+  saveRDS(data.frame(.ELFind = "a", .rep = 1L, status = "PENDING",
+                     stringsAsFactors = FALSE), qp)
+  gp <- file.path(td, "global.R")
+  writeLines(globalCode, gp)
+  sp <- file.path(td, "job.sh")
+  SpaDES.project:::.sbatch_write_script(
+    script_path = sp, worker_idx = 1L, log_file = file.path(td, "w.log"),
+    stop_file = file.path(td, "stop"), queue_path = qp, global_path = gp,
+    on_interrupt = "requeue", ss_id = NULL, email = NULL, cache_path = NULL,
+    runNameLabel = quote(colnames(q)[1:2]), activeRunningPath = NULL,
+    dots_path = NULL, sbatch_opts = list(), r_cmd = file.path(R.home("bin"), "Rscript"),
+    r_libs = .libPaths(), snapshot_library = FALSE)
+  status <- suppressWarnings(system2("bash", sp, stdout = FALSE, stderr = FALSE))
+  list(status = status, queue = readRDS(qp)$status)
+}
+
+test_that("an sbatch job whose row ends in ERROR exits non-zero, so afterok dependents do not start", {
+  skip_on_cran()
+  skip_on_os("windows") # the job script runs under bash with POSIX paths, as on a Slurm node
+  skip_if_not_installed("filelock")
+  td <- withr::local_tempdir()
+  out <- runSbatchScript(td, "stop('boom')")
+  expect_identical(out$queue, "ERROR")
+  expect_identical(out$status, 1L)
+})
+
+test_that("an sbatch job whose row succeeds exits 0", {
+  skip_on_cran()
+  skip_on_os("windows") # the job script runs under bash with POSIX paths, as on a Slurm node
+  skip_if_not_installed("filelock")
+  td <- withr::local_tempdir()
+  out <- runSbatchScript(td, "invisible(NULL)")
+  expect_identical(out$queue, "DONE")
+  expect_identical(out$status, 0L)
 })

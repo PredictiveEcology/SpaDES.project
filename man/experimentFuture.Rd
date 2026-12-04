@@ -24,6 +24,8 @@ experimentFuture(
   copyModules = FALSE,
   sync_library = NULL,
   snapshot_library = TRUE,
+  devPackages = NULL,
+  devInstallFun = NULL,
   ...
 )
 }
@@ -40,16 +42,19 @@ workers are launched, replicating the full SpaDES environment (packages,
 GitHub PAT, gargle OAuth cache) on each remote machine.}
 
 \item{n_workers}{Number of parallel workers.  Defaults to
-\code{length(cores)} for remote workers, or \code{4L} for local.}
+\code{length(cores)} for remote workers, or \code{4L} for local.  With
+\code{.group} in the queue, a named vector dedicates workers to groups
+(\code{c(fit = 1, 2)}: one for \code{fit}, two for any group); see
+\code{\link{experimentGroups}}.}
 
 \item{queue_path}{Path to the local RDS queue file.  Created automatically
 if it does not yet exist.  Defaults to
 \code{<dirname(global_path)>/future_queue.rds}.}
 
 \item{on_interrupt}{\code{"requeue"} (default) re-queues interrupted jobs
-as PENDING; \code{"fail"} marks them INTERRUPTED permanently. A job that
-errors (rather than being interrupted) is marked ERROR and is not claimed
-again until its status is set back to PENDING.}
+as PENDING; \code{"fail"} marks them INTERRUPTED (still claimable) and stops the
+worker. A job that errors is marked ERROR, which no worker claims until the next
+launch on this queue (see \link{experimentStatus}).}
 
 \item{on_error}{\code{"stop"} (default) leaves a worker stopped after a job errors, with
 the error visible in its log; \code{"continue"} goes on to the next claimable job. The
@@ -93,9 +98,18 @@ once, now, in a fresh process and only while no worker is alive, before any
 worker starts. Never sync per job.}
 
 \item{snapshot_library}{Logical (default \code{TRUE}). Each worker session takes a
-hardlinked snapshot of the project library before loading anything from it,
+private copy of the project library before loading anything from it,
 so an install into the shared library cannot corrupt a running job. See
 \link{librarySnapshot}.}
+
+\item{devPackages}{\code{NULL} (default: no dev library) or a character vector of package
+specifications as for \code{newDevLibrary(packages = )}. If given, the launcher builds a new dev
+library with them, in the project library's \verb{<stable>_dev} folder, before any worker starts. Every
+worker then starts with \verb{options(spades.packagePath = c(<dev>, <stable>), SpaDES.project.updateRprofile = FALSE)} and \verb{.libPaths(c(<dev>, <stable>))}, so the job's own
+\code{setupProject()} needs no \code{packagePath}, installs nothing and leaves the \code{.Rprofile} alone. No
+library snapshot is taken (\code{snapshot_library} is ignored): the libraries are not written to.}
+
+\item{devInstallFun}{\code{NULL} (default) or the \code{installFun} of \code{\link[=newDevLibrary]{newDevLibrary()}}.}
 
 \item{...}{Additional named arguments stored in \code{.future_dots.rds} and
 loaded into each worker's \code{.GlobalEnv} before sourcing

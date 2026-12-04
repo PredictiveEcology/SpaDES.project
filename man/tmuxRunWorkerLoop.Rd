@@ -19,7 +19,11 @@ tmuxRunWorkerLoop(
   cache_path = getOption("gargle_oauth_cache"),
   dots_path = NULL,
   snapshot_library = TRUE,
-  n_workers_on_host = 1L
+  dev_library = NULL,
+  n_workers_on_host = 1L,
+  exitOnError = FALSE,
+  group = NULL,
+  afterGroupsEnded = FALSE
 )
 }
 \arguments{
@@ -27,7 +31,7 @@ tmuxRunWorkerLoop(
 
 \item{global_path}{character; script to source for the job}
 
-\item{on_interrupt}{"requeue" or "fail". If the sourced script is interrupted, either requeue or mark as INTERRUPTED. A script that errors leaves the row "ERROR", which is not claimed again until set back to "PENDING".}
+\item{on_interrupt}{"requeue" or "fail". If the sourced script is interrupted, either requeue or mark as INTERRUPTED. A script that errors leaves the row "ERROR", which no worker claims until the next launch on this queue (see \link{experimentStatus}).}
 
 \item{on_error}{\code{"stop"} (default) or \code{"continue"}. After a job errors, \code{"stop"} leaves this
 worker at the prompt with the error and call stack available; \code{"continue"} goes on to the
@@ -59,13 +63,32 @@ tmux window, then kills the current pane  -- freeing all R memory between jobs.}
 replacement panes so they can reload complex objects before sourcing.}
 
 \item{snapshot_library}{Logical. Forwarded to replacement panes: each new worker
-session takes a hardlinked snapshot of the project library before loading
+session takes a private copy of the project library before loading
 anything from it (see \link{librarySnapshot}). This session's own snapshot, if the
 startup script made one, is released when R exits.}
+
+\item{dev_library}{\code{NULL}, or \verb{c(<dev>, <stable>)} when the launcher was given
+\code{devPackages}. Forwarded to replacement panes, which start with the same options
+and \code{.libPaths()}.}
 
 \item{n_workers_on_host}{Number of workers the launcher runs on this host. This
 session's GDAL block cache is capped at its share of the host's RAM, and terra
 results go to disk, unless the user set these; see \code{.workerResourceDefaults()}.}
+
+\item{exitOnError}{Logical. If \code{TRUE}, the R process exits with status 1 when
+the loop ends and any job it ran ended in \code{ERROR}, so that a batch scheduler
+(Slurm \code{--dependency=afterok}) sees the failure. \code{experimentSBATCH()} sets it.
+Default \code{FALSE}: the loop returns, as the tmux workers expect.}
+
+\item{group}{\code{NULL} (default: rows of any group) or the queue group (\code{.group}) this worker
+serves. While the rows left wait for their \code{.after} groups, the worker looks again every
+\code{SPADES_AFTER_POLL_SECONDS} (default 30) seconds. See \link{experimentGroups}.}
+
+\item{afterGroupsEnded}{Logical (default \code{FALSE}). \code{TRUE} in a worker started after the
+groups it waits for have ended (a Slurm job with \code{--dependency}, as \code{\link[=experimentSBATCH]{experimentSBATCH()}}
+writes it): a row of those groups still \code{PENDING} or \code{INTERRUPTED} has no worker left,
+so it does not hold up an \code{afterany} row and makes an \code{afterok} row never run. See
+\link{experimentGroups}.}
 }
 \value{
 invisibly TRUE

@@ -17,6 +17,7 @@ setupProject(
   config,
   require = NULL,
   studyArea = NULL,
+  alreadyRun = NULL,
   Restart = getOption("SpaDES.project.Restart", FALSE),
   useGit = getOption("SpaDES.project.useGit", FALSE),
   setLinuxBinaryRepo = getOption("SpaDES.project.setLinuxBinaryRepo", TRUE),
@@ -137,6 +138,38 @@ convenience, \code{subregion = "..."}, which will be grepped with the column
 \code{NAME_1}, and \code{epsg = "..."}, so a user can pass an \code{epsg.io} code to
 reproject the \code{studyArea}. Default is \code{NULL}, i.e., no study area is built.
 See examples.}
+
+\item{alreadyRun}{Optional. A run already done, archived with \code{\link[=outSaveTarUpload]{outSaveTarUpload()}}, whose
+modules this project does not need to fetch: \verb{list(ledger = <ledger file name>, remote = <its Google Drive or shared-disk folder>, scenario = list(<column> = <value>, ...))}. The
+\code{scenario} must match exactly one row of the \code{reproducible::CacheGeoLedger()}. The run's
+saved \code{simList} shell is read (not its objects or outputs) for the modules it ran. Each of
+\code{modules} that ran there, matched by name, or that is a parent all of whose descendants
+ran there, is not fetched, its packages are not installed, and it is not in the returned
+\code{modules}. A parent some of whose descendants ran there is replaced by the others.
+\code{alreadyRun$rerun} (optional) names modules that ran there but run again here (e.g.
+with other parameters): they are fetched and run as usual, and an object they create
+replaces the one replayed from the run. Their inputs are still replayed from the run,
+including one that a module of the run made for them: a rerun \code{canClimateData} gets the
+run's \code{studyArea} and \code{rasterToMatch} (good: the same grid) but also its
+\code{climateVariables}, and then ignores its own parameters for them. Supply such an object
+yourself (e.g. \code{climateVariables = list(...)} in \code{setupProject()}) to change it; what the
+user supplies is never replayed. The result gains an \code{alreadyRun} element: \code{run} (the ledger row), \code{modules}
+(the run's modules and versions), \code{parents} (each parent module's children, as the run
+recorded them; \code{NULL} for a run saved before SpaDES.core recorded them), \code{matched}
+(those of \code{modules} taken from the run), \code{sim} (the run's saved \code{simList} shell) and
+\code{fetch} (fetches output files of the run from the remote archive).
+\code{\link[SpaDES.core:simInit]{SpaDES.core::simInit()}} takes it as its \code{alreadyRun} argument and loads the saved
+outputs the new modules expect, so \code{simInitAndSpades2(out)} replays the run.
+Arguments written after \code{paths} can use the run by the name \code{alreadyRun}, e.g.
+\code{studyArea = alreadyRun$sim$studyArea} (only the objects used are fetched).
+Several runs, for modules that summarise replicates (e.g. \code{mode = "multi"}): a list, named
+by run (unnamed: \code{"1"}, \code{"2"}, ...), whose elements are each a ledger run as above, the
+path of a saved \code{simList} (e.g. \code{"<run>_3020.rds"}, its objects left on disk until used), or
+\verb{list(file = <that path>, pathRemap = c(old = <the run's folder when it ran>, new = <where it is now>))} for a run moved since; a character vector of paths is the same. Each run's
+\code{simList} is read; no module is skipped (the summary modules often ran inside each run
+too), and \code{alreadyRun} in the result is the list of runs, each as above.
+\code{\link[SpaDES.core:simInit]{SpaDES.core::simInit()}} then gives the modules every run's saved outputs as \code{outputsDF}
+and the objects that are the same in all runs. Default \code{NULL}.}
 
 \item{Restart}{Logical or character. If either \code{TRUE} or a character,
 and if the \code{projectPath} is not the current path, and the session is

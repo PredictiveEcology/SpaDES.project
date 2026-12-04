@@ -1,5 +1,5 @@
 utils::globalVariables(c(
-  "..meta_cols", "interrupted_at", "last_error"
+  "interrupted_at", "last_error"
 ))
 
 # ======================================================================
@@ -657,7 +657,9 @@ tmuxSetMouse <- function(on = TRUE) {
 #'   that periodically syncs the local queue file to a Google Sheet (requires
 #'   `ss_id`).  Default `FALSE`.
 #' @param global_path Character scalar. Absolute path to the script sourced for each job.
-#' @param n_workers Integer. Number of worker panes to spawn. Defaults to `length(cores)`
+#' @param n_workers Integer. Number of worker panes to spawn. With `.group` in the queue, a
+#'   named vector dedicates panes to groups (`c(fit = 1, 2)`: one for `fit`, two for any
+#'   group); see [experimentGroups]. Defaults to `length(cores)`
 #'   if `cores` is supplied, otherwise `4`.
 #' @param delay_after_split Numeric. Seconds to wait after each `split-window`. Default `2`.
 #' @param delay_after_layout Numeric. Seconds to wait after `select-layout`. Default `0.2`.
@@ -681,8 +683,9 @@ tmuxSetMouse <- function(on = TRUE) {
 #'   `file.path(dirname(global_path), "tmux_queue.rds")`.
 #' @param on_interrupt `"requeue"` (default) or `"fail"`. Action when a job is
 #'   interrupted (Ctrl-C): requeue it for another worker, or mark it INTERRUPTED and stop this
-#'   worker. A job that errors is marked "ERROR" and is not claimed again until its status is
-#'   set back to "PENDING"; a status set by the user while the job ran (e.g. "HOLD") is kept.
+#'   worker. A job that errors is marked "ERROR", which no worker claims until the next launch
+#'   on this queue; a status set by the user while the job ran (e.g. "HOLD") is kept. See
+#'   [experimentStatus].
 #' @param ss_id Optional Google Drive spreadsheet/folder ID for live status syncing via
 #'   `googlesheets4`. `NULL` disables syncing.
 #' @param email Optional email address for gargle/Google OAuth authentication.
@@ -788,9 +791,10 @@ tmuxSetMouse <- function(on = TRUE) {
 #'   once, now, in a fresh process and only while no worker is alive, before any
 #'   worker starts. Never sync per job.
 #' @param snapshot_library Logical (default `TRUE`). Each worker session takes a
-#'   hardlinked snapshot of the project library before loading anything from it,
+#'   private copy of the project library before loading anything from it,
 #'   so an install into the shared library cannot corrupt a running job. See
 #'   [librarySnapshot].
+#' @inheritParams .workerDevLibrary
 experimentTmux <- function(df,
                            global_path = "global.R",
                            cores = NULL,
@@ -823,6 +827,8 @@ experimentTmux <- function(df,
                            copyModules = FALSE,
                            sync_library = NULL,
                            snapshot_library = TRUE,
+                           devPackages = NULL,
+                           devInstallFun = NULL,
                            ...) {
   
   # -- dependency check
@@ -833,6 +839,10 @@ experimentTmux <- function(df,
   # -- shared library: sync once now, with no worker alive, never per job
   if (!is.null(sync_library))
     syncProjectLibrary(sync_library, activeRunningPath = activeRunningPath)
+
+  # -- dev library: built once, now, with no worker alive; it is not written to, so no snapshot
+  dev_library <- .workerDevLibrary(devPackages, devInstallFun)
+  if (!is.null(dev_library)) snapshot_library <- FALSE
 
   # -- warn if any cores are remote and local tmux is not in a systemd scope.
   # Without a scope, a local logout / session end can SIGHUP the tmux server and
@@ -1035,19 +1045,27 @@ experimentTmux <- function(df,
       .queue_write(q, queue_path)
     }
 
-    # Push merged (or fresh) queue to GS. Not a silent try: a failed push leaves
-    # workers reading a sheet that does not match the queue they were given.
+  }
+  if (!is.data.frame(df)) stop("'df' must be a data.frame.", call. = FALSE)
+  # A launch runs what is left: HOLD and ERROR rows back to PENDING, RUNNING rows of dead
+  # workers back in the queue (see ?experimentStatus). Then the record gets it: the sheet,
+  # when there is one. Not a silent try: a failed push leaves workers reading a sheet that
+  # does not match the queue they were given.
+  .reclaimDeadSlurmRows(queue_path)   # asks squeue, so before the lock
+  q <- .queue_modify(queue_path, .queueAtLaunch)
+  if (!is.null(ss_id))
     tryCatch(.gs_push_queue(ss_id, q),
              error = function(e) warning("Could not push the queue to the Google Sheet (",
                                          ss_id, "): ", conditionMessage(e), call. = FALSE))
-  }
   tmuxRefreshQueueStatus(queue_path, runNameLabel = runNameLabel, statusCalculate = statusCalculate,
                             activeRunningPath = activeRunningPath, ...)
-  if (!is.data.frame(df)) stop("'df' must be a data.frame.", call. = FALSE)
   if (!file.exists(global_path)) {
     warning("global_path not found from master R working directory: ", global_path)
   }
   
+  # the group each worker serves (NA: any); see ?experimentGroups
+  worker_groups <- .workerGroups(n_workers, .queueGroups(.queue_read(queue_path)), pool = TRUE)
+  n_workers <- length(worker_groups)
   if (n_workers < 1L) stop("'n_workers' must be >= 1.", call. = FALSE)
   
   # if (!is.null(queue_path)) {
@@ -1351,7 +1369,9 @@ experimentTmux <- function(df,
         dots_path         = if (file.exists(dots_path)) dp else NULL,
         lib_path          = .libPaths(),
         snapshot_library  = snapshot_library,
-        n_workers_on_host = workersOnHost[i]
+        dev_library       = dev_library,
+        n_workers_on_host = workersOnHost[i],
+        group             = worker_groups[i]
       )
 
       # 3. Send startup command immediately to the freshly created pane.
@@ -1540,7 +1560,7 @@ experimentTmux <- function(df,
       pane_mode = pane_mode, email = email,
       cache_path = .normalizeCachePath(cache_path),
       dots_path = if (file.exists(dots_path)) dots_path else NULL,
-      lib_path = .libPaths(), n_workers_on_host = workersOnHost[1L]
+      lib_path = .libPaths(), dev_library = dev_library, n_workers_on_host = workersOnHost[1L]
     )
     code <- sprintf("Sys.sleep(%s); %s", pre_sleep, payload)
     message("running:\n")
@@ -1556,9 +1576,18 @@ experimentTmux <- function(df,
 #'
 #' @param queue_path character; path to the queue `.rds`
 #' @param global_path character; script to source for the job
-#' @param on_interrupt "requeue" or "fail". If the sourced script is interrupted, either requeue or mark as INTERRUPTED. A script that errors leaves the row "ERROR", which is not claimed again until set back to "PENDING".
+#' @param on_interrupt "requeue" or "fail". If the sourced script is interrupted, either requeue or mark as INTERRUPTED. A script that errors leaves the row "ERROR", which no worker claims until the next launch on this queue (see [experimentStatus]).
 #' @param heartbeat_interval_s numeric; seconds between heartbeats while the job runs
-#' @return "ok" | "interrupt" | "empty" (if no pending work found); used by tmuxRunWorkerLoop()
+#' @param group `NULL` (default: any row) or the queue group (`.group`) whose rows this
+#'   worker claims. A row is claimed only once the groups in its `.after` have finished; see
+#'   [experimentGroups].
+#' @param afterGroupsEnded Logical (default `FALSE`). `TRUE` in a worker started after the
+#'   groups it waits for have ended (a Slurm job with `--dependency`, as [experimentSBATCH()]
+#'   writes it): a row of those groups still `PENDING` or `INTERRUPTED` has no worker left,
+#'   so it does not hold up an `afterany` row and makes an `afterok` row never run. See
+#'   [experimentGroups].
+#' @return "ok" | "interrupt" | "empty" (if no pending work found) | "wait" (none ready yet:
+#'   the groups in `.after` of the rows left are still running); used by tmuxRunWorkerLoop()
 #' @export
 #' @param runNameLabel A quoted expression (possibly of `q`, which is the result of `q <- readRDS(queue_path)`).
 #'   Default is the first 2 column names of `q`. These will be concatenated and used as
@@ -1580,7 +1609,7 @@ tmuxRunNextWorker <- function(queue_path, global_path,
                           folderWithIterInFilename = getOption("spades.folderWithIterInFilename"),
                           # quote(file.path("outputs", runName, "figures", "fireSense_SpreadFit", "hists"))),
                           activeRunningPath = getOption("spades.activeRunningPath"),
-                          ss_id = NULL) {
+                          ss_id = NULL, group = NULL, afterGroupsEnded = FALSE) {
   if (missing(global_path))
     global_path <- "global.R"
   stopifnot(file.exists(global_path))
@@ -1593,10 +1622,12 @@ tmuxRunNextWorker <- function(queue_path, global_path,
   if (use_gs) {
     .trace <- isTRUE(getOption("spades.mirror.trace", FALSE)) ||
               nzchar(Sys.getenv("SPADES_MIRROR_TRACE"))
-    worker_id <- paste0(Sys.info()[["nodename"]], "-", Sys.getpid())
+    worker_id <- .workerId()
     if (.trace) message(sprintf("[gs-worker] claim attempt by %s queue_path=%s",
                                 worker_id, as.character(queue_path)))
-    claimed   <- .gs_claim_next_job(ss_id, worker_id, queue_path = queue_path)
+    claimed   <- .gs_claim_next_job(ss_id, worker_id, queue_path = queue_path, group = group,
+                                    afterGroupsEnded = afterGroupsEnded)
+    if (inherits(claimed, "gs_claim_wait")) return("wait")
     if (is.null(claimed)) {
       if (.trace) message("[gs-worker] claim -> NULL (queue empty); exiting loop")
       return("empty")
@@ -1738,7 +1769,7 @@ tmuxRunNextWorker <- function(queue_path, global_path,
         else
           message("Error: ", conditionMessage(e))
         message("\n(call stack stashed -- type traceback(SpaDES.project::lastTraceback()) to inspect)")
-        message("\nThe row is marked ERROR (set it back to PENDING to rerun it).")
+        message("\nThe row is marked ERROR; the next launch on this queue runs it again.")
         "error"
       },
       interrupt = function(e) {
@@ -1765,30 +1796,33 @@ tmuxRunNextWorker <- function(queue_path, global_path,
   LOCKF <- paste0(queue_path, ".lock")
 
   activeRunningPath <- tmuxActiveRunningPath(activeRunningPath = activeRunningPath, queue_path)
-  # NOTE: tmuxRefreshQueueStatus is intentionally NOT called per-iteration
-  # here. It races with the claim path's atomic queue+Running-file write
-  # and can demote a just-claimed row back to PENDING under fast jobs,
-  # producing duplicate claims. Recovery of stuck RUNNING rows from a
-  # previous run should be performed once by the master (experimentTmux /
-  # experimentFuture / experimentSBATCH already do this) before any worker
-  # starts, not on every claim.
+  # Rows of dead Slurm jobs: squeue is asked before the lock, every worker waits on it
+  .reclaimDeadSlurmRows(queue_path)
   lck <- filelock::lock(LOCKF, timeout = Inf)
   on.exit(try(filelock::unlock(lck), silent = TRUE), add = TRUE)
   q <- readRDS(queue_path)
   q <- revertDotNames(q)
-  
+  # RUNNING rows of this machine whose worker died go back in the queue first. Under the
+  # lock this cannot race a claim, which writes the row's process_id under the same lock.
+  # Rows of other machines are reclaimed by the launcher and tmuxRefreshQueueStatus().
+  dead <- .deadRunningRows(q, "local")
+  if (length(dead)) {
+    q <- .reclaimRows(q, dead)
+    .queue_write(q, queue_path)
+  }
+
   # Convert runNameLabel to a character column-name vector.
   # If it is a bare symbol like quote(.samplingRange), deparse it to get the name.
   # If it is a call like quote(colnames(q)[1:2]), evaluate it now that q is in scope.
   runNameLabel <- if (is.symbol(runNameLabel)) as.character(runNameLabel)
                   else eval(runNameLabel, envir = environment())
 
-  pending_idx <- which(q$status %in% c(txtInterrupted, txtPending))[1]
-  if (is.na(pending_idx)) {
+  claim <- .claimableRow(q, group, afterGroupsEnded)
+  if (is.na(claim$i)) {
     filelock::unlock(lck)
-    return("empty")
+    return(if (claim$wait) "wait" else "empty")
   }
-  i <- pending_idx
+  i <- claim$i
 
   data_cols <- setdiff(names(q), meta_cols)
   scenarioFieldsSet(data_cols)   # for positional pathBuild() in runNameLabel / statusCalculate
@@ -1805,29 +1839,13 @@ tmuxRunNextWorker <- function(queue_path, global_path,
   # state out of .GlobalEnv. lastTraceback() exposes the captured traceback.
   scn_env <- new.env(parent = globalenv())
   for (nm in data_cols)
-    assign(nm, q[[nm]][i], envir = scn_env)
+    assign(nm, q[[nm]][[i]], envir = scn_env) # [[ ]]: a list column's cell is the list, not a list of it
   .pkgEnv$lastScn <- scn_env
 
-  q$status[i]       <- txtRunning
-  q$claimed_by[i]   <- if (nzchar(PANE)) PANE else paste0(Sys.info()[["nodename"]], "-", Sys.getpid())
-  q$started_at[i]   <- format(Sys.time(), "%Y-%m-%d %H:%M:%S")
-  q$machine_name[i] <- Sys.info()[["nodename"]]
-  q$process_id[i]   <- Sys.getpid()
-  # Scrub stale completion/interrupt fields left from a prior run of this row,
-  # so RUNNING never carries a finished_at / heartbeat / interrupted_at value.
-  for (cn in intersect(c("finished_at", "DEoptimElapsedTime", "heartbeat_at",
-                         "heartbeat_iter", "iterationsTotal", "interrupted_at",
-                         "last_error"),
-                       names(q))) {
-    q[[cn]][i] <- NA
-  }
+  q <- .applyUpdates(q, i, .claimUpdates(if (nzchar(PANE)) PANE else .workerId()))
 
-  # Critical-section invariant: marking the row RUNNING in the queue and
-  # writing its Running_*.rds sentinel must be visible together. If we
-  # released the lock between these two writes, a concurrent worker's
-  # tmuxRefreshQueueStatus() could observe status=RUNNING with no matching
-  # Running file and demote the row back to PENDING (default at the top
-  # of its loop), causing this row to be re-claimed by another worker.
+  # The row's RUNNING status and its Running_*.rds marker file are written under the same
+  # lock, so a reader sees both or neither.
   current_run <- getRunName(q, i, runNameLabel)
   runName     <- gsub("[^[:alnum:]_.:-]", "-", as.character(current_run))
   activeRunningPath <- tmuxActiveRunningPath(activeRunningPath = NULL, queue_path)
@@ -1903,7 +1921,7 @@ tmuxRunNextWorker <- function(queue_path, global_path,
       else
         message("Error: ", conditionMessage(e))
       message("\n(call stack stashed -- type traceback(SpaDES.project::lastTraceback()) to inspect)")
-      message("\nThe row is marked ERROR (set it back to PENDING to rerun it).")
+      message("\nThe row is marked ERROR; the next launch on this queue runs it again.")
       "error"
     },
     interrupt = function(e) "interrupt"
@@ -1935,12 +1953,23 @@ tmuxRunNextWorker <- function(queue_path, global_path,
 #' @param dots_path Path to `.tmux_dots.rds` holding extra `...` args; forwarded to
 #'   replacement panes so they can reload complex objects before sourcing.
 #' @param snapshot_library Logical. Forwarded to replacement panes: each new worker
-#'   session takes a hardlinked snapshot of the project library before loading
+#'   session takes a private copy of the project library before loading
 #'   anything from it (see [librarySnapshot]). This session's own snapshot, if the
 #'   startup script made one, is released when R exits.
+#' @param dev_library `NULL`, or `c(<dev>, <stable>)` when the launcher was given
+#'   `devPackages`. Forwarded to replacement panes, which start with the same options
+#'   and `.libPaths()`.
 #' @param n_workers_on_host Number of workers the launcher runs on this host. This
 #'   session's GDAL block cache is capped at its share of the host's RAM, and terra
 #'   results go to disk, unless the user set these; see `.workerResourceDefaults()`.
+#' @param exitOnError Logical. If `TRUE`, the R process exits with status 1 when
+#'   the loop ends and any job it ran ended in `ERROR`, so that a batch scheduler
+#'   (Slurm `--dependency=afterok`) sees the failure. `experimentSBATCH()` sets it.
+#'   Default `FALSE`: the loop returns, as the tmux workers expect.
+#' @param group `NULL` (default: rows of any group) or the queue group (`.group`) this worker
+#'   serves. While the rows left wait for their `.after` groups, the worker looks again every
+#'   `SPADES_AFTER_POLL_SECONDS` (default 30) seconds. See [experimentGroups].
+#' @inheritParams tmuxRunNextWorker
 #' @return invisibly TRUE
 #' @export
 tmuxRunWorkerLoop <- function(queue_path, global_path,
@@ -1956,13 +1985,17 @@ tmuxRunWorkerLoop <- function(queue_path, global_path,
                           cache_path = getOption("gargle_oauth_cache"),
                           dots_path = NULL,
                           snapshot_library = TRUE,
-                          n_workers_on_host = 1L) {
+                          dev_library = NULL,
+                          n_workers_on_host = 1L,
+                          exitOnError = FALSE,
+                          group = NULL, afterGroupsEnded = FALSE) {
+  if (length(group) && is.na(group)) group <- NULL
   on_interrupt <- match.arg(on_interrupt)
   on_error     <- match.arg(on_error)
   pane_mode    <- match.arg(pane_mode)
   # Library snapshots: drop those left by dead workers, and make sure this
   # session's own one (made by the startup script) goes when R exits.
-  try(sweepLibrarySnapshots(activeRunningPath), silent = TRUE)
+  try(sweepLibrarySnapshots(c(activeRunningPath, .snapshotDirs())), silent = TRUE)
   if (nzchar(Sys.getenv("SPADES_PROJECT_LIB_SNAPSHOT"))) .registerSnapshotRelease()
   # A parallel worker that reached here inherited a worker profile through
   # R_PROFILE_USER. It must connect back to its parent, not claim a job: the
@@ -2002,9 +2035,10 @@ tmuxRunWorkerLoop <- function(queue_path, global_path,
   if (pane_mode == "killAndNewPane") {
     if (!is.null(stop_file) && isTRUE(file.exists(stop_file))) return(invisible(TRUE))
 
-    res <- tmuxRunNextWorker(queue_path, global_path, on_interrupt,
-                         heartbeat_interval_s, runNameLabel = runNameLabel,
-                         activeRunningPath = activeRunningPath, ss_id = ss_id)
+    res <- .runNextOrWait(stop_file, queue_path, global_path, on_interrupt,
+                          heartbeat_interval_s, runNameLabel = runNameLabel,
+                          activeRunningPath = activeRunningPath, ss_id = ss_id, group = group,
+                          afterGroupsEnded = afterGroupsEnded)
 
     should_continue <- .workerContinues(res, on_interrupt, on_error)
 
@@ -2031,7 +2065,9 @@ tmuxRunWorkerLoop <- function(queue_path, global_path,
                    dots_path         = dots_path,
                    lib_path          = .libPaths(),
                    snapshot_library  = snapshot_library,
-                   n_workers_on_host = n_workers_on_host
+                   dev_library       = dev_library,
+                   n_workers_on_host = n_workers_on_host,
+                   group             = group
                  ), .respawn_script, file.path(.libPaths()[1L], ".spades_github_pat"))
       # Clear inherited test-harness env vars (R_TESTS / R_BROWSER /
       # R_PDFVIEWER from `R CMD check` / `R CMD test`) for parity with the
@@ -2053,7 +2089,9 @@ tmuxRunWorkerLoop <- function(queue_path, global_path,
     } else {
       # Queue has nothing claimable or interrupt+fail: stay at '>' so the user can debug.
       message("\nWorker idle: res=", res,
-              "\n  q(status=1L) to retry  |  q() to stop the loop")
+              if (identical(res, "empty"))
+                "\n  Nothing left to claim. A new launch on this queue runs its HOLD and ERROR rows again."
+              else "\n  q(status=1L) to retry  |  q() to stop the loop")
       return(invisible(res))
     }
   }
@@ -2061,15 +2099,34 @@ tmuxRunWorkerLoop <- function(queue_path, global_path,
   # ------------------------------------------------------------------
   # reuse (default): loop inside the same R session
   # ------------------------------------------------------------------
+  anyError <- FALSE
   repeat {
     if (!is.null(stop_file) && isTRUE(file.exists(stop_file))) break
-    res <- tmuxRunNextWorker(queue_path, global_path, on_interrupt,
-                         heartbeat_interval_s, runNameLabel = runNameLabel,
-                         activeRunningPath = activeRunningPath, ss_id = ss_id)
+    res <- .runNextOrWait(stop_file, queue_path, global_path, on_interrupt,
+                          heartbeat_interval_s, runNameLabel = runNameLabel,
+                          activeRunningPath = activeRunningPath, ss_id = ss_id, group = group,
+                          afterGroupsEnded = afterGroupsEnded)
+    anyError <- anyError || identical(res, "error")
     if (!.workerContinues(res, on_interrupt, on_error)) break
     Sys.sleep(stats::runif(1, 0.05, 0.2))
   }
+  if (isTRUE(exitOnError) && anyError) quit(save = "no", status = 1L)
   invisible(TRUE)
+}
+
+
+## tmuxRunNextWorker(), again every .afterPollSeconds() while it returns "wait" (the rows left
+## wait for their `.after` groups), until a row has run, none is left or the stop file appears.
+.runNextOrWait <- function(stop_file, ...) {
+  waited <- FALSE
+  repeat {
+    res <- tmuxRunNextWorker(...)
+    if (!identical(res, "wait")) return(res)
+    if (!is.null(stop_file) && isTRUE(file.exists(stop_file))) return("empty")
+    if (!waited) message("[", format(Sys.time(), "%H:%M:%S"), "] Waiting: the rows left wait for their `.after` groups")
+    waited <- TRUE
+    Sys.sleep(.afterPollSeconds())
+  }
 }
 
 
@@ -2258,7 +2315,8 @@ tmuxSetPaneTitle <- function(oldTitle, newTitle) {
 .build_worker_r_expr <- function(queue_path, global_path, on_interrupt, runNameLabel,
                                   activeRunningPath, ss_id, pane_mode, email, cache_path,
                                   dots_path, lib_path = .libPaths(), snapshot_library = TRUE,
-                                  on_error = "stop", n_workers_on_host = 1L) {
+                                  dev_library = NULL, on_error = "stop", n_workers_on_host = 1L,
+                                  group = NULL) {
   # Ensure project lib is first so correct package versions are loaded
   ## The worker starts a fresh R and must be able to load SpaDES.project, so it
   ## needs the whole library search path, not just its first entry. Under covr /
@@ -2278,11 +2336,12 @@ tmuxSetPaneTitle <- function(oldTitle, newTitle) {
   # did the same.
   lib_pre <- sprintf("Sys.unsetenv('R_PROFILE_USER'); .libPaths(c(%s, .libPaths())); ",
                      deparse1(lib_path))
-  # Give this job its own hardlinked copy of the library before anything is
+  # Give this job its own copy of the library before anything is
   # loaded from it, so an install into the shared library cannot corrupt the
   # running job (see ?librarySnapshot).
   snap_pre <- if (isTRUE(snapshot_library) && !is.null(activeRunningPath))
     .librarySnapshotCode(lib_path[1L], activeRunningPath) else ""
+  dev_pre <- .devLibraryStartup(dev_library)
   # setwd so Rscript -e "..." launched from ~ finds relative-to-project files
   wd      <- dirname(normalizePath(queue_path, mustWork = FALSE))
   wd_pre  <- sprintf("setwd(%s); ", deparse1(wd))
@@ -2291,16 +2350,17 @@ tmuxSetPaneTitle <- function(oldTitle, newTitle) {
             deparse1(dots_path), deparse1(dots_path))
   else ""
   sprintf(
-    paste0("%s%s%s%sSpaDES.project::tmuxRunWorkerLoop(",
+    paste0("%s%s%s%s%sSpaDES.project::tmuxRunWorkerLoop(",
            "queue_path=%s, global_path=%s, on_interrupt=%s, on_error=%s,",
            " runNameLabel=quote(%s), activeRunningPath=%s, ss_id=%s,",
            " pane_mode=%s, email=%s, cache_path=%s, dots_path=%s, snapshot_library=%s,",
-           " n_workers_on_host=%s)"),
-    lib_pre, snap_pre, wd_pre, dots_pre,
+           " dev_library=%s, n_workers_on_host=%s%s)"),
+    lib_pre, snap_pre, dev_pre, wd_pre, dots_pre,
     deparse1(queue_path), deparse1(global_path), deparse1(on_interrupt), deparse1(on_error),
     deparse1(runNameLabel), deparse1(activeRunningPath), deparse1(ss_id),
     deparse1(pane_mode), deparse1(email), deparse1(cache_path), deparse1(dots_path),
-    deparse1(isTRUE(snapshot_library)), deparse1(as.integer(n_workers_on_host))
+    deparse1(isTRUE(snapshot_library)), deparse1(dev_library), deparse1(as.integer(n_workers_on_host)),
+    .groupArg(group, ", group=%s")
   )
 }
 
@@ -2570,9 +2630,10 @@ tmuxListPanes <- function(stats = FALSE) {
   fmt <- shQuote("#{session_name}\t#{window_index}\t#{pane_index}\t#{pane_id}\t#{pane_title}")
 
   rows <- lapply(sockets, function(s) {
+    # a socket whose server is gone (a killed test server, say) exits 1: no panes there
     lines <- tryCatch(
-      system2("tmux", c("-S", s, "list-panes", "-a", "-F", fmt),
-              stdout = TRUE, stderr = FALSE),
+      suppressWarnings(system2("tmux", c("-S", s, "list-panes", "-a", "-F", fmt),
+                               stdout = TRUE, stderr = FALSE)),
       error = function(e) character(0)
     )
     if (!length(lines)) return(NULL)
@@ -2948,6 +3009,7 @@ tmuxFindDuplicates <- function(panes = NULL, runPattern = "outputs-") {
 #' - DEoptimElapsedTime: numeric seconds (`sum(diff(allIterations[allIterations < 20 minutes]))`)
 #' - machine_name: `Sys.info()[["nodename"]]`
 #' - process_id:   Sys.getpid()
+#' - pid_ns:       the worker's PID namespace (`.pidNs()`); a pid is only valid inside it
 #' - heartbeat_at: latest timestamp (as character) detected by heartbeat
 #' - heartbeat_iter: latest iteration number (integer) detected by heartbeat
 #'
@@ -2966,6 +3028,7 @@ tmuxPrepareQueueFromDF <- function(df, queue_path) {
     DEoptimElapsedTime   = as.numeric(NA),
     machine_name   = NA_character_,
     process_id     = as.integer(NA),
+    pid_ns         = NA_character_,
     heartbeat_at   = as.character(NA),
     heartbeat_iter = as.integer(NA),
     iterationsTotal= as.integer(NA),
@@ -3126,86 +3189,31 @@ tmuxPrepareQueueFromDF <- function(df, queue_path) {
 # }
 
 
-#' Assess simulation status from PNG outputs
-#' @param runName Directory containing the figures/hists
-#' @param timeout_min Threshold for inactivity (e.g., 20)
-#' @param statusCalculate A quoted expression to compute job status from output files.
-#'   Defaults to `getOption("spades.statusCalculate", NULL)`.
-assessDoneInFigure <- function(runName, timeout_min = 20, 
-                               statusCalculate = getOption("spades.statusCalculate")) {
-                               # quote(file.path("outputs", runName, "figures", "fireSense_SpreadFit", "objFun"))
-
-  # startedFiles <- dir(activeRunningPath, pattern = txtRunning, ignore.case = TRUE)
-  # is_running <- runName %in% sapply(startedFiles, function(x) strsplit(x, "_")[[1]][[2]])
-  # if (isTRUE(is_running)) {
-  #   return(txtRunning)
-  # }
-
-  if (!is.null(statusCalculate)) {
-    if (is.call(statusCalculate))
-      statusCalculate <- eval(statusCalculate, envir = environment())
-    # statusCalculate <- file.path("outputs", runName, "figures", "objFun")
-    if (length(statusCalculate) == 0 || !dir.exists(statusCalculate)) return(txtPending)
-    
-    # Find most recent PNG
-    png_files <- list.files(statusCalculate, pattern = "\\.png$", full.names = TRUE)
-    if (length(png_files) == 0) return(txtPending)
-    
-    # Get most recent file
-    finfo <- file.info(png_files)
-    latest_file <- png_files[which.max(finfo$mtime)]
-    last_mod <- finfo$mtime[which.max(finfo$mtime)]
-    
-    # Check for staleness
-    is_stale <- difftime(Sys.time(), last_mod, units = "mins") > timeout_min
-    if (!is_stale) return(txtRunning)
-    
-    # Visual check for "ter" using magick
-    # Red pixels typically have high R and low G/B values
-    reproducible::.requireNamespace("magick", stopOnFALSE = TRUE)
-    img <- magick::image_read(latest_file)
-    img_data <- as.integer(img[[1]]) # Get RGBA array
-    
-    # Heuristic: Red channel > 200 AND Green/Blue < 100
-    # img_data is [height, width, channels]
-    red_pixels <- sum(img_data[,,1] > 200 & img_data[,,2] < 100 & img_data[,,3] < 100)
-    # This is simpler heuristic. Maybe not accurate enough though
-    # red_pixels <- sum(img_data[,,1] > 200)
-    
-    has_red <- red_pixels > 0
-    
-    if (has_red) {
-      return(txtDone)
-    } else {
-      # return(txtDone)
-      return(txtInterrupted)
-    }
-  } else {
-    return(txtPending)
-  }
-}
-
-#' Refresh and Assess Queue Status from Simulation Outputs
+#' Refresh a queue file: reclaim dead workers' rows, fill the display columns
 #'
-#' Scans the simulation output directories (defined by `runNameLabel`) to assess
-#' current status based on file timestamps and visual content of PNGs.
-#' If a PNG has not been updated for a specified timeout, the task is marked
-#' as "FINISHED" (if red pixels are detected) or "INTERRUPTED" (if no red
-#' is detected).
+#' @description
+#' Two things, both under the queue's lock. First, every `RUNNING` row whose worker process
+#' is known dead (see [experimentStatus]) goes back in the queue as `INTERRUPTED`, and the
+#' `Running_*` marker files of dead local processes are removed. Second, for every row not
+#' finished (and every row, with `recheckDone = TRUE`), the display columns `heartbeat_at`,
+#' `heartbeat_iter`, `DEoptimElapsedTime` and `iterationsTotal` are filled from the job's
+#' output files: from the newest `iter<n>_<time>` file in `folderWithIterInFilename`, and
+#' from whichever of those names `statusCalculate` assigns. No other status is written: a
+#' row's status is the record of the worker that ran it.
 #'
-#' @param queue_path Character. Absolute path to the `experiment_queue.rds` file.
-#' @param timeout_min Numeric. Minutes of inactivity before a task is
-#'   considered stale. Defaults to 20.
+#' @param queue_path Character. Absolute path to the queue `.rds` file.
+#' @param timeout_min Unused; kept so old calls still work.
 #' @param runNameLabel A quoted expression to derive a run label from the queue. Default uses first two columns.
-#' @param statusCalculate A quoted expression to compute job status from output files.
+#' @param statusCalculate A quoted expression evaluated per row with the row's data columns
+#'   and the `...` in scope; the display columns it assigns are written to the row.
 #'   Defaults to `getOption("spades.statusCalculate", NULL)`.
 #' @param folderWithIterInFilename A quoted expression for a folder with iteration info in filenames.
 #'   Defaults to `getOption("spades.folderWithIterInFilename", NULL)`.
-#' @param recheckDone Logical. If `TRUE`, re-evaluate DONE status. Default `FALSE`.
+#' @param recheckDone Logical. If `TRUE`, fill the display columns of `DONE` rows too. Default `FALSE`.
 #' @param activeRunningPath Directory for "running" flag files. See `tmuxActiveRunningPath`.
-#' @param ... Additional arguments (currently unused).
+#' @param ... Objects `statusCalculate` may use.
 #'
-#' @return A data.frame (the updated queue), invisibly.
+#' @return A data.frame (the updated queue), invisibly; `NULL` when there is no queue file.
 #'   As a side effect, updates the RDS file on disk.
 #'
 #' @export
@@ -3214,278 +3222,83 @@ assessDoneInFigure <- function(runName, timeout_min = 20,
 #'
 #' @examples
 #' \dontrun{
-#' # Assessment of all simulations in the current project
-#' tmuxRefreshQueueStatus("experiment_queue.rds", timeout_min = 30)
+#' tmuxRefreshQueueStatus("experiment_queue.rds")
 #' }
 tmuxRefreshQueueStatus <- function(queue_path, timeout_min = 20, runNameLabel = quote(colnames(q)[1:2]),
                                       statusCalculate = getOption("spades.statusCalculate"),
                                       folderWithIterInFilename = getOption("spades.folderWithIterInFilename"),
-                                      recheckDone = FALSE, #!is.null(statusCalculate),
+                                      recheckDone = FALSE,
                                       activeRunningPath = getOption("spades.activeRunningPath"),
                                       ...) {
-  
-  if (file.exists(queue_path)) {
-    lck <- filelock::lock(paste0(queue_path, ".lock"), timeout = 10000)
-    on.exit(try(filelock::unlock(lck), silent = TRUE), add = TRUE)
-    if (is.null(lck)) stop("Could not lock queue for refresh.")
+  if (!file.exists(queue_path)) return(invisible(NULL))
+  .reclaimDeadSlurmRows(queue_path)   # asks squeue, so before the lock
+  lck <- filelock::lock(paste0(queue_path, ".lock"), timeout = 10000)
+  if (is.null(lck)) stop("Could not lock queue for refresh.")
+  on.exit(try(filelock::unlock(lck), silent = TRUE), add = TRUE)
 
-    q <- try(readRDS(queue_path))
-    if (is(q, "try-error")) {
-      unlink(queue_path)
-      return(invisible(NULL))
-    }
-    q <- revertDotNames(q)
-    data.table::setDT(q)
-    if (!"interrupted_at" %in% names(q))
-      q[, interrupted_at := NA_character_]
-    if (!"last_error" %in% names(q))
-      q[, last_error := NA_character_]
-    scenarioFieldsSet(setdiff(names(q), meta_cols))   # for positional pathBuild() in runNameLabel / statusCalculate
-
-    # Only refresh rows with an active status (PENDING, RUNNING, INTERRUPTED).
-    # Any other status (DONE, CANCELLED, or user-defined) is left untouched.
-    # recheckDone=TRUE re-adds DONE rows so their status can be re-evaluated.
-    to_check <- if (!isTRUE(try(recheckDone))) {
-      which(q$status %in% c(txtPending, txtRunning, txtInterrupted))
-    } else {
-      seq_along(q$status)
-    }
-      # to_check <- seq_len(NROW(q))#which(!q$status %in% txtDone)
-
-    activeRunningPath <- tmuxActiveRunningPath(activeRunningPath = NULL, queue_path)
-    for (i in to_check) {
-      new_status <- txtPending
-
-      # put the values from the q columns into this environment so runNameLabel can use them
-      list2env(as.list(q[i, -..meta_cols]), envir = environment())
-
-      # Compute runName the same way the claim path does (tmuxRunNextWorker
-      # at line ~1713). Two flavours of runNameLabel:
-      #   * a quoted expression that evaluates to column NAMES of q (e.g. the
-      #     default quote(colnames(q)[1:2])) -- treat as column names and
-      #     extract values from row i;
-      #   * any other expression -- treat its evaluation as the runName itself
-      #     (collapsed to a single string).
-      # Sanitize identically to the claim path so the resulting runName
-      # matches the segment in Running_<runName>_<pid>_.rds filenames.
-      raw <- eval(runNameLabel, envir = environment())
-      runName <- if (is.character(raw) && length(raw) > 0L && all(raw %in% names(q))) {
-        paste(vapply(raw, function(cn) as.character(q[[cn]][i]), character(1L)),
-              collapse = "-")
-      } else {
-        paste(as.character(raw), collapse = "-")
-      }
-      runName <- gsub("[^[:alnum:]_.:-]", "-", runName)
-      
-      # runName <- q[i, runNameLabel] |> paste(collapse = "-")
-      # if (runName == "14.1") {
-      #   debug(get_latest_heartbeat)
-      # }
-      # runName <- q[i, runNameLabel] |> paste(collapse = "-")
-      allFiles <- dir(activeRunningPath)
-      allFilesFull <- dir(activeRunningPath, full.names = TRUE)
-      runningFiles <- grep(allFiles, pattern = txtRunning, ignore.case = TRUE, value = TRUE)
-      runningFilesFull <- grep(allFilesFull, pattern = txtRunning, ignore.case = TRUE, value = TRUE)
-      
-      is_running <- sapply(strsplit(runningFiles, "_"), function(x) runName %in% x)
-      if (any(is_running)) {
-        # confirm that they are still running using pids
-        filename <- runningFilesFull[is_running]
-        if (length(filename)) {
-          toRm <- Map(fiHere = filename, function(fiHere) {
-            # Only delete Running_ files whose PID is dead on the LOCAL machine.
-            # Remote PIDs are invisible to tools::pskill here; treating them as
-            # dead would delete a live job's sentinel file from NFS.
-            this_machine <- q$machine_name[i]
-            if (!is.na(this_machine) && this_machine != Sys.info()[["nodename"]])
-              return(NULL)
-            pid <- strsplit(basename(fiHere), split = "_")[[1]][3] |> as.integer()
-            alive <- is_pid_alive_tools(pid)
-            if (isFALSE(alive)) {
-              return(fiHere)
-            } else {
-              return(NULL)
-            }
-          })
-          toRm <- unlist(toRm)
-          if (length(toRm)) {
-            unlink(toRm)
-            toRmInd <- match(toRm, allFilesFull)
-            allFiles <- allFiles[-toRmInd]
-            allFilesFull <- allFilesFull[-toRmInd]
-            # toRmIndForPartialRunningFiles <- match(toRm, runningFilesFull[is_running])
-            toRmIndForRunning <- match(runningFilesFull[is_running], runningFilesFull)
-            is_running[toRmIndForRunning] <- FALSE
-          }
-        }
-
-        
-      }
-      
-      done <- FALSE
-      if (!is.null(statusCalculate)) {
-        # Unpack ... into local scope so statusCalculate can reference them by name
-        dots <- list(...)
-        if (length(dots)) list2env(dots, envir = environment())
-        # put the values from the q columns into this environment so runNameLabel can use them
-        list2env(as.list(q[i, -..meta_cols]), envir = environment())
-        evaled <- try(eval(statusCalculate, envir = environment()))
-        if (is(evaled, "try-error") || is.null(evaled)) {
-          statusCalculate <- NULL
-        } else {
-          cn <- meta_cols
-          for (cc in cn) {
-            q[[cc]][i] <- NA
-            if (exists(cc, inherits = FALSE)) {
-              outHere <- get(cc, inherits = FALSE)
-              if (length(outHere) > 0) 
-              # if (is(outHere, "try-error")) browser()
-                q[[cc]][i] <- outHere
-              
-            }
-          }
-        }
-      }
-      if (!isTRUE(done)) {
-        if (isTRUE(any(is_running))) {
-          new_status <- txtRunning
-        } #else if (isTRUE(is_done)) {
-          #new_status <- txtDone
-        #} # else {
-        #   new_status <- assessDoneInFigure(runName = runName, timeout_min = timeout_min, 
-        #                                    statusCalculate = statusCalculate)#, 
-        #   #activeRunningPath = activeRunningPath)
-        # }
-        hb <- NA
-        if (!is.null(folderWithIterInFilename)) {
-          hb <- get_latest_heartbeat(runName, folderWithIterInFilename = folderWithIterInFilename)
-          elapsedTime <- hb$elapsed
-        } 
-        
-        fi <- activeRunningFileInfo(activeRunningPath = activeRunningPath, runName = runName, queue_path = queue_path)
-        hasFI <- (!is.null(fi) && NROW(fi))
-        machine_name <- Sys.info()[["nodename"]]
-        if (hasFI) {
-          startedAt <- format(fi$mtime, "%Y-%m-%d %H:%M:%S")
-          process_id <- gsub(".+([[:digit:]]{6,7}).+","\\1", basename(rownames(fi)))
-        }
-        
-        if (any(unlist(hb) %in% NA) ) {
-          if (new_status %in% txtPending) {
-            cns <- setdiff(meta_cols, "status")
-            for (cn in cns)
-              q[[cn]][i] <- NA
-          } else {
-            # This is RUNNING; but not at DEoptim yet; can also be DONE
-            # fi <- activeRunningFileInfo(activeRunningPath = activeRunningPath, runName = runName, queue_path = queue_path)
-            if (hasFI) {
-              # q[q$process_id %in% names(pidsToRm)[pidsToRm],"status"] <- txtRunning
-              # 3
-              q$started_at[i] <- startedAt#format(fi$mtime, "%Y-%m-%d %H:%M:%S")
-              q$machine_name[i] <- machine_name
-            }
-            q$DEoptimElapsedTime[i] <- NA
-            # q$process_id[i] <- NA
-          }
-        } else {
-          # Update status and timestamps if changed
-          # fi <- activeRunningFileInfo(activeRunningPath = activeRunningPath, runNameLabel = runNameLabel, queue_path = queue_path)
-          # pids <- Map(fiHere = rownames(fi), function(fiHere) {
-          #   pid <- strsplit(fiHere, split = "_")[[1]][3] |> as.integer()
-          #   alive <- is_pid_alive_tools(pid)
-          #   if (isFALSE(alive)) {
-          #     unlink(fiHere)
-          #   }
-          # })
-          
-          q$process_id[i] <- NA
-          if (hasFI) {
-            procId <- strsplit(basename(rownames(fi)), split = "_")[[1]][3]
-            if (is_pid_alive_tools(as.integer(procId)) )
-              new_status <- txtRunning
-            
-            if (!is.na(suppressWarnings(as.numeric(procId))))
-              q$process_id[i] <- procId
-            if (!is.character(hb$started) || is.na(hb$started)) {
-              
-              q$started_at[i] <- startedAt#format(fi$mtime, "%Y-%m-%d %H:%M:%S")
-            } else {
-              # elapsedTime <- difftime(fi$mtime, hb$started)
-              
-              if (elapsedTime > 0)
-                q$started_at[i] <- format(as.POSIXct(hb$ts) - elapsedTime, "%Y-%m-%d %H:%M:%S")
-              else
-                q$started_at[i] <- startedAt#format(fi$mtime, "%Y-%m-%d %H:%M:%S")
-            }
-            if (isTRUE(is.na(q$machine_name[i])))
-              q$machine_name[i] <- Sys.info()[["nodename"]]
-          } else {
-            
-            # Says it is RUNNING --> but is actually INTERRUPTED because it has no log file (fi)
-            if (isTRUE(is.na(q$started_at[i])))
-              q$started_at[i] <- hb$started
-            if (isTRUE(is.na(q$machine_name[i])))
-              q$machine_name[i] <- Sys.info()[["nodename"]]
-            
-            new_status <- txtInterrupted
-            if (q$heartbeat_iter[i] %% 25 %in% 0)
-              new_status <- txtDone
-            
-          }
-          
-          q$heartbeat_iter[i] <- hb$iter
-          q$heartbeat_at[i] <- hb$ts
-          # dt <- try(format(round(difftime(q$heartbeat_at[i], q$started_at[i], units = "days"), 2), digits = 2))
-          q$DEoptimElapsedTime[i] <- format(round(elapsedTime, 2), digits = 2, units = "days")
-          if (new_status %in% txtDone) {
-            q$finished_at[i] <- q$heartbeat_at[i]
-            q$heartbeat_at[i] <- NA
-            q$iterationsTotal[i] <- q$heartbeat_iter[i]
-            q$heartbeat_iter[i] <- NA
-            q$claimed_by[i] <- NA
-          }
-          
-        }
-      } else {
-        new_status <- txtDone
-      }
-
-      # Remote-machine guard: the local node cannot observe a remote process via
-      # /proc or tools::pskill, so absence of a Running_ file on NFS or a failed
-      # is_pid_alive_tools() check is not proof the remote job died.  Only a
-      # definitive authoritative signal (done=TRUE from statusCalculate) should
-      # demote a remote RUNNING job.
-      if (q$status[i]  == txtRunning  &&
-          new_status    %in% c(txtPending, txtInterrupted) &&
-          !is.na(q$machine_name[i])   &&
-          q$machine_name[i] != Sys.info()[["nodename"]]) {
-        new_status <- txtRunning  # preserve remote ownership
-      }
-
-      if (!q$status[i] %in% new_status) {
-        q$status[i] <- new_status
-        if (new_status == txtInterrupted) {
-          q$interrupted_at[i] <- format(Sys.time(), "%Y-%m-%d %H:%M:%S")
-          q$claimed_by[i]     <- NA_character_
-        }
-      }
-      
-    }
-    
-    #q <- data.table::as.data.table(q);
-    # ord <- order(as.package_version(q[[runNameLabel]]))
-    # q <- q[ord, ]
-    # q1 <- data.table::rbindlist(list(q[status %in% txtDone], q[status %in% txtRunning]))
-    # q2 <- q[!q1, on = runNameLabel][grep("^(5.|6.|14.|9.|12.)", .ELFind),]
-    # q3 <- rbindlist(list(q1, q2))
-    # q <- rbindlist(list(q3, q[!q3, on = runNameLabel]))
-    
-    #q <- as.data.frame(q)
-    
-    .queue_write(q, queue_path)
-    filelock::unlock(lck)
-    invisible(q)
+  q <- try(readRDS(queue_path))
+  if (is(q, "try-error")) {
+    unlink(queue_path)
+    return(invisible(NULL))
   }
+  q <- revertDotNames(q)
+  data.table::setDT(q)
+  for (cn in c("interrupted_at", "last_error"))
+    if (!cn %in% names(q)) data.table::set(q, j = cn, value = NA_character_)
+  scenarioFieldsSet(setdiff(names(q), meta_cols))   # for positional pathBuild() in runNameLabel / statusCalculate
+  activeRunningPath <- tmuxActiveRunningPath(activeRunningPath = NULL, queue_path)
+
+  dead <- .deadRunningRows(q, "all")
+  if (length(dead)) q <- .reclaimRows(q, dead)
+  .sweepRunningFiles(activeRunningPath)
+
+  rows <- if (isTRUE(recheckDone)) seq_len(NROW(q)) else which(q$status %in% .activeStatus())
+  dots <- list(...)
+  dataCols <- setdiff(names(q), meta_cols)
+  for (i in rows) {
+    # the row's data columns, by name, for runNameLabel / statusCalculate / folderWithIterInFilename
+    rowEnv <- new.env(parent = environment())
+    list2env(as.list(q[i, dataCols, with = FALSE]), envir = rowEnv)
+    if (length(dots)) list2env(dots, envir = rowEnv)
+    raw <- eval(runNameLabel, envir = rowEnv)
+    runName <- if (is.character(raw) && length(raw) > 0L && all(raw %in% names(q))) {
+      getRunName(q, i, raw)
+    } else {
+      paste(as.character(raw), collapse = "-")
+    }
+    runName <- gsub("[^[:alnum:]_.:-]", "-", runName)
+    assign("runName", runName, envir = rowEnv)
+
+    if (!is.null(folderWithIterInFilename)) {
+      hb <- try(get_latest_heartbeat(runName, folderWithIterInFilename = folderWithIterInFilename),
+                silent = TRUE)
+      if (!is(hb, "try-error") && !is.na(hb$iter)) {
+        q <- .applyUpdates(q, i, list(heartbeat_iter = hb$iter, heartbeat_at = hb$ts,
+                                      DEoptimElapsedTime = format(round(hb$elapsed, 2), digits = 2)))
+      }
+    }
+    if (!is.null(statusCalculate)) {
+      evaled <- try(eval(statusCalculate, envir = rowEnv), silent = TRUE)
+      if (!is(evaled, "try-error")) {
+        set <- mget(.displayCols, envir = rowEnv, inherits = FALSE, ifnotfound = list(NULL))
+        set <- Filter(function(v) length(v) == 1L, set)
+        if (length(set)) q <- .applyUpdates(q, i, set)
+      }
+    }
+  }
+
+  .queue_write(q, queue_path)
+  invisible(q)
+}
+
+## Remove the Running_<runName>_<pid>_.rds marker files of local processes that are dead.
+.sweepRunningFiles <- function(activeRunningPath) {
+  files <- dir(activeRunningPath, pattern = paste0("^", txtRunning, "_"), full.names = TRUE)
+  for (f in files) {
+    pid <- suppressWarnings(as.integer(rev(strsplit(basename(f), "_", fixed = TRUE)[[1L]])[2L]))
+    if (!is.na(pid) && !.pidIsAlive(pid)) unlink(f)
+  }
+  invisible(files)
 }
 
 get_latest_heartbeat <- function(runName, 
@@ -3634,29 +3447,6 @@ get_sim_year_heartbeat <- function(output_path,
 }
 
 
-activeRunningFileInfo <- function(activeRunningPath = getOption("spades.activeRunningPath"), pattern = txtRunning, queue_path, runName) {
-  if (is.null(activeRunningPath))
-    activeRunningPath <- tmuxActiveRunningPath(activeRunningPath = NULL, queue_path)
-  
-  startedFiles <- dir(activeRunningPath, pattern = pattern, ignore.case = TRUE)
-  if (length(startedFiles)) {
-    startedFilesELFind <- sapply(startedFiles, function(x) strsplit(x, "_")[[1]][[2]])
-    if (missing(runName) || is.null(runName) || all(!nzchar(runName))) {
-      wh <- seq(NROW(startedFiles))
-    } else {
-      # %in% (not ==) so a multi-element runName -- e.g. the default
-      # quote(colnames(q)[1:2]), which evaluates to a length-2 vector --
-      # doesn't trigger recycling warnings against startedFilesELFind.
-      wh <- which(startedFilesELFind %in% runName)
-    }
-    startedFilesFull <- dir(activeRunningPath, pattern = pattern, full.names = TRUE, ignore.case = TRUE)
-    fi <- file.info(startedFilesFull[wh])
-  } else {
-    fi <- NULL
-  }
-  fi
-}
-
 ## A worker must never install packages. Every worker sources the user's global.R at the
 ## start of every job, so with N workers that is N processes resolving and writing one
 ## shared library: on 2026-09-09 a worker rewrote SpaDES.tools mid-run and four of its
@@ -3714,28 +3504,6 @@ activeRunningFileInfo <- function(activeRunningPath = getOption("spades.activeRu
   if (length(lastErr) == 1L && !is.na(lastErr)) lastErr else .errText(e)
 }
 
-meta_cols <- c("status","claimed_by","started_at","finished_at",
-               "DEoptimElapsedTime","machine_name","process_id",
-               "heartbeat_at","heartbeat_iter","iterationsTotal",
-               "interrupted_at","last_error")
-
-is_pid_alive_tools <- function(pid) {
-  stopifnot(length(pid) == 1L, is.numeric(pid), pid > 0)
-  out <- tryCatch(
-    tools::pskill(pid, signal = 0L),  # TRUE if PID exists & you have permission
-    error = function(e) NA
-  )
-  isTRUE(out)
-}
-
-
-
-txtInterrupted <- "INTERRUPTED"
-txtPending <- "PENDING"
-txtDone <- "DONE"
-txtRunning <- "RUNNING"
-txtError <- "ERROR"
-
 # Whether a worker claims another job after tmuxRunNextWorker() returned `res`. An errored
 # job is ERROR, which is not claimable, so with on_error = "continue" the worker takes the next
 # row and ends at "empty".
@@ -3743,44 +3511,6 @@ txtError <- "ERROR"
   !identical(res, "empty") &&
     !(identical(res, "interrupt") && on_interrupt == "fail") &&
     !(identical(res, "error") && on_error == "stop")
-
-# What a worker writes to its row when the job ends. Only a row still RUNNING gets a
-# new status: if the user set it to something else while the job ran (HOLD, say), that
-# is theirs to change, so only the error text and timestamps are recorded.
-# `outcome`: "ok", "error", "interrupt" (Ctrl-C) or "quit" (R exited inside the job).
-# An errored job is ERROR, which no worker claims; set it back to PENDING to rerun it.
-.jobEndUpdates <- function(outcome, on_interrupt, currentStatus, lastErr = NULL) {
-  now <- format(Sys.time(), "%Y-%m-%d %H:%M:%S")
-  status <- switch(outcome,
-    ok        = txtDone,
-    error     = txtError,
-    interrupt = if (on_interrupt == "requeue") txtPending else txtInterrupted,
-    quit      = txtInterrupted)
-  upd <- list(status = status, claimed_by = NA_character_)
-  if (outcome == "ok") {
-    upd$finished_at <- now
-    upd$last_error  <- NA_character_
-  } else {
-    if (status != txtPending) upd$interrupted_at <- now
-    upd$last_error <- lastErr
-  }
-  if (!is.na(currentStatus) && !identical(currentStatus, txtRunning))
-    upd$status <- NULL
-  upd
-}
-
-# File backend: apply .jobEndUpdates() to row `i` of the queue `q`.
-.applyJobEnd <- function(q, i, outcome, on_interrupt, lastErr = NULL) {
-  upd <- .jobEndUpdates(outcome, on_interrupt, q$status[i], lastErr)
-  for (nm in names(upd)) {
-    if (!nm %in% names(q)) {
-      if (is.na(upd[[nm]])) next
-      q[[nm]] <- NA_character_
-    }
-    q[[nm]][i] <- upd[[nm]]
-  }
-  q
-}
 
 #' Log path for default tmux status
 #' 

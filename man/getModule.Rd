@@ -35,12 +35,19 @@ then minimal outputs; if \code{1} or TRUE, more outputs; \code{2} even more. NOT
 }
 \value{
 A list with \code{success} and \code{failed}, the module specifications (children included)
-that are, or are not, available locally.
+that are, or are not, available locally, and \code{notInRepository}, those in \code{failed} whose
+GitHub repository downloaded without them.
 }
 \description{
 Simple function to download a SpaDES module as GitHub repository
 }
 \details{
+A spec may end in \code{(HEAD)} (the latest of the branch) or \verb{(>= x.y.z)}, as for packages in
+\code{Require}. A module already in \code{modulePath} is replaced only when \code{overwrite} says so: with
+\code{(HEAD)}, or a version below \verb{(>= x.y.z)}, it is otherwise kept, with a message. With \code{useGit}
+(see \code{\link[=setupModules]{setupModules()}}) an existing clone is pulled only for \code{(HEAD)}, a version too low, or
+another branch.
+
 A parent module lists its children in \code{childModules}. After a module is fetched (or
 found locally), its children are fetched too, recursively: an entry written as
 \code{"owner/repo@branch"} is fetched as written; a plain name (or \code{"name@branch"}) is fetched
@@ -51,7 +58,10 @@ fetched at a version tag (e.g. \code{"owner/parent@v1.1.0"}), a plain-named chil
 parent release names the release of every child. The same holds when the parent has no
 ref (\code{"owner/parent"}): it comes from its default branch, normally its latest release, and
 its children at the releases its list names. A child missing from that list, or listed at
-a development version (four components, e.g. \code{"2.2.0.9000"}), falls back to the parent's ref. A module also named in
+a development version (four components, e.g. \code{"2.2.0.9000"}), falls back to the parent's ref. A parent asked
+for at \code{(HEAD)} passes \code{(HEAD)} to each child that has no version spec of its own, so an existing copy
+or clone of each child is brought up to date too; with no ref, the children are then at their
+default branch, not at the releases the parent's list names. A module also named in
 \code{modules} is fetched only as it is written there, never from a parent's entry.
 }
 \seealso{

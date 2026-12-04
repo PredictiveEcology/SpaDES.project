@@ -42,3 +42,52 @@ diFakeSim <- function(records) {
   sim
 }
 
+
+## A bare repository <td>/<repo>.git with one module, <repo>/<repo>.R, on branch `br`.
+mkBareModule <- function(td, repo, br, childModules = character(), reqdPkgs = '"fs"') {
+  bare <- file.path(td, paste0(repo, ".git"))
+  gert::git_init(bare, bare = TRUE)
+  writeLines(paste0("ref: refs/heads/", br), file.path(bare, "HEAD"))
+  seed <- file.path(td, paste0(repo, "-seed"))
+  dir.create(seed)
+  gert::git_init(seed)
+  writeLines(paste0("ref: refs/heads/", br), file.path(seed, ".git", "HEAD"))
+  writeLines(
+    c("defineModule(sim, list(",
+      sprintf('  name = "%s",', repo),
+      sprintf('  version = list(%s = "1.0.0"),', repo),
+      sprintf("  childModules = %s,", paste(deparse(childModules), collapse = "")),
+      sprintf("  reqdPkgs = list(%s)", reqdPkgs),
+      "))"),
+    file.path(seed, paste0(repo, ".R")))
+  sig <- gert::git_signature("test", "test@example.com")
+  gert::git_add(paste0(repo, ".R"), repo = seed)
+  gert::git_commit("init", author = sig, repo = seed)
+  gert::git_remote_add(url = bare, name = "origin", repo = seed)
+  gert::git_push("origin", refspec = paste0("refs/heads/", br), repo = seed, verbose = FALSE)
+  bare
+}
+
+## A module `name` at `version` (its `defineModule()` only) in `modulePath`.
+mkVersionedModule <- function(modulePath, name, version = "1.0.0") {
+  dir.create(file.path(modulePath, name), recursive = TRUE, showWarnings = FALSE)
+  writeLines(
+    c("defineModule(sim, list(",
+      sprintf('  name = "%s",', name),
+      sprintf('  version = list(%s = "%s")', name, version),
+      "))"),
+    file.path(modulePath, name, paste0(name, ".R"))
+  )
+}
+
+## a new commit on the remote's dev branch of module `mod`; `version` replaces its 1.0.0
+.advanceRemote <- function(td, version, mod = "mod") {
+  seed <- file.path(td, paste0(mod, "-seed"))
+  f <- file.path(seed, paste0(mod, ".R"))
+  writeLines(sub('= "[0-9.]+"\\)', paste0('= "', version, '")'), readLines(f)), f)
+  gert::git_add(paste0(mod, ".R"), repo = seed)
+  gert::git_commit(paste("version", version),
+                   author = gert::git_signature("test", "test@example.com"), repo = seed)
+  gert::git_push("origin", refspec = "refs/heads/dev", repo = seed, verbose = FALSE)
+}
+.localVersion <- function(f) sub('.*= "([0-9.]+)".*', "\\1", grep("version", readLines(f), value = TRUE))

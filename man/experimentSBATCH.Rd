@@ -10,7 +10,7 @@ experimentSBATCH(
   n_workers = 4L,
   queue_path = NULL,
   on_interrupt = c("requeue", "fail"),
-  on_error = c("stop", "continue"),
+  on_error = c("continue", "stop"),
   ss_id = NULL,
   forceLocalQueueToGS = FALSE,
   email = getOption("gargle_oauth_email"),
@@ -25,19 +25,26 @@ experimentSBATCH(
   dry_run = FALSE,
   sync_library = NULL,
   snapshot_library = TRUE,
+  devPackages = NULL,
+  devInstallFun = NULL,
   ...
 )
 }
 \arguments{
 \item{df}{data.frame of parameter combinations.  Each row is one job.
 Ignored if \code{queue_path} already exists (workers resume from the
-existing queue).}
+existing queue).  Optional columns \code{.group}, \code{.after} and
+\code{.afterType} split the rows into groups that run one after another, each
+with its own jobs, in this one call; see \code{\link{experimentGroups}}.}
 
 \item{global_path}{Path to the R script each worker sources per job.
 Defaults to \code{"global.R"} in the current directory.  Must be on a
 filesystem visible to compute nodes (e.g. shared NFS / Lustre).}
 
-\item{n_workers}{Number of SBATCH jobs to submit.  Defaults to \code{4L}.}
+\item{n_workers}{Number of SBATCH jobs to submit.  Defaults to \code{4L}.  With
+\code{.group} in the queue, the jobs of each group: a named vector
+(\code{c(fit = 1, 4)}) gives a group's own number, the unnamed entry the rest; at
+most one job per row still to run.  See \code{\link{experimentGroups}}.}
 
 \item{queue_path}{Path to the local RDS queue file.  Created automatically
 if it does not yet exist.  Defaults to
@@ -45,13 +52,15 @@ if it does not yet exist.  Defaults to
 storage so all worker nodes can read/write it.}
 
 \item{on_interrupt}{\code{"requeue"} (default) re-queues interrupted jobs
-as PENDING; \code{"fail"} marks them INTERRUPTED permanently. A job that
-errors (rather than being interrupted) is marked ERROR and is not claimed
-again until its status is set back to PENDING.}
+as PENDING; \code{"fail"} marks them INTERRUPTED (still claimable) and stops the
+worker. A job that errors is marked ERROR, which no worker claims until the next
+launch on this queue (see \link{experimentStatus}).}
 
-\item{on_error}{\code{"stop"} (default) leaves a worker stopped after a job errors, with
-the error visible in its log; \code{"continue"} goes on to the next claimable job. The
-errored row is marked ERROR either way (see \code{on_interrupt}).}
+\item{on_error}{\code{"continue"} (default) goes on to the next claimable job after a
+job errors; \code{"stop"} ends the worker there, so the rows it would have run stay
+PENDING with no worker. A batch job has no prompt to continue from, so
+\code{"continue"} is the default here; the job still exits with status 1 when any
+of its rows errored. The errored row is marked ERROR either way.}
 
 \item{ss_id}{Google Sheets ID (or Drive folder ID) for the shared queue.
 When provided workers use the GS backend in addition to the local RDS
@@ -83,7 +92,11 @@ Underscores in names are translated to hyphens, so
 Set a value to \code{NULL} or \code{TRUE} for flag-only directives
 (\code{#SBATCH --<name>}).  Common keys: \code{partition}, \code{time},
 \code{mem}, \code{cpus_per_task}, \code{account}, \code{nodes},
-\code{ntasks_per_node}, \code{constraint}, \code{gres}.}
+\code{ntasks_per_node}, \code{constraint}, \code{gres}.  With \code{.group} in
+the queue, a list of lists: an unnamed one for every group, then lists named by
+group that add to or replace it (\code{list(list(partition = "standard"),
+fit = list(mem = "300G"))}).  A group with \code{.after} also gets
+\code{--dependency=<.afterType>:<job ids>}.}
 
 \item{sbatch_cmd}{Path to the \code{sbatch} executable.  Defaults to
 \code{"sbatch"} (resolved on \code{$PATH}).  Override on systems where
@@ -107,9 +120,18 @@ once, now, in a fresh process and only while no worker is alive, before any
 worker starts. Never sync per job.}
 
 \item{snapshot_library}{Logical (default \code{TRUE}). Each worker session takes a
-hardlinked snapshot of the project library before loading anything from it,
+private copy of the project library before loading anything from it,
 so an install into the shared library cannot corrupt a running job. See
 \link{librarySnapshot}.}
+
+\item{devPackages}{\code{NULL} (default: no dev library) or a character vector of package
+specifications as for \code{newDevLibrary(packages = )}. If given, the launcher builds a new dev
+library with them, in the project library's \verb{<stable>_dev} folder, before any worker starts. Every
+worker then starts with \verb{options(spades.packagePath = c(<dev>, <stable>), SpaDES.project.updateRprofile = FALSE)} and \verb{.libPaths(c(<dev>, <stable>))}, so the job's own
+\code{setupProject()} needs no \code{packagePath}, installs nothing and leaves the \code{.Rprofile} alone. No
+library snapshot is taken (\code{snapshot_library} is ignored): the libraries are not written to.}
+
+\item{devInstallFun}{\code{NULL} (default) or the \code{installFun} of \code{\link[=newDevLibrary]{newDevLibrary()}}.}
 
 \item{...}{Additional named arguments stored in \code{.sbatch_dots.rds} and
 loaded into each worker's \code{.GlobalEnv} before sourcing
@@ -126,6 +148,7 @@ paths.}
 \item{\code{stop_files}}{Character vector of stop-file paths.}
 \item{\code{log_dir}}{Absolute path to the log directory.}
 \item{\code{queue_path}}{Absolute path to the queue RDS file.}
+\item{\code{groups}}{Each job's queue group (\code{NA} without \code{.group}).}
 }
 }
 \description{
@@ -200,8 +223,8 @@ killExperimentSBATCH(es, force = TRUE)
 tmuxRefreshQueueStatus(es$queue_path)
 
 ## -- Resume after stop ---------------------------------------------------
-# Same `queue_path` -> DONE rows are skipped, demoted PENDING rows are
-# re-claimed by the new sbatch jobs.
+# Same `queue_path` -> DONE rows are skipped; HOLD and ERROR rows go back to PENDING,
+# RUNNING rows of dead workers to INTERRUPTED, and the new sbatch jobs claim them.
 es2 <- experimentSBATCH(
   df          = expt,                # ignored if queue exists
   global_path = file.path(tdir, "global.R"),

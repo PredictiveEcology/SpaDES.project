@@ -14,7 +14,10 @@ outSaveTarUpload(
   overwrite = TRUE,
   cleanup = FALSE,
   verbose = TRUE,
-  lazy = TRUE
+  lazy = TRUE,
+  ledger = NULL,
+  area = NULL,
+  scenario = list()
 )
 }
 \arguments{
@@ -25,7 +28,12 @@ file and tarball.}
 
 \item{gFolder}{A Google Drive folder identifier accepted by
 \code{\link[googledrive:drive_upload]{googledrive::drive_upload()}}  -- a \code{dribble}, a Drive URL, or a bare
-folder ID from \code{\link[googledrive:as_id]{googledrive::as_id()}}.}
+folder ID from \code{\link[googledrive:as_id]{googledrive::as_id()}}. Or the URL of a public S3 folder,
+\verb{https://<host>/<project>:<bucket>/<prefix>} (e.g.
+\verb{https://object-arbutus.alliancecan.ca/<project>:predictiveecology/nrvRuns}).
+Then the files are copied with \verb{rclone copyto <file> <remote>:<bucket>/<prefix>/<name> --s3-acl public-read}, where \verb{<remote>} is \code{getOption("SpaDES.project.rcloneRemote")}
+(no default) and \code{rclone} is found on the \code{PATH}. A failing \code{rclone} is an error, and so is
+a public copy whose \code{content-length} differs from the local file's size.}
 
 \item{simFilename}{Character scalar. Full path for the \code{.rds} file.
 Defaults to \code{SpaDES.core::simFile(name = runName, path = outputPath(sim), time = end(sim), ext = "rds")}.}
@@ -53,9 +61,21 @@ Default \code{FALSE}.}
 in \code{sim@.xData$.modObjs} are written to their own file in a sibling
 \verb{<simFilename sans ext>_lazy/} directory, and lazily restored on load via
 \code{delayedAssign}. \code{\link[=outTar]{outTar()}} picks up that directory automatically.}
+
+\item{ledger}{Optional \code{reproducible::CacheGeoLedger()} whose \code{key} is
+\code{"runName"}. When given, after a successful upload one row is written with
+\code{\link[reproducible:CacheGeoWrite]{reproducible::CacheGeoWrite()}} (see \code{\link[=outLedgerRow]{outLedgerRow()}}), so the archive can
+be found by study area. The upload comes first, so a row never names a
+missing file. \code{NULL} (default) writes nothing.}
+
+\item{area}{The study area (an \code{sf}, \code{sfc} or \code{SpatVector} object) used as
+the row's geometry. Required when \code{ledger} is given.}
+
+\item{scenario}{Named list; each element becomes a column of the ledger row.}
 }
 \value{
-Invisibly returns the \code{dribble} from \code{\link[googledrive:drive_upload]{googledrive::drive_upload()}}.
+Invisibly returns what \code{\link[=outUpload]{outUpload()}} returns: the \code{dribble} from
+\code{\link[googledrive:drive_upload]{googledrive::drive_upload()}}, or for a public S3 folder a list with \code{id} (\code{NA}) and \code{url}.
 }
 \description{
 Convenience wrapper that calls \code{\link[=outSave]{outSave()}}, \code{\link[=outTar]{outTar()}}, and \code{\link[=outUpload]{outUpload()}}
@@ -64,5 +84,5 @@ files into a \code{.tar.gz} archive, and the archive is uploaded to a Google
 Drive folder.
 }
 \seealso{
-\code{\link[=outSave]{outSave()}}, \code{\link[=outTar]{outTar()}}, \code{\link[=outUpload]{outUpload()}}
+\code{\link[=outSave]{outSave()}}, \code{\link[=outTar]{outTar()}}, \code{\link[=outUpload]{outUpload()}}, \code{\link[=outLedgerRow]{outLedgerRow()}}
 }

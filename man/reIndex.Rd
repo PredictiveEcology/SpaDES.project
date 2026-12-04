@@ -10,7 +10,11 @@ reIndex(gFile, destDir = tempdir())
 reGetMember(gFile, member, index = NULL, file = NULL, progress = NULL)
 }
 \arguments{
-\item{gFile}{A Google Drive \code{dribble} row, file id, or URL for the \strong{tarball}.}
+\item{gFile}{A Google Drive \code{dribble} row, file id, or URL for the \strong{tarball}, or the
+https URL of a tarball in a public S3 folder (see \code{\link[=outUpload]{outUpload()}}; \code{\link[=archiveLocation]{archiveLocation()}}
+returns the right one for a ledger row). A public URL is read with plain \code{Range}
+requests and needs no Google sign-in; its index is the URL with the tarball's name
+replaced by \verb{<runName>_index.rds}.}
 
 \item{destDir}{Directory for the downloaded index. Default \code{\link[=tempdir]{tempdir()}}.}
 
@@ -44,7 +48,7 @@ For a lazily saved \code{simList} this is the difference between downloading the
 whole tarball and reading the one object you want: measured on a 4.63 GB
 archive, one 6.2 MB object took \strong{0.83 s} against ~304 s for the whole file.
 
-\code{\link[=reIndex]{reIndex()}} fetches the \verb{<runName>_index.rds} written beside the tarball;
+\code{\link[=reIndex]{reIndex()}} fetches the \verb{<runName>_index.rds} written beside the tarball by \code{\link[=tarIndex]{tarIndex()}};
 \code{\link[=reGetMember]{reGetMember()}} uses it to fetch a single member.
 }
 \seealso{

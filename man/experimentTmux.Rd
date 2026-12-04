@@ -34,6 +34,8 @@ experimentTmux(
   copyModules = FALSE,
   sync_library = NULL,
   snapshot_library = TRUE,
+  devPackages = NULL,
+  devInstallFun = NULL,
   ...
 )
 }
@@ -50,7 +52,9 @@ machine reachable via passwordless SSH. When any remote hosts are listed,
 \code{.setup_remote_machine()} is called for each unique hostname before workers start.
 Default \code{NULL} (all localhost).}
 
-\item{n_workers}{Integer. Number of worker panes to spawn. Defaults to \code{length(cores)}
+\item{n_workers}{Integer. Number of worker panes to spawn. With \code{.group} in the queue, a
+named vector dedicates panes to groups (\code{c(fit = 1, 2)}: one for \code{fit}, two for any
+group); see \link{experimentGroups}. Defaults to \code{length(cores)}
 if \code{cores} is supplied, otherwise \code{4}.}
 
 \item{delay_after_split}{Numeric. Seconds to wait after each \code{split-window}. Default \code{2}.}
@@ -87,8 +91,9 @@ Default: \code{file.path("logs/", basename(queue_path))}.}
 
 \item{on_interrupt}{\code{"requeue"} (default) or \code{"fail"}. Action when a job is
 interrupted (Ctrl-C): requeue it for another worker, or mark it INTERRUPTED and stop this
-worker. A job that errors is marked "ERROR" and is not claimed again until its status is
-set back to "PENDING"; a status set by the user while the job ran (e.g. "HOLD") is kept.}
+worker. A job that errors is marked "ERROR", which no worker claims until the next launch
+on this queue; a status set by the user while the job ran (e.g. "HOLD") is kept. See
+\link{experimentStatus}.}
 
 \item{on_error}{\code{"stop"} (default) or \code{"continue"}. What a worker does after a job errors. \code{"stop"} leaves the worker at the prompt with the error, call stack and traceback (\code{lastTraceback()}) available. \code{"continue"} prints the error and goes on to the next claimable job. Either way the row is marked "ERROR" with \code{last_error}.}
 
@@ -132,9 +137,18 @@ once, now, in a fresh process and only while no worker is alive, before any
 worker starts. Never sync per job.}
 
 \item{snapshot_library}{Logical (default \code{TRUE}). Each worker session takes a
-hardlinked snapshot of the project library before loading anything from it,
+private copy of the project library before loading anything from it,
 so an install into the shared library cannot corrupt a running job. See
 \link{librarySnapshot}.}
+
+\item{devPackages}{\code{NULL} (default: no dev library) or a character vector of package
+specifications as for \code{newDevLibrary(packages = )}. If given, the launcher builds a new dev
+library with them, in the project library's \verb{<stable>_dev} folder, before any worker starts. Every
+worker then starts with \verb{options(spades.packagePath = c(<dev>, <stable>), SpaDES.project.updateRprofile = FALSE)} and \verb{.libPaths(c(<dev>, <stable>))}, so the job's own
+\code{setupProject()} needs no \code{packagePath}, installs nothing and leaves the \code{.Rprofile} alone. No
+library snapshot is taken (\code{snapshot_library} is ignored): the libraries are not written to.}
+
+\item{devInstallFun}{\code{NULL} (default) or the \code{installFun} of \code{\link[=newDevLibrary]{newDevLibrary()}}.}
 
 \item{...}{Additional arguments passed to \code{.setup_remote_machine()}.}
 }

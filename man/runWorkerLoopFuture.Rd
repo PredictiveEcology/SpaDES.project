@@ -18,7 +18,8 @@ runWorkerLoopFuture(
   stop_file = NULL,
   log_file = NULL,
   snapshot_library = TRUE,
-  n_workers_on_host = 1L
+  n_workers_on_host = 1L,
+  group = NULL
 )
 }
 \arguments{
@@ -54,12 +55,15 @@ current job finishes.}
 output goes to the current connection.}
 
 \item{snapshot_library}{Logical (default \code{TRUE}). Each worker session takes a
-hardlinked snapshot of the project library before loading anything from it,
+private copy of the project library before loading anything from it,
 so an install into the shared library cannot corrupt a running job. See
 \link{librarySnapshot}.}
 
 \item{n_workers_on_host}{Number of workers the launcher runs on this host; passed
 to \code{\link[=tmuxRunWorkerLoop]{tmuxRunWorkerLoop()}}.}
+
+\item{group}{\code{NULL} (default: any row) or the queue group this worker serves; passed to
+\code{\link[=tmuxRunWorkerLoop]{tmuxRunWorkerLoop()}}. See \link{experimentGroups}.}
 }
 \value{
 Invisibly returns the worker identifier string.
