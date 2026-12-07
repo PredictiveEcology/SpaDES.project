@@ -5230,6 +5230,15 @@ pathsOverrideIfInTemp <- function(paths, defaultsSPO, override = c("inputPath", 
   allPkgs <- sort(unique(c(pkgs, unlist(deps, use.names = FALSE))))
   allPkgs <- setdiff(allPkgs, "R")
   if (!all(allPkgs %in% ip[, "Package"])) return(NULL)
+  ## a version spec the library does not meet (e.g., the package was loaded, so Require could not
+  ## replace it) must never be recorded as satisfied, nor match a recorded key
+  vs <- Require::extractVersionNumber(specs)
+  hasVs <- !is.na(vs)
+  if (any(hasVs)) {
+    inst <- ip[match(Require::extractPkgName(specs[hasVs]), ip[, "Package"]), "Version"]
+    met <- Require::compareVersion2(inst, vs[hasVs], Require::extractInequality(specs[hasVs]))
+    if (!all(met %in% TRUE)) return(NULL)
+  }
   ipSub <- ip[match(allPkgs, ip[, "Package"]), c("Package", "Version", "RemoteSha"), drop = FALSE]
   list(specs = sort(specs), installed = unname(ipSub), libPaths = libPaths, standAlone = standAlone,
        R = R.version.string)
