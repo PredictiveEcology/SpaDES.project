@@ -19,9 +19,7 @@ test_that("test setupProject - actually simplest", {
       out <- setupProject(paths = list(packagePath = .libPaths()[1L]))
     })
   )
-  optsAfter <- options()
-  changedSpaDESoptions <- grep("^spades|^reproducible", names(optsAfter), value = TRUE)
-  options(Map(o = changedSpaDESoptions, function(o) NULL))
+  restoreOptions(optsOrig)
   nams <- sort(intersect(names(out$paths), gsub(".+\\.", "", names(defaults))))
   nams3 <- sapply(names(out$paths), grep, x = names(defaults), value = TRUE)
   nams3 <- unlist(unname(nams3[lengths(nams3) > 0]))
@@ -44,7 +42,7 @@ test_that("test setupProject - actually simplest", {
   )
 
   expect_identical(attr(out$paths, "extraPaths")$projectPath, projPth)
-  options(Map(o = changedSpaDESoptions, function(o) NULL))
+  restoreOptions(optsOrig)
 
   # Try another path not projectPath
   projPth <- Require::tempdir2(.rndstr(1))
@@ -61,6 +59,9 @@ test_that("test setupProject - actually simplest", {
   expect_identical(out$paths$inputPath, inputPth)
   options(Map(o = names(spadesProjectOptions()), function(o) NULL))
 
+  ## setting spades.* options must not clear options set when reproducible loads
+  expect_identical(getOption("reproducible.messageColourFunction"),
+                   optsOrig$reproducible.messageColourFunction)
 })
 
 test_that("test setupProject - simplest", {
@@ -224,6 +225,7 @@ test_that("test setupProject - studyArea in lonlat", {
   skip_on_cran()
   setupTest(c("geodata", "filelock", "reproducible", "googledrive",
               "prettyunits", "mime")) # filelock is unnecessary "first time", but errors if run again
+  skipIfNoGadm()
   jurs <- "Al|Brit"
   ## example with studyArea, left in long-lat, for Alberta and British Columbia, Canada
   mess <- capture_messages(
@@ -245,6 +247,7 @@ test_that("test setupProject -studyArea using CRS", {
   # setupTest("geodata")
   setupTest(c("geodata", "filelock", "reproducible", "googledrive",
               "prettyunits", "mime"))
+  skipIfNoGadm()
   jurs <- "Al|Brit|Sas"
   epsg <- "3005"
 

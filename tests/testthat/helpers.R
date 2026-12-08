@@ -144,3 +144,14 @@ localSpadesOptions <- function(envir = parent.frame()) {
   )
   invisible(NULL)
 }
+
+## Put options back as they were in `optsOrig` (from `options()`); those that were not set go back to NULL.
+restoreOptions <- function(optsOrig) {
+  options(c(optsOrig, Map(function(o) NULL, setdiff(names(options()), names(optsOrig)))))
+}
+
+skipIfNoGadm <- function() {
+  skip_if_not_installed("geodata")
+  skip_if(is.null(tryCatch(geodata::gadm("CAN", level = 1, path = tempdir()), error = function(e) NULL)),
+          "geodata (GADM) server unavailable")
+}
