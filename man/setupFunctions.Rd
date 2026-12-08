@@ -113,6 +113,8 @@ access to all the objects in the call.
 \examples{
 
 \dontshow{origDir <- getwd()
+          origLibPaths <- .libPaths()
+          origRepos <- getOption("repos")
           tmpdir <- Require::tempdir2() # for testing tempdir2 is better}
 \dontshow{
 if (is.null(getOption("repos"))) {
@@ -139,7 +141,10 @@ out <- setupProject(functions = list(a = function(x) return(x),
                     b = a(drr),
                     q = funHere(22),
                     ddd = fn3(terra::ext(0,b,0,b)))
-\dontshow{setwd(origDir)}
+## undo setupProject(): restore .libPaths() and remove the project folders
+teardownProject(out, origLibPaths)
+\dontshow{setwd(origDir)
+          options(repos = origRepos)}
 }
 \seealso{
 \code{\link[=setupProject]{setupProject()}} for the high-level wrapper, \link{setup_family} for an overview.

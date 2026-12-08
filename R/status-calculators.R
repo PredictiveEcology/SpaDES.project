@@ -40,6 +40,8 @@
 #'
 #' @seealso [experimentTmux()], [experimentFuture()],
 #'   [tmuxRefreshQueueStatus()], [get_sim_year_heartbeat()]
+#' @return Each object is an unevaluated expression (a `call` from [quote()]),
+#'   to be passed as the `statusCalculate` argument.
 #' @name statusCalculate_family
 NULL
 

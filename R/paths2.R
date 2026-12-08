@@ -5,6 +5,8 @@
 #' naming convention
 #' @param lib.loc The folder for installing packages inside of
 #' @inheritParams Require::Require
+#' @return Called for its side effects: it creates the folder and sets
+#'   `.libPaths()` to it. Returns `NULL` invisibly.
 #' @export
 setProjPkgDir <- function(lib.loc = "packages",
                           verbose = getOption("Require.verbose", 1L)) {

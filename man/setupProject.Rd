@@ -578,6 +578,8 @@ vignette("i-getting-started", package = "SpaDES.project")
 library(SpaDES.project)
 
 \dontshow{origDir <- getwd()
+          origLibPaths <- .libPaths()
+          origRepos <- getOption("repos")
           tmpdir <- Require::tempdir2() # for testing tempdir2 is better}
 \dontshow{
 if (is.null(getOption("repos"))) {
@@ -589,7 +591,10 @@ if (is.null(getOption("repos"))) {
 out <- setupProject(
   paths = list(projectPath = ".") #
 )
-\dontshow{setwd(origDir)}
+## undo setupProject(): restore .libPaths() and remove the project folders
+teardownProject(out, origLibPaths)
+\dontshow{setwd(origDir)
+          options(repos = origRepos)}
 }
 \seealso{
 Inner \verb{setup*} helpers (each has its own help page; see \link{setup_family}

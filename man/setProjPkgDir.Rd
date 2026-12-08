@@ -15,6 +15,10 @@ then minimal outputs; if \code{1} or TRUE, more outputs; \code{2} even more. NOT
 \code{Require} function, when \code{verbose >= 2}, also returns details as if
 \code{returnDetails = TRUE} (for backwards compatibility).}
 }
+\value{
+Called for its side effects: it creates the folder and sets
+\code{.libPaths()} to it. Returns \code{NULL} invisibly.
+}
 \description{
 This function will create a sub-folder of the \code{lib.loc} directory that
 is based on the R version and the platform, as per the standard R package directory

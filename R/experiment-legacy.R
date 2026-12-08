@@ -419,6 +419,7 @@ experiment <- function(sim, replicates = 1, params, modules, objects = list(), i
 #' `experiment`).
 #'
 #' Moved here from the now-unmaintained `SpaDES.experiment` package.
+#' @return The value of [experiment()]: a `simLists` object, invisibly.
 simInitAndExperiment <- function(times, params, modules, objects, paths, inputs, outputs, loadOrder,
                                  notOlderThan, replicates,
                                  dirPrefix, substrLength, saveExperiment,

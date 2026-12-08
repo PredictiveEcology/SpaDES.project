@@ -437,6 +437,7 @@ as_scenario.data.frame <- function(x, mapping = NULL, name_col = NULL,
 #'   (`paste0(label, value)` instead of bare `value`). Defaults to the
 #'   value registered via [register_scenario_format()]; pass
 #'   `character(0)` to force the bare-value default.
+#' @return A character vector of relative paths, one per scenario.
 #' @export
 as_path <- function(x, pre = "outputs",
                     withFieldLabel = .scenario_env$withFieldLabel) {
@@ -455,6 +456,7 @@ as_path <- function(x, pre = "outputs",
 #' Render a scenario as an upload tar filename.
 #' @inheritParams as_path
 #' @param ext File extension (default `".tar.gz"`).
+#' @return A character vector of file names, one per scenario.
 #' @export
 as_tarname <- function(x, ext = ".tar.gz", pre = "outputs",
                        withFieldLabel = .scenario_env$withFieldLabel) {

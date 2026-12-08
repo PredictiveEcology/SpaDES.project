@@ -82,7 +82,11 @@ When exploring existing modules, these tools help identify and navigate modules
 and their interdependencies.
 }
 \examples{
-listModules(accounts = "PredictiveEcology", "none")
+\donttest{
+## Queries the GitHub API, which limits anonymous requests per hour
+if (interactive())
+  listModules(accounts = "PredictiveEcology", "none")
+}
 
 }
 \seealso{

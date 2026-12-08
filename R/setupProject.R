@@ -570,6 +570,8 @@ NULL
 #' library(SpaDES.project)
 #'
 #' \dontshow{origDir <- getwd()
+#'           origLibPaths <- .libPaths()
+#'           origRepos <- getOption("repos")
 #'           tmpdir <- Require::tempdir2() # for testing tempdir2 is better}
 #' \dontshow{
 #' if (is.null(getOption("repos"))) {
@@ -581,7 +583,10 @@ NULL
 #' out <- setupProject(
 #'   paths = list(projectPath = ".") #
 #' )
-#' \dontshow{setwd(origDir)}
+#' ## undo setupProject(): restore .libPaths() and remove the project folders
+#' teardownProject(out, origLibPaths)
+#' \dontshow{setwd(origDir)
+#'           options(repos = origRepos)}
 setupProject <- function(name, paths, modules, packages,
                          times, options, params, sideEffects, functions, config,
                          require = NULL, studyArea = NULL, alreadyRun = NULL,
@@ -1304,6 +1309,8 @@ setupPaths <- function(name, paths, inProject, standAlone = TRUE, libPaths = NUL
 #' @examples
 #'
 #' \dontshow{origDir <- getwd()
+#'           origLibPaths <- .libPaths()
+#'           origRepos <- getOption("repos")
 #'           tmpdir <- Require::tempdir2() # for testing tempdir2 is better}
 #' \dontshow{
 #' if (is.null(getOption("repos"))) {
@@ -1330,7 +1337,10 @@ setupPaths <- function(name, paths, inProject, standAlone = TRUE, libPaths = NUL
 #'                     b = a(drr),
 #'                     q = funHere(22),
 #'                     ddd = fn3(terra::ext(0,b,0,b)))
-#' \dontshow{setwd(origDir)}
+#' ## undo setupProject(): restore .libPaths() and remove the project folders
+#' teardownProject(out, origLibPaths)
+#' \dontshow{setwd(origDir)
+#'           options(repos = origRepos)}
 setupFunctions <- function(functions, name, sideEffects, paths, overwrite = FALSE,
                            envir = parent.frame(), callingEnv = sys.frame(-2),
                            verbose = getOption("Require.verbose", 1L),

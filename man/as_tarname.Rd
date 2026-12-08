@@ -24,6 +24,9 @@ should be prefixed with the field name in the path
 value registered via \code{\link[=register_scenario_format]{register_scenario_format()}}; pass
 \code{character(0)} to force the bare-value default.}
 }
+\value{
+A character vector of file names, one per scenario.
+}
 \description{
 Render a scenario as an upload tar filename.
 }
