@@ -21,7 +21,13 @@ test_that("test setupProject - actually simplest", {
   )
   optsAfter <- options()
   changedSpaDESoptions <- grep("^spades|^reproducible", names(optsAfter), value = TRUE)
-  options(Map(o = changedSpaDESoptions, function(o) NULL))
+  ## Put back the values from before setupProject(); options it added go back to
+  ## reproducible's defaults (NULL for spades.*). Setting every reproducible.* option
+  ## to NULL left a loaded reproducible with none, so a later prepInputs() failed.
+  options(c(optsOrig[intersect(changedSpaDESoptions, names(optsOrig))],
+            Map(o = setdiff(changedSpaDESoptions, names(optsOrig)),
+                function(o) reproducible::reproducibleOptions()[[o]])))
+  expect_false(is.null(getOption("reproducible.messageColourFunction")))
   nams <- sort(intersect(names(out$paths), gsub(".+\\.", "", names(defaults))))
   nams3 <- sapply(names(out$paths), grep, x = names(defaults), value = TRUE)
   nams3 <- unlist(unname(nams3[lengths(nams3) > 0]))
@@ -44,7 +50,10 @@ test_that("test setupProject - actually simplest", {
   )
 
   expect_identical(attr(out$paths, "extraPaths")$projectPath, projPth)
-  options(Map(o = changedSpaDESoptions, function(o) NULL))
+  ## As above.
+  options(c(optsOrig[intersect(changedSpaDESoptions, names(optsOrig))],
+            Map(o = setdiff(changedSpaDESoptions, names(optsOrig)),
+                function(o) reproducible::reproducibleOptions()[[o]])))
 
   # Try another path not projectPath
   projPth <- Require::tempdir2(.rndstr(1))
