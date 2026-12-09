@@ -12,7 +12,8 @@
 #'   of these. Each vector should be the load order sequence, based on the package
 #'   dependencies, i.e., the first element in the vector should be a dependency of the
 #'   second element in the vector etc. For packages that do not depend on each
-#'   other, use separate list elements.
+#'   other, use separate list elements. No default, e.g.,
+#'   `file.path("~/GitHub", c("reproducible", "SpaDES.core", "LandR"))`.
 #' @param envir An environment where an object called .prevDigs that will be placed
 #'   and used as a cache comparison.
 #' @export
@@ -21,8 +22,7 @@
 #' This is called for its side effects, which are 2: pkgload::load_all on the
 #' packages that need it, and an object, `.prevDigs` that is assigned to `envir`.
 #'
-pkgload2 <- function(depsPaths = file.path("~/GitHub", c("reproducible", "SpaDES.core", "LandR")),
-                     envir = parent.frame()) {
+pkgload2 <- function(depsPaths, envir = parent.frame()) {
   pasts <- get0(".prevDigs", envir = envir)
   if (is.null(pasts)) {
     pasts <- character()

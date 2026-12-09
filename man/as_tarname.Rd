@@ -30,3 +30,7 @@ A character vector of file names, one per scenario.
 \description{
 Render a scenario as an upload tar filename.
 }
+\examples{
+as_tarname(scenario(.ELF = "6.5", .years = 1991:2020, .rep = 1))
+as_tarname(scenario(.ELF = "6.5", .rep = 1), ext = ".zip")
+}

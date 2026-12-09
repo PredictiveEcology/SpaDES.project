@@ -20,6 +20,9 @@ Called for its side effects: it creates the folder and sets
 \code{.libPaths()} to it. Returns \code{NULL} invisibly.
 }
 \description{
+Deprecated: use \code{\link[=setupProject]{setupProject()}}, whose \code{paths$packagePath} does this.
+}
+\details{
 This function will create a sub-folder of the \code{lib.loc} directory that
 is based on the R version and the platform, as per the standard R package directory
 naming convention

@@ -205,12 +205,14 @@ NULL
 #'   then there will be a warning, indicating this won't persist. If the user is
 #'   using `Rstudio` and the `paths$projectPath` is not the root of the current
 #'   Rstudio project, then a warning will be given, indicating the .Rprofile may not
-#'   be read upon restart. Default is `getOption("SpaDES.project.updateRprofile", TRUE)`,
-#'   i.e., `TRUE` unless that option is set.
+#'   be read upon restart. Default is `getOption("SpaDES.project.updateRprofile", interactive())`,
+#'   i.e., `TRUE` in an interactive session and `FALSE` under `Rscript` or a batch job,
+#'   unless that option is set.
 #' @param setLinuxBinaryRepo Logical. Should the binary RStudio Package Manager be used
 #'   on Linux (ignored if Windows). Default is
 #'   `getOption("SpaDES.project.setLinuxBinaryRepo", TRUE)`, i.e., `TRUE` unless that
-#'   option is set.
+#'   option is set. The binary repository is used only for the packages that
+#'   `setupProject()` installs; `options("repos")` is restored afterwards.
 #' @param studyArea Optional. If a list, it will be passed to
 #'        `geodata::gadm`. To specify a country other than the default `"CAN"`,
 #'        the list must have a named element, `"country"`. All other named elements
@@ -529,6 +531,25 @@ NULL
 #' ```
 #' }
 #'
+#' @section Side effects:
+#' Setting up a project is the purpose of this function, so it changes the
+#' session and writes files, and it does not undo these on exit:
+#' \itemize{
+#'   \item the working directory is set to `paths$projectPath` (default: the current one);
+#'   \item `.libPaths()` is set to `paths$packagePath`, by default a folder under
+#'     `tools::R_user_dir(<project name>, "data")`, and the packages the project and its
+#'     modules need are installed there;
+#'   \item the options given in `options`, and the `spades.*Path` options, are set;
+#'   \item the project folders (`modules`, `inputs`, `outputs`, `cache`, ...) are created
+#'     under `projectPath` and the modules are downloaded into `modulePath`;
+#'   \item if `updateRprofile` is `TRUE` (by default only in an interactive session), a
+#'     `.Rprofile` in `projectPath` gets a line that sets `.libPaths()` when R starts there;
+#'   \item if `projectPath` is a git repository, its `.gitignore` gets entries for the
+#'     modules folder, a project library inside `projectPath`, and R session files.
+#' }
+#' `options("repos")` is changed only while packages are installed (see `setLinuxBinaryRepo`).
+#' [teardownProject()] restores `.libPaths()` and removes the project's folders and library.
+#'
 #' @return
 #' `setupProject` will return a named list with elements `modules`, `paths`, `params`, and `times`.
 #' The goal of this list is to contain list elements that can be passed directly
@@ -572,6 +593,7 @@ NULL
 #' \dontshow{origDir <- getwd()
 #'           origLibPaths <- .libPaths()
 #'           origRepos <- getOption("repos")
+#'           origOpts <- options()
 #'           tmpdir <- Require::tempdir2() # for testing tempdir2 is better}
 #' \dontshow{
 #' if (is.null(getOption("repos"))) {
@@ -581,12 +603,14 @@ NULL
 #' }
 #'  ## simplest case; just creates folders
 #' out <- setupProject(
-#'   paths = list(projectPath = ".") #
+#'   paths = list(projectPath = ".", packagePath = file.path(tmpdir, "packages"))
 #' )
 #' ## undo setupProject(): restore .libPaths() and remove the project folders
 #' teardownProject(out, origLibPaths)
 #' \dontshow{setwd(origDir)
-#'           options(repos = origRepos)}
+#'           newOpts <- setdiff(names(options()), names(origOpts))
+#'           options(setNames(vector("list", length(newOpts)), newOpts))
+#'           options(origOpts)}
 setupProject <- function(name, paths, modules, packages,
                          times, options, params, sideEffects, functions, config,
                          require = NULL, studyArea = NULL, alreadyRun = NULL,
@@ -595,7 +619,7 @@ setupProject <- function(name, paths, modules, packages,
                          setLinuxBinaryRepo = getOption("SpaDES.project.setLinuxBinaryRepo", TRUE),
                          standAlone = getOption("SpaDES.project.standAlone", TRUE),
                          libPaths = NULL,
-                         updateRprofile = getOption("SpaDES.project.updateRprofile", TRUE),
+                         updateRprofile = getOption("SpaDES.project.updateRprofile", interactive()),
                          overwrite = getOption("SpaDES.project.overwrite", FALSE), # envir = environment(),
                          verbose = getOption("Require.verbose", 1L),
                          defaultDots, envir = parent.frame(),
@@ -1070,6 +1094,26 @@ setupProject <- function(name, paths, modules, packages,
 #' `tilePath`   \tab Not implemented yet \tab Not implemented yet \cr
 #' }
 #'
+#' @examples
+#' \donttest{
+#' \dontshow{origDir <- getwd()
+#'           origLibPaths <- .libPaths()
+#'           origOpts <- options()}
+#' prj <- file.path(tempdir(), "setupPathsExample")
+#' # setupPaths() sets the working directory, .libPaths() and the path options
+#' paths <- setupPaths(paths = list(projectPath = prj,
+#'                                  packagePath = file.path(prj, "packages")),
+#'                     callingEnv = environment())
+#' paths$modulePath
+#' getOption("spades.outputPath")
+#' \dontshow{setwd(origDir)
+#'           .libPaths(origLibPaths)
+#'           newOpts <- setdiff(names(options()), names(origOpts))
+#'           options(origOpts)
+#'           options(setNames(vector("list", length(newOpts)), newOpts))}
+#' unlink(prj, recursive = TRUE)
+#' }
+#'
 #' @export
 #' @inheritParams setupProject
 #' @param inProject A logical. If `TRUE`, then the current directory is
@@ -1084,7 +1128,7 @@ setupProject <- function(name, paths, modules, packages,
 #' @importFrom Require normPath checkPath
 #' @importFrom utils packageVersion
 setupPaths <- function(name, paths, inProject, standAlone = TRUE, libPaths = NULL,
-                       updateRprofile = getOption("SpaDES.project.updateRprofile", TRUE),
+                       updateRprofile = getOption("SpaDES.project.updateRprofile", interactive()),
                        Restart = getOption("SpaDES.project.Restart", FALSE),
                        overwrite = FALSE, envir = parent.frame(), callingEnv = sys.frame(-2),
                        useGit = getOption("SpaDES.project.useGit", FALSE),
@@ -1311,6 +1355,7 @@ setupPaths <- function(name, paths, inProject, standAlone = TRUE, libPaths = NUL
 #' \dontshow{origDir <- getwd()
 #'           origLibPaths <- .libPaths()
 #'           origRepos <- getOption("repos")
+#'           origOpts <- options()
 #'           tmpdir <- Require::tempdir2() # for testing tempdir2 is better}
 #' \dontshow{
 #' if (is.null(getOption("repos"))) {
@@ -1320,27 +1365,31 @@ setupPaths <- function(name, paths, inProject, standAlone = TRUE, libPaths = NUL
 #' }
 #'  ## simplest case; just creates folders
 #' out <- setupProject(
-#'   paths = list(projectPath = ".") #
+#'   paths = list(projectPath = ".", packagePath = file.path(tmpdir, "packages"))
 #' )
 #' # specifying functions argument, with a local file and a definition here
 #' tf <- tempfile(fileext = ".R")
 #' fnDefs <- c("fn <- function(x) x\n",
 #'             "fn2 <- function(x) x\n",
-#'             "fn3 <- function(x) terra::rast(x)")
+#'             "fn3 <- function(x) seq_len(x)")
 #' cat(text = fnDefs, file = tf)
 #' funHere <- function(y) y
-#' out <- setupProject(functions = list(a = function(x) return(x),
+#' out <- setupProject(paths = list(projectPath = ".",
+#'                                  packagePath = file.path(tmpdir, "packages")),
+#'                     functions = list(a = function(x) return(x),
 #'                                      tf,
 #'                                      funHere = funHere), # have to name it
 #'                     # now use the functions when creating objects
 #'                     drr = 1,
 #'                     b = a(drr),
 #'                     q = funHere(22),
-#'                     ddd = fn3(terra::ext(0,b,0,b)))
+#'                     ddd = fn3(b))
 #' ## undo setupProject(): restore .libPaths() and remove the project folders
 #' teardownProject(out, origLibPaths)
 #' \dontshow{setwd(origDir)
-#'           options(repos = origRepos)}
+#'           newOpts <- setdiff(names(options()), names(origOpts))
+#'           options(setNames(vector("list", length(newOpts)), newOpts))
+#'           options(origOpts)}
 setupFunctions <- function(functions, name, sideEffects, paths, overwrite = FALSE,
                            envir = parent.frame(), callingEnv = sys.frame(-2),
                            verbose = getOption("Require.verbose", 1L),
@@ -1467,7 +1516,7 @@ setupOptions <- function(name, options, paths, times, overwrite = FALSE,
                          envir = parent.frame(), callingEnv = sys.frame(-2),
                          verbose = getOption("Require.verbose", 1L), dots, defaultDots,
                          useGit = getOption("SpaDES.project.useGit", FALSE),
-                         updateRprofile = getOption("SpaDES.project.updateRprofile", TRUE),
+                         updateRprofile = getOption("SpaDES.project.updateRprofile", interactive()),
                          ...) {
   callerFrame <- parent.frame()
 
@@ -1741,7 +1790,7 @@ setupModules <- function(name, paths, modules, inProject, useGit = getOption("Sp
                          overwrite = FALSE, envir = parent.frame(), callingEnv = sys.frame(-2),
                          gitUserName,
                          verbose = getOption("Require.verbose", 1L), dots, defaultDots,
-                         updateRprofile = getOption("SpaDES.project.updateRprofile", TRUE),
+                         updateRprofile = getOption("SpaDES.project.updateRprofile", interactive()),
                          alreadyRun = NULL, ...) {
   callerFrame <- parent.frame()
 
@@ -2194,8 +2243,12 @@ setupPackages <- function(packages, modulePackages = list(), require = list(), p
   dotsSUB <- as.list(substitute(list(...)))[-1]
   dotsSUB <- evalDots(dots, dotsSUB, defaultDots, envir = envir, callingEnv = callingEnv)
 
-  if (isTRUE(setLinuxBinaryRepo))
+  if (isTRUE(setLinuxBinaryRepo)) {
+    # Use the binary repository for these installs only; the user's repos come back on exit.
+    origRepos <- getOption("repos")
+    on.exit(options(repos = origRepos), add = TRUE)
     tryCatch(Require::setLinuxBinaryRepo(), error = function(e) NULL)
+  }
 
   if (missing(packages))
     packages <- character()
@@ -2695,10 +2748,9 @@ parseFileLists <- function(obj, paths, namedList = TRUE, overwrite = FALSE, envi
 
 checkProjectPath <- function(paths, name, envir, envir2) {
 
-  userProjectPath <- getOption("spades.projectPath", NULL) # capture before spadesProjectOptions() side effects
-  # spadesProjectOptions() sets options(spades.projectPath = ".") as a side effect when unset,
-  # so once it has run anywhere in the session the option reads as ".". Treat that sentinel as
-  # "not user-set" -- a user setting "." literally is behaviorally identical to the default anyway.
+  userProjectPath <- getOption("spades.projectPath", NULL)
+  # Earlier versions of spadesProjectOptions() set options(spades.projectPath = ".") when unset. Treat "."
+  # as "not user-set" -- a user setting "." literally is behaviorally identical to the default anyway.
   if (identical(userProjectPath, ".")) userProjectPath <- NULL
   defaults <- spadesProjectOptions()
   if (missing(paths)) {
@@ -2993,6 +3045,16 @@ evalSUB <- function(val, valObjName, envir, envir2) {
 #' used in a `read only` manner.
 #'
 #' @seealso [setupProject()] for the high-level wrapper, [setup_family] for an overview.
+#'
+#' @examples
+#' prj <- file.path(tempdir(), "setupGitIgnoreExample")
+#' dir.create(file.path(prj, ".git"), recursive = TRUE)   # a git repository
+#' setupGitIgnore(paths = list(projectPath = prj,
+#'                             packagePath = file.path(prj, "packages"),
+#'                             modulePath = file.path(prj, "modules")),
+#'                verbose = 0)
+#' readLines(file.path(prj, ".gitignore"))
+#' unlink(prj, recursive = TRUE)
 #'
 #' @export
 setupGitIgnore <- function(paths, gitignore = getOption("SpaDES.project.gitignore", TRUE),
@@ -3722,7 +3784,7 @@ setupSpaDES.ProjectDeps <- function(paths,
   # this must work offline. Copying e.g. processx without ps left the next
   # step failing with ".onLoad failed in loadNamespace() for 'processx'".
   deps <- unique(c(deps, unlist(tools::package_dependencies(
-    deps, db = installed.packages(lib.loc = searchLibs),
+    deps, db = utils::installed.packages(lib.loc = searchLibs),
     which = c("Depends", "Imports", "LinkingTo"), recursive = TRUE))))
   nsPaths <- vapply(deps, FUN.VALUE = character(1),
                     function(pkg) {

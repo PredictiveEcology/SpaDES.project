@@ -1,5 +1,7 @@
 #' Set the package directory for a project
 #'
+#' Deprecated: use [setupProject()], whose `paths$packagePath` does this.
+#'
 #' This function will create a sub-folder of the `lib.loc` directory that
 #' is based on the R version and the platform, as per the standard R package directory
 #' naming convention
@@ -10,6 +12,7 @@
 #' @export
 setProjPkgDir <- function(lib.loc = "packages",
                           verbose = getOption("Require.verbose", 1L)) {
+  .Deprecated("setupProject")
   pkgDir <- Sys.getenv("PRJ_PKG_DIR")
   if (!nzchar(pkgDir)) {
     pkgDir <- lib.loc ## default: use subdir within project directory

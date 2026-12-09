@@ -32,12 +32,33 @@
 #'   i.e., a `list` returned by \code{setupProject()}.
 #'
 #' @examples
-#' \dontrun{
-#' # Run file up to and including the setupProject, but only to the 'paths' argument
-#' result <- preRunSetupProject(file = "global.R", upTo = "paths")
+#' \donttest{
+#' \dontshow{origDir <- getwd()
+#'           origLibPaths <- .libPaths()
+#'           origRepos <- getOption("repos")
+#'           origOpts <- options()}
+#' # a global.R in a temporary project folder
+#' prj <- file.path(tempdir(), "preRunSetupProjectExample")
+#' dir.create(prj)
+#' globalR <- file.path(prj, "global.R")
+#' writeLines(c(paste0("projectPath <- ", deparse(prj)),
+#'              "out <- SpaDES.project::setupProject(",
+#'              "  paths = list(projectPath = projectPath,",
+#'              "               packagePath = file.path(projectPath, 'packages')),",
+#'              "  times = list(start = 0, end = 10)",
+#'              ")"), globalR)
+#' # Run the file up to setupProject(), and setupProject() only up to its 'paths' argument
+#' result <- preRunSetupProject(file = globalR, upTo = "paths")
+#' result$paths$modulePath
+#' # upTo = TRUE runs the whole setupProject() call
 #'
-#' # Run file up to and including full setupProject()
-#' result <- preRunSetupProject(file = "global.R", upTo = TRUE)
+#' # undo setupProject(): restore .libPaths() and remove the project folders
+#' teardownProject(result, origLibPaths)
+#' \dontshow{setwd(origDir)
+#'           newOpts <- setdiff(names(options()), names(origOpts))
+#'           options(origOpts)
+#'           options(setNames(vector("list", length(newOpts)), newOpts))
+#'           options(repos = origRepos)}
 #' }
 #'
 #' @seealso \code{\link{setupProject}}

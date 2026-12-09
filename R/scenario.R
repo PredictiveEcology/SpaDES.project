@@ -259,6 +259,12 @@ outScenarios <- function(folder, pattern = "\\.tar\\.gz$") {
 #' [queueRead()]; can be set manually with [scenarioFieldsSet()].
 #'
 #' @return Character vector of field names, or `NULL` if not yet known.
+#' @examples
+#' old <- scenarioFields()
+#' scenarioFieldsSet(c(".ELF", ".rep"))
+#' scenarioFields()
+#' pathParse("outputs/6.5/2")   # uses the fields just set
+#' scenarioFieldsSet(old)
 #' @export
 scenarioFields <- function() .scenario_env$fields
 
@@ -342,6 +348,11 @@ register_scenario_format <- function(build, parse, withFieldLabel) {
 #'
 #' @param ... Named field/value pairs.
 #' @return An S3 object of class `"scenario"`.
+#' @examples
+#' s <- scenario(.ELF = "6.5", .years = "1991:2020", .rep = 1)
+#' s            # ".years" became the integer vector 1991:2020
+#' as_path(s)
+#' as_tarname(s)
 #' @export
 scenario <- function(...) {
   args <- list(...)
@@ -370,6 +381,15 @@ scenario <- function(...) {
 #'   data.frame / tibble / dribble.
 #' @param ... Method-specific arguments (see Details).
 #' @return A `scenario` (single input) or list of `scenario`s.
+#' @examples
+#' old <- scenarioFields()
+#' # from a queue-like data.frame: the non-queue columns are the fields
+#' q <- data.frame(.ELF = c("6.5", "7.1"), .rep = 1:2, status = "PENDING")
+#' scens <- as_scenario(q)
+#' scens[[2]]
+#' # back from a path, using the fields found above
+#' as_scenario("outputs/7.1/2")
+#' scenarioFieldsSet(old)
 #' @export
 as_scenario <- function(x, ...) UseMethod("as_scenario")
 
@@ -438,6 +458,11 @@ as_scenario.data.frame <- function(x, mapping = NULL, name_col = NULL,
 #'   value registered via [register_scenario_format()]; pass
 #'   `character(0)` to force the bare-value default.
 #' @return A character vector of relative paths, one per scenario.
+#' @examples
+#' as_path(scenario(.ELF = "6.5", .rep = 1))
+#' as_path(scenario(.ELF = "6.5", .rep = 1), pre = "results")
+#' # label a field in the path
+#' as_path(scenario(.ELF = "6.5", .rep = 1), withFieldLabel = c(.rep = "rep"))
 #' @export
 as_path <- function(x, pre = "outputs",
                     withFieldLabel = .scenario_env$withFieldLabel) {
@@ -457,6 +482,9 @@ as_path <- function(x, pre = "outputs",
 #' @inheritParams as_path
 #' @param ext File extension (default `".tar.gz"`).
 #' @return A character vector of file names, one per scenario.
+#' @examples
+#' as_tarname(scenario(.ELF = "6.5", .years = 1991:2020, .rep = 1))
+#' as_tarname(scenario(.ELF = "6.5", .rep = 1), ext = ".zip")
 #' @export
 as_tarname <- function(x, ext = ".tar.gz", pre = "outputs",
                        withFieldLabel = .scenario_env$withFieldLabel) {
@@ -524,6 +552,9 @@ print.scenario <- function(x, ...) {
 #'   should carry a `paste0(label, value)` prefix. Defaults to the
 #'   registered value (see [register_scenario_format()]).
 #' @return Character scalar.
+#' @examples
+#' pathBuild(.ELF = "6.5", .years = 1991:2020, .rep = 1)
+#' pathBuild(list(.ELF = "6.5", .rep = NA))   # an NA field is dropped
 #' @export
 pathBuild <- function(..., pre = "outputs",
                      withFieldLabel = .scenario_env$withFieldLabel) {
@@ -601,6 +632,10 @@ pathBuild <- function(..., pre = "outputs",
 #' @param withFieldLabel Character vector of field names that were
 #'   built with `paste0(label, value)` prefixing.
 #' @return Named list of field values (in `fields` order).
+#' @examples
+#' flds <- c(".ELF", ".years", ".rep")
+#' pathParse("outputs/6.5/1991-2020/1", fields = flds)
+#' pathParse("6.5_1991-2020_1.tar.gz", fields = flds)   # a tar name works too
 #' @export
 pathParse <- function(path, fields = scenarioFields(), pre = "outputs",
                      withFieldLabel = .scenario_env$withFieldLabel) {

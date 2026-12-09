@@ -11,6 +11,11 @@ if (tryCatch(packageVersion("diffobj") > "0", error = function(e) FALSE))
 if (tryCatch(packageVersion("terra") > "0", error = function(e) FALSE))
   requireNamespace("terra", quietly = TRUE)
 
+# Many tests start R child processes (R CMD INSTALL, callr). With a multi-threaded BLAS
+# (OpenBLAS) each child starts one thread per core, which on an 80-core host used ~15 s of
+# CPU per child and made the check's CPU time 7.5x its elapsed time. One thread per child.
+withr::local_envvar(OPENBLAS_NUM_THREADS = 1, OMP_NUM_THREADS = 1, .local_envir = teardown_env())
+
 # One temp library, shared by the whole test suite.
 #
 # setupTest() previously handed each test its own Require::tempdir2(.rndstr(1)),

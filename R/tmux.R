@@ -361,18 +361,15 @@ tmuxSetMouse <- function(on = TRUE) {
     "libabsl-dev",                                                           # abseil (grpc/protobuf deps)
     "r-base-dev"                                                             # R compilation headers
   )
-  message("  Installing system libraries on ", host,
-          "\n  (if this fails, configure passwordless sudo on ", host,
-          " for apt-get, or run manually: ",
-          "sudo apt-get install -y --no-install-recommends ", sys_pkgs, ")")
-  # sudo -n: non-interactive (fails immediately if password required, no hang).
-  # || true so a missing sudo/password doesn't abort the whole setup.
-  system2("ssh", c(host, paste0(
-    "DEBIAN_FRONTEND=noninteractive sudo -n apt-get install -y --no-install-recommends ",
-    sys_pkgs,
-    " || echo 'NOTE: sudo apt-get failed on ", host,
-    " -- passwordless sudo may be needed; continuing anyway'"
-  )))
+  # Never run sudo: report which are missing and the command to install them.
+  missing <- system2("ssh", c(host, shQuote(paste0(
+    "for p in ", sys_pkgs, "; do dpkg-query -W -f='${Status}' $p 2>/dev/null | ",
+    "grep -q 'install ok installed' || echo $p; done"))), stdout = TRUE, stderr = FALSE)
+  missing <- trimws(missing[nzchar(trimws(missing))])
+  if (length(missing))
+    message("  System libraries missing on ", host, "; source installs that need them will fail.\n",
+            "  To install them, run on ", host, ":\n",
+            "    sudo apt-get install -y --no-install-recommends ", paste(missing, collapse = " "))
 
   # 8. Ensure remote lib path exists (must match localhost so installed paths are identical).
   message("  Ensuring remote lib path exists: ", local_lib)
@@ -447,7 +444,7 @@ tmuxSetMouse <- function(on = TRUE) {
   }
   hard_pkgs      <- .parse_desc_pkgs(c("Imports", "Depends", "LinkingTo"))
   suggests_all   <- .parse_desc_pkgs("Suggests")
-  local_inst     <- rownames(utils::installed.packages(lib.loc = local_lib))
+  local_inst     <- basename(dirname(Sys.glob(file.path(local_lib, "*", "DESCRIPTION"))))
   suggests_local <- intersect(suggests_all, local_inst)
   all_pkgs       <- unique(c(hard_pkgs, suggests_local))
   # Packages whose pre-compiled binaries link against specific system library
@@ -584,10 +581,9 @@ tmuxSetMouse <- function(on = TRUE) {
 #'    the remote so private GitHub packages can be installed without interactive
 #'    setup.  Falls back to checking whether the remote already has credentials;
 #'    errors if neither is true.
-#' 7. **Install system libraries** via
-#'    `sudo -n apt-get install -y --no-install-recommends` (non-interactive;
-#'    fails gracefully if passwordless sudo is not configured).  Libraries
-#'    installed: spatial (`libgdal-dev`, `libgeos-dev`, `libproj-dev`,
+#' 7. **Check system libraries** with `dpkg-query`, and print the
+#'    `apt-get install` command for any that are missing. Nothing is installed
+#'    with `sudo`; run the printed command on the host. Libraries checked: spatial (`libgdal-dev`, `libgeos-dev`, `libproj-dev`,
 #'    `libsqlite3-dev`, `libudunits2-dev`), HTTP/TLS (`libssl-dev`,
 #'    `libcurl4-openssl-dev`), XML (`libxml2-dev`), archive (`libarchive-dev`),
 #'    git (`libgit2-dev`), fonts/graphics (`libfontconfig1-dev`,
@@ -697,7 +693,8 @@ tmuxSetMouse <- function(on = TRUE) {
 #'   `"localhost"` for the local machine or a bare hostname (e.g. `"sbw"`) for a remote
 #'   machine reachable via passwordless SSH. When any remote hosts are listed,
 #'   `.setup_remote_machine()` is called for each unique hostname before workers start.
-#'   Default `NULL` (all localhost).
+#'   This installs packages on that host and rewrites its `~/.Rprofile`; see
+#'   "Cross-machine propagation" in [experiment_family]. Default `NULL` (all localhost).
 #' @param workersToMonitor Character vector of pane titles to monitor (currently unused).
 #' @param runNameLabel A quoted expression evaluated against the queue `data.frame` to
 #'   produce a human-readable job label used in log files and Google Sheet status updates.
@@ -1950,6 +1947,9 @@ tmuxRunNextWorker <- function(queue_path, global_path,
 #' @param pane_mode Character. `"reuse"` (default) loops inside the same R session.
 #'   `"killAndNewPane"` runs one job, spawns a fresh replacement pane, retiles the
 #'   tmux window, then kills the current pane  -- freeing all R memory between jobs.
+#'   In this mode the R session ends with `quit()` after a job, so use it only in a
+#'   worker launched for the purpose (as the `experiment*()` launchers do). With the
+#'   default `"reuse"` and `exitOnError = FALSE` the function always returns.
 #' @param email gargle OAuth email; forwarded to replacement panes in `killAndNewPane` mode.
 #' @param cache_path gargle OAuth cache path; forwarded to replacement panes.
 #' @param dots_path Path to `.tmux_dots.rds` holding extra `...` args; forwarded to
@@ -3396,13 +3396,14 @@ get_latest_heartbeat <- function(runName,
 #' All elements are `NA` / `NA_character_` when no matching files are found.
 #'
 #' @examples
-#' \dontrun{
-#' hb <- get_sim_year_heartbeat(
-#'   output_path = "outputs/6.5/1991-2020/NRV_ssp370/rep1",
-#'   end_year    = 3020L
-#' )
+#' # a run's output folder with three yearly checkpoints
+#' outPath <- file.path(tempdir(), "heartbeatExample")
+#' dir.create(outPath)
+#' for (yr in c(2000, 2010, 2020))
+#'   saveRDS(yr, file.path(outPath, paste0("cohortData_year", yr, ".rds")))
+#' hb <- get_sim_year_heartbeat(outPath, end_year = 2100L)
 #' message("Year: ", hb$iter, " (", hb$pct_complete, "%)  -- last checkpoint: ", hb$ts)
-#' }
+#' unlink(outPath, recursive = TRUE)
 #' @export
 get_sim_year_heartbeat <- function(output_path,
                                    start_year  = NULL,

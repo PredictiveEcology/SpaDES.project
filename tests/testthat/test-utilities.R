@@ -53,12 +53,11 @@ test_that("spadesProjectOptions respects spades.projectPath option", {
   expect_true(grepl(basename(td), opts$spades.outputPath, fixed = TRUE))
 })
 
-test_that("spadesProjectOptions sets spades.projectPath when NULL", {
+test_that("spadesProjectOptions does not set spades.projectPath when NULL", {
   withr::local_options(list("spades.projectPath" = NULL))
   opts <- spadesProjectOptions()
-  # Should have set a default value of "." (or its normpath)
-  expect_false(is.null(getOption("spades.projectPath")))
-  withr::local_options(list("spades.projectPath" = NULL))
+  expect_null(getOption("spades.projectPath"))
+  expect_identical(opts$spades.projectPath, normPath("."))
 })
 
 # ---------------------------------------------------------------------------
@@ -75,7 +74,7 @@ test_that("setProjPkgDir creates directory and updates .libPaths()", {
   withr::local_dir(td)
 
   libDir <- file.path(td, "mypkgs")
-  suppressMessages(setProjPkgDir(lib.loc = libDir, verbose = 0))
+  expect_warning(suppressMessages(setProjPkgDir(lib.loc = libDir, verbose = 0)), "deprecated")
 
   expected <- normalizePath(
     file.path(libDir, version$platform,
@@ -93,7 +92,7 @@ test_that("setProjPkgDir respects PRJ_PKG_DIR env var", {
   withr::defer(.libPaths(origPaths))
 
   withr::local_envvar(list(PRJ_PKG_DIR = td))
-  suppressMessages(setProjPkgDir(lib.loc = "packages", verbose = 0))
+  expect_warning(suppressMessages(setProjPkgDir(lib.loc = "packages", verbose = 0)), "deprecated")
 
   expected <- normalizePath(
     file.path(td, version$platform,

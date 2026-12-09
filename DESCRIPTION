@@ -1,7 +1,13 @@
 Package: SpaDES.project
 Type: Package
 Title: Project Templates Using 'SpaDES'
-Description: Quickly setup a 'SpaDES' project directories and add modules using templates.
+Description: Sets up a project for 'SpaDES' simulations with one function call:
+    creates the project folders, downloads the modules from 'GitHub', installs
+    the packages those modules need into a project library, and sets options
+    and parameters. Also runs sets of simulations locally or across several
+    machines (with 'future', 'tmux' or 'Slurm') and saves, uploads and reloads
+    their outputs. See McIntire et al. (2022) <doi:10.1111/ele.13994> for the
+    approach.
 URL:
     https://spades-project.predictiveecology.org/,
     https://github.com/PredictiveEcology/SpaDES.project
@@ -15,7 +21,7 @@ Authors@R: c(
     person("Ian", "Eddy", email = "ian.eddy@nrcan-rncan.gc.ca",
            role = c("ctb"), comment = c(ORCID = "0000-0001-7397-2116")),
     person("Ceres", "Barros", email = "ceres.barros@nrcan-rncan.gc.ca",
-           role = c("ctb"), comment = c(ORCID = ""))
+           role = c("ctb"))
     )
 Depends:
     R (>= 4.4)

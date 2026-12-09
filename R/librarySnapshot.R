@@ -70,12 +70,33 @@
 #'   `sweepLibrarySnapshots()` returns the directories it removed.
 #'
 #' @examples
-#' \dontrun{
-#' # before launching an experiment, with no worker running:
-#' syncProjectLibrary(c("PredictiveEcology/reproducible@development (>= 3.2.1.9010)",
-#'                      "PredictiveEcology/SpaDES.core@development"))
-#' # inside a worker, before loading anything from the library:
-#' snapshotLibrary(where = "logs/my_queue.rds")
+#' \donttest{
+#' # Usually, before launching an experiment, with no worker running:
+#' #   syncProjectLibrary("PredictiveEcology/reproducible@development (>= 3.2.1.9010)")
+#' # Here with a temporary library and a local package:
+#' if (requireNamespace("callr", quietly = TRUE)) {
+#'   exDir <- file.path(tempdir(), "librarySnapshotExample")
+#'   lib <- file.path(exDir, "lib")
+#'   dir.create(lib, recursive = TRUE)
+#'   # a tiny source package, so the example needs no network
+#'   src <- file.path(exDir, "tinyPkg")
+#'   dir.create(file.path(src, "R"), recursive = TRUE)
+#'   writeLines(c("Package: tinyPkg", "Version: 1.0.0", "Title: Tiny", "Description: Tiny.",
+#'                "License: GPL-3", "Authors@R: person('A', 'B', role = c('aut', 'cre'))"),
+#'              file.path(src, "DESCRIPTION"))
+#'   writeLines("export(f)", file.path(src, "NAMESPACE"))
+#'   writeLines("f <- function() 1", file.path(src, "R", "f.R"))
+#'   installTiny <- function(packages, libPath)
+#'     utils::install.packages(packages, lib = libPath, repos = NULL, type = "source", quiet = TRUE)
+#'   # requireIdle = FALSE: this new library has no workers (the check looks at all
+#'   # worker processes on the machine)
+#'   syncProjectLibrary(src, libPath = lib, requireIdle = FALSE, installFun = installTiny)
+#'   # a job's own copy of the library, without changing .libPaths()
+#'   snap <- snapshotLibrary(libPath = lib, setLibPaths = FALSE)
+#'   dir(snap)
+#'   releaseLibrarySnapshot(snap)
+#'   unlink(exDir, recursive = TRUE)
+#' }
 #' }
 #' @name librarySnapshot
 #' @rdname librarySnapshot

@@ -35,3 +35,12 @@ make code easier to read.
 \details{
 \code{node} is an alias for \code{machine}
 }
+\examples{
+user()                       # the current user name
+user("someone_else")         # FALSE unless that is you
+machine()                    # the current machine name
+machine("^this_is_not_it$")  # a regex on the machine name
+# typical use, in a global.R shared by several people and machines:
+cores <- if (machine("^bigServer")) 8L else 2L
+
+}

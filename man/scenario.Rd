@@ -22,3 +22,9 @@ Light coercion: a single character of the form \code{"a:b"} is \code{eval}ed
 as an R expression (so queue cells like \code{"1991:2020"} become integer
 vectors).
 }
+\examples{
+s <- scenario(.ELF = "6.5", .years = "1991:2020", .rep = 1)
+s            # ".years" became the integer vector 1991:2020
+as_path(s)
+as_tarname(s)
+}

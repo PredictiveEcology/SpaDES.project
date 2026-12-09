@@ -10,7 +10,7 @@ setupPaths(
   inProject,
   standAlone = TRUE,
   libPaths = NULL,
-  updateRprofile = getOption("SpaDES.project.updateRprofile", TRUE),
+  updateRprofile = getOption("SpaDES.project.updateRprofile", interactive()),
   Restart = getOption("SpaDES.project.Restart", FALSE),
   overwrite = FALSE,
   envir = parent.frame(),
@@ -50,8 +50,9 @@ file for this project. Note: if \code{paths$packagePath} is within the \code{tem
 then there will be a warning, indicating this won't persist. If the user is
 using \code{Rstudio} and the \code{paths$projectPath} is not the root of the current
 Rstudio project, then a warning will be given, indicating the .Rprofile may not
-be read upon restart. Default is \code{getOption("SpaDES.project.updateRprofile", TRUE)},
-i.e., \code{TRUE} unless that option is set.}
+be read upon restart. Default is \code{getOption("SpaDES.project.updateRprofile", interactive())},
+i.e., \code{TRUE} in an interactive session and \code{FALSE} under \code{Rscript} or a batch job,
+unless that option is set.}
 
 \item{Restart}{Logical or character. If either \code{TRUE} or a character,
 and if the \code{projectPath} is not the current path, and the session is
@@ -218,6 +219,27 @@ it will set \code{.libPaths(packagePath, include.site = FALSE)} to this path \cr
 }
 }
 
+\examples{
+\donttest{
+\dontshow{origDir <- getwd()
+          origLibPaths <- .libPaths()
+          origOpts <- options()}
+prj <- file.path(tempdir(), "setupPathsExample")
+# setupPaths() sets the working directory, .libPaths() and the path options
+paths <- setupPaths(paths = list(projectPath = prj,
+                                 packagePath = file.path(prj, "packages")),
+                    callingEnv = environment())
+paths$modulePath
+getOption("spades.outputPath")
+\dontshow{setwd(origDir)
+          .libPaths(origLibPaths)
+          newOpts <- setdiff(names(options()), names(origOpts))
+          options(origOpts)
+          options(setNames(vector("list", length(newOpts)), newOpts))}
+unlink(prj, recursive = TRUE)
+}
+
+}
 \seealso{
 \code{\link[=setupProject]{setupProject()}} for the high-level wrapper, \link{setup_family} for an overview.
 }

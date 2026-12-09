@@ -46,6 +46,17 @@ with the project's resolved paths.
 \details{
 \code{setupGitIgnore} will add the relevant paths to \code{.gitignore}.
 }
+\examples{
+prj <- file.path(tempdir(), "setupGitIgnoreExample")
+dir.create(file.path(prj, ".git"), recursive = TRUE)   # a git repository
+setupGitIgnore(paths = list(projectPath = prj,
+                            packagePath = file.path(prj, "packages"),
+                            modulePath = file.path(prj, "modules")),
+               verbose = 0)
+readLines(file.path(prj, ".gitignore"))
+unlink(prj, recursive = TRUE)
+
+}
 \seealso{
 \code{\link[=setupProject]{setupProject()}} for the high-level wrapper, \link{setup_family} for an overview.
 }

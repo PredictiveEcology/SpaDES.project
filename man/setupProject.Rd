@@ -23,7 +23,7 @@ setupProject(
   setLinuxBinaryRepo = getOption("SpaDES.project.setLinuxBinaryRepo", TRUE),
   standAlone = getOption("SpaDES.project.standAlone", TRUE),
   libPaths = NULL,
-  updateRprofile = getOption("SpaDES.project.updateRprofile", TRUE),
+  updateRprofile = getOption("SpaDES.project.updateRprofile", interactive()),
   overwrite = getOption("SpaDES.project.overwrite", FALSE),
   verbose = getOption("Require.verbose", 1L),
   defaultDots,
@@ -240,7 +240,8 @@ be set with the \code{option(SpaDES.project.useGit = xxx)}. Default is
 \item{setLinuxBinaryRepo}{Logical. Should the binary RStudio Package Manager be used
 on Linux (ignored if Windows). Default is
 \code{getOption("SpaDES.project.setLinuxBinaryRepo", TRUE)}, i.e., \code{TRUE} unless that
-option is set.}
+option is set. The binary repository is used only for the packages that
+\code{setupProject()} installs; \code{options("repos")} is restored afterwards.}
 
 \item{standAlone}{A logical. Passed to \code{Require::standAlone}. This keeps all
 packages installed in a project-level library, if \code{TRUE}. Default is
@@ -254,8 +255,9 @@ file for this project. Note: if \code{paths$packagePath} is within the \code{tem
 then there will be a warning, indicating this won't persist. If the user is
 using \code{Rstudio} and the \code{paths$projectPath} is not the root of the current
 Rstudio project, then a warning will be given, indicating the .Rprofile may not
-be read upon restart. Default is \code{getOption("SpaDES.project.updateRprofile", TRUE)},
-i.e., \code{TRUE} unless that option is set.}
+be read upon restart. Default is \code{getOption("SpaDES.project.updateRprofile", interactive())},
+i.e., \code{TRUE} in an interactive session and \code{FALSE} under \code{Rscript} or a batch job,
+unless that option is set.}
 
 \item{overwrite}{Logical vector or character vector, however, only \code{getModule} will respond
 to a vector of values. If length-one \code{TRUE}, then all files that were previously downloaded
@@ -563,6 +565,27 @@ out <- setupProject(.mode = .mode,
 }
 }
 
+\section{Side effects}{
+
+Setting up a project is the purpose of this function, so it changes the
+session and writes files, and it does not undo these on exit:
+\itemize{
+\item the working directory is set to \code{paths$projectPath} (default: the current one);
+\item \code{.libPaths()} is set to \code{paths$packagePath}, by default a folder under
+\verb{tools::R_user_dir(<project name>, "data")}, and the packages the project and its
+modules need are installed there;
+\item the options given in \code{options}, and the \code{spades.*Path} options, are set;
+\item the project folders (\code{modules}, \code{inputs}, \code{outputs}, \code{cache}, ...) are created
+under \code{projectPath} and the modules are downloaded into \code{modulePath};
+\item if \code{updateRprofile} is \code{TRUE} (by default only in an interactive session), a
+\code{.Rprofile} in \code{projectPath} gets a line that sets \code{.libPaths()} when R starts there;
+\item if \code{projectPath} is a git repository, its \code{.gitignore} gets entries for the
+modules folder, a project library inside \code{projectPath}, and R session files.
+}
+\code{options("repos")} is changed only while packages are installed (see \code{setLinuxBinaryRepo}).
+\code{\link[=teardownProject]{teardownProject()}} restores \code{.libPaths()} and removes the project's folders and library.
+}
+
 \section{Verbosity}{
 
 \code{verbose} is passed through to the inner \verb{setup*} helpers. Notably, \code{verbose >= 2}
@@ -580,6 +603,7 @@ library(SpaDES.project)
 \dontshow{origDir <- getwd()
           origLibPaths <- .libPaths()
           origRepos <- getOption("repos")
+          origOpts <- options()
           tmpdir <- Require::tempdir2() # for testing tempdir2 is better}
 \dontshow{
 if (is.null(getOption("repos"))) {
@@ -589,12 +613,14 @@ if (is.null(getOption("repos"))) {
 }
  ## simplest case; just creates folders
 out <- setupProject(
-  paths = list(projectPath = ".") #
+  paths = list(projectPath = ".", packagePath = file.path(tmpdir, "packages"))
 )
 ## undo setupProject(): restore .libPaths() and remove the project folders
 teardownProject(out, origLibPaths)
 \dontshow{setwd(origDir)
-          options(repos = origRepos)}
+          newOpts <- setdiff(names(options()), names(origOpts))
+          options(setNames(vector("list", length(newOpts)), newOpts))
+          options(origOpts)}
 }
 \seealso{
 Inner \verb{setup*} helpers (each has its own help page; see \link{setup_family}

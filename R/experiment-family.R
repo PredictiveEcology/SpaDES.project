@@ -219,12 +219,11 @@
 #'     different soversion than localhost's).
 #'   }
 #'   \item{System libraries}{
-#'     A best-effort \code{sudo -n apt-get install -y --no-install-recommends}
-#'     of the dev headers needed for the source-compiled packages
+#'     Checks for the dev headers needed by the source-compiled packages
 #'     (\code{libgdal-dev}, \code{libssl-dev}, \code{libcurl4-openssl-dev},
-#'     \code{libxml2-dev}, fonts/graphics, ...). Runs non-interactively;
-#'     if passwordless sudo isn't configured the failure is logged and
-#'     setup continues, expecting the libraries to be there already.
+#'     \code{libxml2-dev}, fonts/graphics, ...) and prints the
+#'     \code{apt-get install} command for any that are missing. It never runs
+#'     \code{sudo}; setup continues, expecting the libraries to be there.
 #'   }
 #'   \item{R startup environment}{
 #'     The remote \code{~/.Rprofile} gets refreshed with

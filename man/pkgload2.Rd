@@ -4,17 +4,15 @@
 \alias{pkgload2}
 \title{An alternative to \code{pkgload::load_all} with caching}
 \usage{
-pkgload2(
-  depsPaths = file.path("~/GitHub", c("reproducible", "SpaDES.core", "LandR")),
-  envir = parent.frame()
-)
+pkgload2(depsPaths, envir = parent.frame())
 }
 \arguments{
 \item{depsPaths}{A character vector of paths to packages that need loading, or list
 of these. Each vector should be the load order sequence, based on the package
 dependencies, i.e., the first element in the vector should be a dependency of the
 second element in the vector etc. For packages that do not depend on each
-other, use separate list elements.}
+other, use separate list elements. No default, e.g.,
+\code{file.path("~/GitHub", c("reproducible", "SpaDES.core", "LandR"))}.}
 
 \item{envir}{An environment where an object called .prevDigs that will be placed
 and used as a cache comparison.}

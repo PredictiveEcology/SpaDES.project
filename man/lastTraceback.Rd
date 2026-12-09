@@ -19,8 +19,8 @@ it on that scenario env so a post-mortem traceback is still possible without
 polluting the user's global state. Use this accessor to retrieve it.
 }
 \examples{
-\dontrun{
-  # After a worker pane errors:
-  traceback(SpaDES.project::lastTraceback())
-}
+# NULL: no worker job has failed in this session
+lastTraceback()
+# after a job fails in a worker pane, run there:
+# traceback(lastTraceback())
 }

@@ -107,6 +107,7 @@ no module attached, and \code{reproducible::urlLog(sim)} is the per-run record;
 }
 }
 \examples{
+\donttest{
 if (requireNamespace("SpaDES.core", quietly = TRUE)) {
   mp <- tempfile("modules")
   dir.create(file.path(mp, "demo"), recursive = TRUE)
@@ -125,6 +126,7 @@ if (requireNamespace("SpaDES.core", quietly = TRUE)) {
     '  sim',
     '}'), file.path(mp, "demo", "demo.R"))
   dataInventory("demo", list(modulePath = mp))
+}
 }
 }
 \seealso{

@@ -540,13 +540,10 @@ extInLatLong <- function(x) {
     NULL
 }
 
-#' @importFrom utils installed.packages
 requireNamespaces <- function(pkgs) {
-  if (!all(sapply(pkgs, requireNamespace))) {
-    ip <- installed.packages() |> as.data.table()
-    missingPkgs <- pkgs[!pkgs %in% ip$Package]
+  missingPkgs <- pkgs[!vapply(pkgs, requireNamespace, logical(1), quietly = TRUE)]
+  if (length(missingPkgs))
     stop("Please install c('", paste(missingPkgs, collapse = "', '"), "')")
-  }
 }
 
 rasterToMatchPaletteUpdate <- function(rasterToMatchPalette, rtmsNames) {

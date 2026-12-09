@@ -23,3 +23,9 @@ A character vector of relative paths, one per scenario.
 \description{
 Render a scenario (or list of them) as the canonical output path.
 }
+\examples{
+as_path(scenario(.ELF = "6.5", .rep = 1))
+as_path(scenario(.ELF = "6.5", .rep = 1), pre = "results")
+# label a field in the path
+as_path(scenario(.ELF = "6.5", .rep = 1), withFieldLabel = c(.rep = "rep"))
+}
