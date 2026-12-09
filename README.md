@@ -1,7 +1,7 @@
 <!-- badges: start -->
 [![CRAN_Status_Badge](https://www.r-pkg.org/badges/version/SpaDES.project)](https://cran.r-project.org/package=SpaDES.project)
 [![Downloads](https://cranlogs.r-pkg.org/badges/grand-total/SpaDES.project)](https://cran.r-project.org/package=SpaDES.project)
-[![R build status](https://github.com/PredictiveEcology/SpaDES.project/workflows/R-CMD-check/badge.svg)](https://github.com/PredictiveEcology/SpaDES.project/actions)
+[![R build status](https://github.com/PredictiveEcology/SpaDES.project/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/PredictiveEcology/SpaDES.project/actions)
 <!-- badges: end -->
 
 <img align="right" width="80" pad="20" src="https://github.com/PredictiveEcology/SpaDES/raw/main/man/figures/SpaDES.png">
@@ -60,7 +60,7 @@ The [package website](https://spades-project.predictiveecology.org) is the best 
 
 ### Current stable release
 
-[![R build status](https://github.com/PredictiveEcology/SpaDES.project/workflows/R-CMD-check/badge.svg?branch=main)](https://github.com/PredictiveEcology/SpaDES.project/actions)
+[![R build status](https://github.com/PredictiveEcology/SpaDES.project/actions/workflows/R-CMD-check.yaml/badge.svg?branch=main)](https://github.com/PredictiveEcology/SpaDES.project/actions)
 [![Codecov test coverage](https://codecov.io/gh/PredictiveEcology/SpaDES.project/branch/main/graph/badge.svg)](https://app.codecov.io/gh/PredictiveEcology/SpaDES.project?branch=main)
 
 **Install from CRAN:**
@@ -72,7 +72,7 @@ The [package website](https://spades-project.predictiveecology.org) is the best 
 
 ### Development version (unstable)
 
-[![R build status](https://github.com/PredictiveEcology/SpaDES.project/workflows/R-CMD-check/badge.svg?branch=development)](https://github.com/PredictiveEcology/SpaDES.project/actions)
+[![R build status](https://github.com/PredictiveEcology/SpaDES.project/actions/workflows/R-CMD-check.yaml/badge.svg?branch=development)](https://github.com/PredictiveEcology/SpaDES.project/actions)
 [![Codecov test coverage](https://codecov.io/gh/PredictiveEcology/SpaDES.project/branch/development/graph/badge.svg)](https://app.codecov.io/gh/PredictiveEcology/SpaDES.project?branch=development)
 
 ```r
