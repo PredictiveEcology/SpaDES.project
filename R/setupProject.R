@@ -218,7 +218,19 @@ NULL
 #'        convenience, `subregion = "..."`, which will be grepped with the column
 #'        `NAME_1`, and `epsg = "..."`, so a user can pass an `epsg.io` code to
 #'        reproject the `studyArea`. Default is `NULL`, i.e., no study area is built.
-#'        See examples.
+#'        See examples. A `studyArea` is used as given, so it must already include the
+#'        buffer the modules need; if any module declares one (`.studyAreaExpectsBuffer`),
+#'        `simInit()` gives a message saying how big. To have the buffer added,
+#'        use `studyAreaReporting` instead.
+#' @param studyAreaReporting Optional. The area results are wanted for, given as for
+#'        `studyArea` (a polygon, or a list passed to `geodata::gadm`). Unless `studyArea`
+#'        is also supplied, `studyArea` is made from it with
+#'        [SpaDES.core::studyAreaFromReporting()]: buffered by the largest
+#'        `.studyAreaExpectsBuffer` of the modules (a value in `params` replaces a module's
+#'        default, as in `simInit()`; `params` are set up first), and clipped to their
+#'        `spatialExtent`. Both are returned, and arguments after it can use them, e.g.
+#'        `rasterToMatch = { ... studyArea ... }`. `options(spades.studyAreaFromReporting = FALSE)`
+#'        turns this off: only `studyAreaReporting` is returned.
 #' @param overwrite Logical vector or character vector, however, only `getModule` will respond
 #'   to a vector of values. If length-one `TRUE`, then all files that were previously downloaded
 #'   will be overwritten throughout the sequence of `setupProject` -- including those downloaded via `sideEffects`.
@@ -405,7 +417,7 @@ NULL
 #'
 #' If "dot" arguments are declared before the first formal argument, they are
 #' evaluated before the formals; otherwise they are evaluated after the formals.
-#' For this purpose `params`, `studyArea`, `times` and `defaultDots` do not count
+#' For this purpose `params`, `studyArea`, `studyAreaReporting`, `times` and `defaultDots` do not count
 #' as formals: `params` is evaluated in order like a `...` argument, and
 #' `defaultDots` is the fallback table the dots are resolved against, not a
 #' configuration block -- so a dot written after `defaultDots` (the natural place,
@@ -578,7 +590,9 @@ setupProject <- function(name, paths, modules, packages,
                          overwrite = getOption("SpaDES.project.overwrite", FALSE), # envir = environment(),
                          verbose = getOption("Require.verbose", 1L),
                          defaultDots, envir = parent.frame(),
-                         dots, ...) {
+                         dots, ..., studyAreaReporting = NULL) {
+  ## studyAreaReporting is after `...` so it can only be given by name: before it, it would take a
+  ## positional argument meant for a later formal
 
   # defaultDotsSUB <- substitute(defaultDots)
   failedBCMissingPackage <- FALSE
@@ -845,6 +859,11 @@ setupProject <- function(name, paths, modules, packages,
     }
     remainingArgs <- origArgOrder[!argsAreInFormals]
     remainingArgs <- remainingArgs[nzchar(remainingArgs)]
+    ## a user's .studyAreaExpectsBuffer in `params` sets the buffer: params before studyAreaReporting
+    if (all(c("params", "studyAreaReporting") %in% remainingArgs) &&
+        match("params", remainingArgs) > match("studyAreaReporting", remainingArgs))
+      remainingArgs <- append(setdiff(remainingArgs, "params"), "params",
+                              after = match("studyAreaReporting", remainingArgs) - 1L)
     # if (missing(paramsSUB))
     #   params <- list()
     for (ar in remainingArgs) {
@@ -860,6 +879,22 @@ setupProject <- function(name, paths, modules, packages,
                                               callingEnv = envir, verbose = verbose)
           studyArea <- dotsSUB$studyArea
           assign("studyArea", studyArea, envir = envir)
+        }
+      } else if (identical(ar, "studyAreaReporting")) {
+        sarSUB <- substitute(studyAreaReporting)
+        if (!is.null(sarSUB)) {
+          sar <- setupStudyArea(sarSUB, paths, envir = envirCur, callingEnv = envir, verbose = verbose)
+          dotsSUB$studyAreaReporting <- sar
+          assign("studyAreaReporting", sar, envir = envir)
+          ## a supplied studyArea wins; simInit() checks that it covers the buffered reporting area
+          ## options(spades.studyAreaFromReporting = FALSE) turns automatic creation off
+          if (is.null(substitute(studyArea)) && !is.call(sar) &&
+              isTRUE(getOption("spades.studyAreaFromReporting", TRUE))) {
+            studyArea <- .studyAreaFromReporting(sar, modules, paths,
+                                                 params = if (!missing(params)) params else list())
+            dotsSUB$studyArea <- studyArea
+            assign("studyArea", studyArea, envir = envir)
+          }
         }
       } else if (identical(ar, "times")) {
         timesSUB <- substitute(times) # must do this in case the user passes e.g., `list(fireStart = times$start)`
@@ -4373,7 +4408,7 @@ gitIgnoreInitials <- function(paths) {
   }
 }
 
-argsCanGoAnywhere <- c("params", "studyArea", "times", "defaultDots")
+argsCanGoAnywhere <- c("params", "studyArea", "studyAreaReporting", "times", "defaultDots")
 
 DEFAULT <- "DEFAULT"
 
@@ -5253,3 +5288,20 @@ pathsOverrideIfInTemp <- function(paths, defaultsSPO, override = c("inputPath", 
                       .functionName = "checkIfNeedRequire", userTags = "requireKey", verbose = -1)
   invisible(NULL)
 }
+
+## `studyArea` from `studyAreaReporting` (SpaDES.core::studyAreaFromReporting(), PredictiveEcology/SpaDES.core#551)
+.studyAreaFromReporting <- function(studyAreaReporting, modules, paths, params = list()) {
+  if (!.hasStudyAreaFns())
+    stop("studyAreaReporting needs a SpaDES.core that has studyAreaFromReporting(); please update SpaDES.core",
+         call. = FALSE)
+  SpaDES.core::studyAreaFromReporting(studyAreaReporting, unname(modules), path = paths[["modulePath"]],
+                                      params = .studyAreaParams(params))
+}
+
+## `params` as setupProject() holds them (a list); anything else: none
+.studyAreaParams <- function(params) if (is.list(params)) params else list()
+
+.hasStudyAreaFns <- function()
+  requireNamespace("SpaDES.core", quietly = TRUE) &&
+    exists("studyAreaFromReporting", envir = asNamespace("SpaDES.core"), inherits = FALSE) &&
+    "params" %in% names(formals(SpaDES.core::studyAreaFromReporting))
