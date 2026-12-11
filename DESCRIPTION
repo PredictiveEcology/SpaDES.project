@@ -73,7 +73,7 @@ Suggests:
     RColorBrewer,
     rematch2,
     remotes,
-    reproducible,
+    reproducible (>= 3.3.0),
     rlang,
     rmarkdown,
     sf,
