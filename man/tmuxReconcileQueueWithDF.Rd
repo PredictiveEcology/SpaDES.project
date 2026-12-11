@@ -11,7 +11,10 @@ tmuxReconcileQueueWithDF(
 )
 }
 \arguments{
-\item{df}{data.frame of runs, as passed to \code{\link[=experimentTmux]{experimentTmux()}}.}
+\item{df}{data.frame of runs, as passed to \code{\link[=experimentTmux]{experimentTmux()}}. Its \code{status} column, if
+any, is applied to the existing queue's matching rows, except \code{RUNNING} and \code{DONE} ones;
+an empty value there sets a status of yours (e.g. \code{SKIP}) back to \code{PENDING}. See
+\link{experimentStatus}.}
 
 \item{queue_path}{Character path to the queue \code{.rds}.}
 

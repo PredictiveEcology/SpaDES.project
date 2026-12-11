@@ -3013,15 +3013,19 @@ tmuxFindDuplicates <- function(panes = NULL, runPattern = "outputs-") {
 #' - heartbeat_at: latest timestamp (as character) detected by heartbeat
 #' - heartbeat_iter: latest iteration number (integer) detected by heartbeat
 #'
-#' @param df data.frame; experiment rows (columns become objects in workers)
+#' @param df data.frame; experiment rows (columns become objects in workers). A `status`
+#'   column, if any, gives rows their starting status (empty: `PENDING`); see [experimentStatus].
 #' @param queue_path character; path to the queue `.rds` (absolute recommended)
 #' @return Invisibly returns `queue_path`.
 #' @export
 tmuxPrepareQueueFromDF <- function(df, queue_path) {
   stopifnot(is.data.frame(df), is.character(queue_path), length(queue_path) == 1)
+  status <- .dfStatus(df)
+  status[is.na(status)] <- txtPending
+  df$status <- NULL
   q <- cbind(
     df,
-    status         = txtPending,
+    status         = status,
     claimed_by     = NA_character_,
     started_at     = as.character(NA),
     finished_at    = as.character(NA),
