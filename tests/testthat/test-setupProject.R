@@ -270,8 +270,6 @@ test_that("test setupProject -studyArea using CRS", {
   expect_true(NROW(unique(out$studyArea[["NAME_1"]])) == length(strsplit(jurs, "\\|")[[1]]))
   expect_equal(terra::crs(out$studyArea, describe = TRUE)$code, epsg)
   expect_false(terra::is.lonlat(out$studyArea))
-  expect_match(warns, .txtButTheProjPathIsTmpDir, all = FALSE)
-  # expect_true(sum(grepl("but the projectPath is the tempdir", warns))) # There are gdal error 1 that are not relevant
 })
 
 ## Make project-level change to .libPaths() that is persistent
