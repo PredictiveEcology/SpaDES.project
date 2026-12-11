@@ -139,9 +139,13 @@ newDevLibrary <- function(packages, stable = .stableLibrary(), devRoot = paste0(
   }, args = list(installFun = installFun, packages = packages, new = new, stable = stable),
   libpath = unique(c(new, stable, .libPaths())), show = isTRUE(verbose > 0))
 
-  # Installed: what is new or changed, and not just the stable library's own copy (Require links
-  # pak from stable into the first library of the path when it is not there)
-  installed <- setdiff(setdiff(.libraryState(new), before), .libraryState(stable))
+  # Installed: what is new or changed. A package new to this library that is only the stable library's
+  # own copy is not (Require links pak from stable into the first library of the path when it is not
+  # there); a package the dev library had, now changed, is, even when it is now stable's copy: the
+  # previous dev library would otherwise stay current and its old copy shadow stable's
+  changed <- setdiff(.libraryState(new), before)
+  hadIt <- sub(" .*", "", changed) %in% sub(" .*", "", before)
+  installed <- changed[hadIt | !changed %in% .libraryState(stable)]
   if (!length(installed)) {
     messageVerbose("newDevLibrary: nothing to install; the current library stays: ",
                    current[1], verbose = verbose)
