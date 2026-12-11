@@ -125,6 +125,7 @@ Collate:
     'sbatch.R'
     'scenario.R'
     'setupAlreadyRun.R'
+    'setupAlreadyRunStitch.R'
     'setupProject.R'
     'spades-project-package.R'
     'stageFilesForHPC.R'
