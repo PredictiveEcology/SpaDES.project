@@ -253,6 +253,22 @@ NULL
 #'   outputs the new modules expect, so `simInitAndSpades2(out)` replays the run.
 #'   Arguments written after `paths` can use the run by the name `alreadyRun`, e.g.
 #'   `studyArea = alreadyRun$sim$studyArea` (only the objects used are fetched).
+#'   A study area that spans the runs of several ledger polygons (e.g. several ELFs):
+#'   `alreadyRun$studyArea` (an `sf` or `SpatVector`) chooses the runs whose polygon reaches it,
+#'   and `scenario` must then leave one run per polygon. The ledger's polygons should be each
+#'   run's footprint (the area it simulated, buffer included), so neighbouring runs overlap; a
+#'   run reaching less than 5 km into the study area (less for a small one) is not used. Their
+#'   saved outputs are joined on the study area, one saved year at a time, when
+#'   [SpaDES.core::simInit()] asks for them. In an overlap each pixel takes a whole stand from one
+#'   run (its `pixelGroup` and cohorts), never an average: `alreadyRun$seam = "graphcut"` (the
+#'   default) puts the seam where the runs' stands are most alike (biomass by species and age
+#'   class in `cohortData`), near the middle of the overlap, with a new seam each saved year;
+#'   `"hard"` cuts where the runs' footprints are equally far away. A list sets its `cost`
+#'   (default 50: higher, a shorter seam; lower, a patchier one), `smooth` (0.02), `seed` and
+#'   `ageBreaks` (`c(40, 100)`). Rasters follow the same seam; `pixelGroup`s are renumbered so
+#'   they are unique across runs. Another saved output, or object of the runs' `simList`s, is
+#'   taken only if it is the same in every run, else using it is an error that names it (supply
+#'   it yourself). Needs terra, sf and igraph.
 #'   Several runs, for modules that summarise replicates (e.g. `mode = "multi"`): a list, named
 #'   by run (unnamed: `"1"`, `"2"`, ...), whose elements are each a ledger run as above, the
 #'   path of a saved `simList` (e.g. `"<run>_3020.rds"`, its objects left on disk until used), or
@@ -1174,24 +1190,6 @@ setupPaths <- function(name, paths, inProject, standAlone = TRUE, libPaths = NUL
     paths)
 
   paths <- lapply(paths, normPath)
-
-  ## Kick off the showCache async background scan against the *real*
-  ## cachePath as soon as we know it. On large caches this lets the fork
-  ## complete during the rest of setupProject + simInit, so the first
-  ## interactive showCache() call returns in ~1 s instead of 60+ s.
-  ## Idempotent and ~10us when a job already exists; silently no-ops on
-  ## Windows, when reproducible is not loaded, or when the running
-  ## reproducible doesn't yet export prepopulateCacheAsync.
-  if (!is.null(paths[["cachePath"]]) &&
-      requireNamespace("reproducible", quietly = TRUE) &&
-      exists("prepopulateCacheAsync",
-             envir = asNamespace("reproducible"),
-             inherits = FALSE)) {
-    ## Use getExportedValue so that R CMD check does not flag a static
-    ## reference to a symbol that older reproducible versions don't export.
-    fn <- getExportedValue("reproducible", "prepopulateCacheAsync")
-    try(fn(paths[["cachePath"]]), silent = TRUE)
-  }
 
   # every library given stays, in order (a worker's dev library, then the stable one; see ?devLibrary):
   # setupProject() runs setupPaths() again with the paths returned here
@@ -2243,7 +2241,7 @@ setupPackages <- function(packages, modulePackages = list(), require = list(), p
         needToAssess <- unique(c(needToAssessPoss, nonHEADs))
         requireKey <- NULL
         if (isTRUE(getOption("SpaDES.project.skipIdenticalRequire", TRUE)) &&
-            requireNamespace("reproducible", quietly = TRUE) && requireNamespace("qs2", quietly = TRUE)) {
+            requireNamespace("reproducible", quietly = TRUE)) {
           requireKey <- tryCatch(
             .requireKey(nonHEADs, requirePkgNames, standAlone, libPaths),
             error = function(e) NULL)
@@ -5248,6 +5246,15 @@ pathsOverrideIfInTemp <- function(paths, defaultsSPO, override = c("inputPath", 
   allPkgs <- sort(unique(c(pkgs, unlist(deps, use.names = FALSE))))
   allPkgs <- setdiff(allPkgs, "R")
   if (!all(allPkgs %in% ip[, "Package"])) return(NULL)
+  ## a version spec the library does not meet (e.g., the package was loaded, so Require could not
+  ## replace it) must never be recorded as satisfied, nor match a recorded key
+  vs <- Require::extractVersionNumber(specs)
+  hasVs <- !is.na(vs)
+  if (any(hasVs)) {
+    inst <- ip[match(Require::extractPkgName(specs[hasVs]), ip[, "Package"]), "Version"]
+    met <- Require::compareVersion2(inst, vs[hasVs], Require::extractInequality(specs[hasVs]))
+    if (!all(met %in% TRUE)) return(NULL)
+  }
   ipSub <- ip[match(allPkgs, ip[, "Package"]), c("Package", "Version", "RemoteSha"), drop = FALSE]
   list(specs = sort(specs), installed = unname(ipSub), libPaths = libPaths, standAlone = standAlone,
        R = R.version.string)
@@ -5256,16 +5263,18 @@ pathsOverrideIfInTemp <- function(paths, defaultsSPO, override = c("inputPath", 
 .requireKeyHash <- function(key)
   reproducible::CacheDigest(list(key))$outputHash
 
-# TRUE if `key` was recorded by an earlier successful call. showCache() returns the whole
-# cache when no entry carries the tag, so the tag value is compared explicitly.
-.requireKeyIsKnown <- function(key) {
-  sc <- reproducible::showCache(userTags = .requireKeyHash(key), verbose = -1)
-  isTRUE(any(sc$tagKey %in% "requireKey" & sc$tagValue %in% .requireKeyHash(key)))
+# The record of `key` is a cache entry whose cacheId is the key's hash, so clearCache() removes it.
+# It is looked up by that cacheId, which reads only that entry. A lookup by userTags reads every
+# entry's metadata, which took 55 minutes on a 520,000-entry cache from a cold disk, at the start
+# of every job.
+.requireKeyIsKnown <- function(key, cachePath = getOption("reproducible.cachePath")) {
+  sc <- reproducible::showCache(cachePath, cacheId = .requireKeyHash(key), verbose = -1)
+  NROW(sc) > 0L
 }
 
 # Record `key` in the reproducible cache
 .requireKeyRecord <- function(key) {
-  reproducible::Cache((function(x) {x})(key), .functionName = "checkIfNeedRequire",
-                      userTags = paste0("requireKey:", .requireKeyHash(key)), verbose = -1)
+  reproducible::Cache((function(x) {x})(key), cacheId = .requireKeyHash(key),
+                      .functionName = "checkIfNeedRequire", userTags = "requireKey", verbose = -1)
   invisible(NULL)
 }

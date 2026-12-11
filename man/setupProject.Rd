@@ -162,6 +162,22 @@ recorded them; \code{NULL} for a run saved before SpaDES.core recorded them), \c
 outputs the new modules expect, so \code{simInitAndSpades2(out)} replays the run.
 Arguments written after \code{paths} can use the run by the name \code{alreadyRun}, e.g.
 \code{studyArea = alreadyRun$sim$studyArea} (only the objects used are fetched).
+A study area that spans the runs of several ledger polygons (e.g. several ELFs):
+\code{alreadyRun$studyArea} (an \code{sf} or \code{SpatVector}) chooses the runs whose polygon reaches it,
+and \code{scenario} must then leave one run per polygon. The ledger's polygons should be each
+run's footprint (the area it simulated, buffer included), so neighbouring runs overlap; a
+run reaching less than 5 km into the study area (less for a small one) is not used. Their
+saved outputs are joined on the study area, one saved year at a time, when
+\code{\link[SpaDES.core:simInit]{SpaDES.core::simInit()}} asks for them. In an overlap each pixel takes a whole stand from one
+run (its \code{pixelGroup} and cohorts), never an average: \code{alreadyRun$seam = "graphcut"} (the
+default) puts the seam where the runs' stands are most alike (biomass by species and age
+class in \code{cohortData}), near the middle of the overlap, with a new seam each saved year;
+\code{"hard"} cuts where the runs' footprints are equally far away. A list sets its \code{cost}
+(default 50: higher, a shorter seam; lower, a patchier one), \code{smooth} (0.02), \code{seed} and
+\code{ageBreaks} (\code{c(40, 100)}). Rasters follow the same seam; \code{pixelGroup}s are renumbered so
+they are unique across runs. Another saved output, or object of the runs' \code{simList}s, is
+taken only if it is the same in every run, else using it is an error that names it (supply
+it yourself). Needs terra, sf and igraph.
 Several runs, for modules that summarise replicates (e.g. \code{mode = "multi"}): a list, named
 by run (unnamed: \code{"1"}, \code{"2"}, ...), whose elements are each a ledger run as above, the
 path of a saved \code{simList} (e.g. \code{"<run>_3020.rds"}, its objects left on disk until used), or

@@ -18,8 +18,23 @@
          "(PredictiveEcology/SpaDES.core@development)", call. = FALSE)
   ledger <- reproducible::CacheGeoLedger(alreadyRun$ledger, remote = alreadyRun$remote,
                                          destinationPath = destDir, key = "runName")
-  rows <- reproducible::CacheGeoRead(ledger, area = NULL, verbose = verbose - 1)
-  run <- .alreadyRunScenario(rows, alreadyRun$scenario, alreadyRun$ledger)
+  if (!is.null(alreadyRun$studyArea)) {
+    ## a study area: the run of each ledger polygon it reaches, joined when there are several
+    run <- .alreadyRunSelect(ledger, alreadyRun$studyArea, alreadyRun$scenario, alreadyRun$ledger,
+                             verbose = verbose - 1)
+    if (NROW(run) > 1L) {
+      runs <- lapply(seq_len(NROW(run)), function(i) {
+        sim <- .alreadyRunShell(run[i, ], destDir)
+        list(run = run[i, ], sim = sim, fetch = attr(sim, "fetchOutputs"))
+      })
+      return(.alreadyRunStitched(runs, base = .alreadyRunShell(run[1, ], destDir), area = alreadyRun$studyArea,
+                                 destDir = destDir, seam = .alreadyRunSeam(alreadyRun$seam),
+                                 rerun = alreadyRun$rerun, verbose = verbose))
+    }
+  } else {
+    rows <- reproducible::CacheGeoRead(ledger, area = NULL, verbose = verbose - 1)
+    run <- .alreadyRunScenario(rows, alreadyRun$scenario, alreadyRun$ledger)
+  }
   sim <- .alreadyRunShell(run, destDir)
   ## `sim` and `fetch` are what SpaDES.core::simInit(alreadyRun = ) replays the run from.
   ## `parents`: each parent module's children, as SpaDES.core's simInit() recorded them in
@@ -51,10 +66,13 @@
 
 ## The run's saved simList. Only the simList shell and its manifest are fetched (no
 ## object, no output file: `outputsPattern` matches no file name); its "fetchOutputs"
-## attribute fetches output files on request.
+## attribute fetches output files on request. The run's outputPath is the folder its files are
+## put in, so a file-backed object saved in its outputPath is restored there too.
 .alreadyRunShell <- function(run, destDir) {
+  runDir <- file.path(destDir, run$runName)
   reGetUntarLoad(archiveLocation(run), destDir = destDir, projectPath = destDir,
-                 pathRemap = c(old = run$outputPath, new = file.path(destDir, run$runName)),
+                 pathRemap = c(old = run$outputPath, new = runDir),
+                 paths = list(outputPath = runDir),
                  remote = TRUE, parse = FALSE, outputsPattern = "^$", verbose = FALSE)[[1]]
 }
 
