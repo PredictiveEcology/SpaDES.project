@@ -253,6 +253,22 @@ NULL
 #'   outputs the new modules expect, so `simInitAndSpades2(out)` replays the run.
 #'   Arguments written after `paths` can use the run by the name `alreadyRun`, e.g.
 #'   `studyArea = alreadyRun$sim$studyArea` (only the objects used are fetched).
+#'   A study area that spans the runs of several ledger polygons (e.g. several ELFs):
+#'   `alreadyRun$studyArea` (an `sf` or `SpatVector`) chooses the runs whose polygon reaches it,
+#'   and `scenario` must then leave one run per polygon. The ledger's polygons should be each
+#'   run's footprint (the area it simulated, buffer included), so neighbouring runs overlap; a
+#'   run reaching less than 5 km into the study area (less for a small one) is not used. Their
+#'   saved outputs are joined on the study area, one saved year at a time, when
+#'   [SpaDES.core::simInit()] asks for them. In an overlap each pixel takes a whole stand from one
+#'   run (its `pixelGroup` and cohorts), never an average: `alreadyRun$seam = "graphcut"` (the
+#'   default) puts the seam where the runs' stands are most alike (biomass by species and age
+#'   class in `cohortData`), near the middle of the overlap, with a new seam each saved year;
+#'   `"hard"` cuts where the runs' footprints are equally far away. A list sets its `cost`
+#'   (default 50: higher, a shorter seam; lower, a patchier one), `smooth` (0.02), `seed` and
+#'   `ageBreaks` (`c(40, 100)`). Rasters follow the same seam; `pixelGroup`s are renumbered so
+#'   they are unique across runs. Another saved output, or object of the runs' `simList`s, is
+#'   taken only if it is the same in every run, else using it is an error that names it (supply
+#'   it yourself). Needs terra, sf and igraph.
 #'   Several runs, for modules that summarise replicates (e.g. `mode = "multi"`): a list, named
 #'   by run (unnamed: `"1"`, `"2"`, ...), whose elements are each a ledger run as above, the
 #'   path of a saved `simList` (e.g. `"<run>_3020.rds"`, its objects left on disk until used), or
