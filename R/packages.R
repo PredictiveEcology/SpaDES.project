@@ -10,6 +10,20 @@
 #' @return A character vector of sorted, unique packages that are identified in all named
 #' modules, or if `modules` is omitted, then all modules in `modulePath`.
 #'
+#' @examples
+#' # a minimal module, written to a temporary module folder
+#' modulePath <- file.path(tempdir(), "metadataExample")
+#' dir.create(file.path(modulePath, "myModule"), recursive = TRUE)
+#' writeLines(c('defineModule(sim, list(',
+#'              '  name = "myModule",',
+#'              '  version = list(myModule = "0.0.1"),',
+#'              '  reqdPkgs = list("terra", "PredictiveEcology/LandR@development")',
+#'              '))'),
+#'            file.path(modulePath, "myModule", "myModule.R"))
+#' packagesInModules(modulePath = modulePath)
+#' metadataInModules(modulePath = modulePath, metadataItem = "version")
+#' unlink(modulePath, recursive = TRUE)
+#'
 #' @export
 #' @rdname metadata
 packagesInModules <- function(modules, modulePath = getOption("spades.modulePath")) {

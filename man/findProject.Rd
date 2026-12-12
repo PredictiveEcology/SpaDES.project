@@ -17,3 +17,9 @@ findProjectName()
 Searches from current working directory for and Rstudio project file
 or git repository, falling back on using the current working directory.
 }
+\examples{
+# the folder with an .Rproj file or .git above the working directory, else the working directory
+findProjectPath()
+findProjectName()
+
+}

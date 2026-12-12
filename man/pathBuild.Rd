@@ -42,3 +42,7 @@ Accepts three calling styles, all equivalent:
 \item \code{pathBuild(vA, vB, ...)} --- positional, in cached-field order.
 }
 }
+\examples{
+pathBuild(.ELF = "6.5", .years = 1991:2020, .rep = 1)
+pathBuild(list(.ELF = "6.5", .rep = NA))   # an NA field is dropped
+}

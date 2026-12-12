@@ -43,3 +43,8 @@ labeled field's name are assigned positionally to the next
 unlabeled field. With every potentially-\code{NA} field labeled, mid-list
 \code{NA}s round-trip cleanly.
 }
+\examples{
+flds <- c(".ELF", ".years", ".rep")
+pathParse("outputs/6.5/1991-2020/1", fields = flds)
+pathParse("6.5_1991-2020_1.tar.gz", fields = flds)   # a tar name works too
+}

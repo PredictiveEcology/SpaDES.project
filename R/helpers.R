@@ -6,6 +6,11 @@
 #' @return `findProjectPath` returns an absolute path;
 #'         `findProjectName` returns the basename of the path.
 #'
+#' @examples
+#' # the folder with an .Rproj file or .git above the working directory, else the working directory
+#' findProjectPath()
+#' findProjectName()
+#'
 #' @export
 #' @importFrom rprojroot find_root from_wd is_git_root is_rstudio_project
 #' @rdname findProject
@@ -53,6 +58,14 @@ isAbsolutePath <- function(pathnames) {
 #'
 #' A set of lightweight helpers that are often not strictly necessary, but they
 #' make code easier to read.
+#'
+#' @examples
+#' user()                       # the current user name
+#' user("someone_else")         # FALSE unless that is you
+#' machine()                    # the current machine name
+#' machine("^this_is_not_it$")  # a regex on the machine name
+#' # typical use, in a global.R shared by several people and machines:
+#' cores <- if (machine("^bigServer")) 8L else 2L
 #'
 #' @export
 #' @rdname helpers

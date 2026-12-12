@@ -108,6 +108,7 @@ that creates it.
 }
 }
 \examples{
+\donttest{
 if (requireNamespace("SpaDES.core", quietly = TRUE)) {
   mp <- tempfile("modules")
   dir.create(file.path(mp, "demo"), recursive = TRUE)
@@ -125,6 +126,7 @@ if (requireNamespace("SpaDES.core", quietly = TRUE)) {
                 times = list(start = 0, end = 10))
   res <- checkProject(inSim)
   res$check
+}
 }
 }
 \seealso{

@@ -29,7 +29,8 @@
 #'   of SSH hostnames for remote workers.  When \code{cores} is provided,
 #'   \code{.setup_remote_machine} is called for each unique host before
 #'   workers are launched, replicating the full SpaDES environment (packages,
-#'   GitHub PAT, gargle OAuth cache) on each remote machine.
+#'   GitHub PAT, gargle OAuth cache) on each remote machine. This rewrites the
+#'   remote `~/.Rprofile`; see "Cross-machine propagation" in [experiment_family].
 #' @param n_workers Number of parallel workers.  Defaults to
 #'   \code{length(cores)} for remote workers, or \code{4L} for local.  With
 #'   \code{.group} in the queue, a named vector dedicates workers to groups

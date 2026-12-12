@@ -29,13 +29,20 @@ then minimal outputs; if \code{1} or TRUE, more outputs; \code{2} even more. NOT
 \code{Require} function, when \code{verbose >= 2}, also returns details as if
 \code{returnDetails = TRUE} (for backwards compatibility).}
 }
+\value{
+The path of the downloaded (or already present) file, as a
+character string.
+}
 \description{
 This can be used within e.g., the \code{options} or \code{params} arguments for
 \code{setupProject} to get a ready-made file for a project.
 }
 \examples{
+\donttest{
+## Downloads a file from GitHub
 filename <- getGithubFile("PredictiveEcology/LandWeb@development/01b-options.R",
                           destDir = Require::tempdir2())
+}
 }
 \seealso{
 \link{getModule}

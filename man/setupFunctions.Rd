@@ -113,6 +113,9 @@ access to all the objects in the call.
 \examples{
 
 \dontshow{origDir <- getwd()
+          origLibPaths <- .libPaths()
+          origRepos <- getOption("repos")
+          origOpts <- options()
           tmpdir <- Require::tempdir2() # for testing tempdir2 is better}
 \dontshow{
 if (is.null(getOption("repos"))) {
@@ -122,24 +125,31 @@ if (is.null(getOption("repos"))) {
 }
  ## simplest case; just creates folders
 out <- setupProject(
-  paths = list(projectPath = ".") #
+  paths = list(projectPath = ".", packagePath = file.path(tmpdir, "packages"))
 )
 # specifying functions argument, with a local file and a definition here
 tf <- tempfile(fileext = ".R")
 fnDefs <- c("fn <- function(x) x\n",
             "fn2 <- function(x) x\n",
-            "fn3 <- function(x) terra::rast(x)")
+            "fn3 <- function(x) seq_len(x)")
 cat(text = fnDefs, file = tf)
 funHere <- function(y) y
-out <- setupProject(functions = list(a = function(x) return(x),
+out <- setupProject(paths = list(projectPath = ".",
+                                 packagePath = file.path(tmpdir, "packages")),
+                    functions = list(a = function(x) return(x),
                                      tf,
                                      funHere = funHere), # have to name it
                     # now use the functions when creating objects
                     drr = 1,
                     b = a(drr),
                     q = funHere(22),
-                    ddd = fn3(terra::ext(0,b,0,b)))
-\dontshow{setwd(origDir)}
+                    ddd = fn3(b))
+## undo setupProject(): restore .libPaths() and remove the project folders
+teardownProject(out, origLibPaths)
+\dontshow{setwd(origDir)
+          newOpts <- setdiff(names(options()), names(origOpts))
+          options(setNames(vector("list", length(newOpts)), newOpts))
+          options(origOpts)}
 }
 \seealso{
 \code{\link[=setupProject]{setupProject()}} for the high-level wrapper, \link{setup_family} for an overview.

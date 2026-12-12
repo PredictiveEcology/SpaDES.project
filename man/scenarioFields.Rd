@@ -21,3 +21,10 @@ back into scenario records and (b) determine which queue columns
 constitute the scenario (vs. queue meta-columns). Set automatically by
 \code{\link[=queueRead]{queueRead()}}; can be set manually with \code{\link[=scenarioFieldsSet]{scenarioFieldsSet()}}.
 }
+\examples{
+old <- scenarioFields()
+scenarioFieldsSet(c(".ELF", ".rep"))
+scenarioFields()
+pathParse("outputs/6.5/2")   # uses the fields just set
+scenarioFieldsSet(old)
+}

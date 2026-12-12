@@ -53,7 +53,10 @@ supplied workers use the GS backend instead of the local RDS file.}
 
 \item{pane_mode}{Character. \code{"reuse"} (default) loops inside the same R session.
 \code{"killAndNewPane"} runs one job, spawns a fresh replacement pane, retiles the
-tmux window, then kills the current pane  -- freeing all R memory between jobs.}
+tmux window, then kills the current pane  -- freeing all R memory between jobs.
+In this mode the R session ends with \code{quit()} after a job, so use it only in a
+worker launched for the purpose (as the \verb{experiment*()} launchers do). With the
+default \code{"reuse"} and \code{exitOnError = FALSE} the function always returns.}
 
 \item{email}{gargle OAuth email; forwarded to replacement panes in \code{killAndNewPane} mode.}
 

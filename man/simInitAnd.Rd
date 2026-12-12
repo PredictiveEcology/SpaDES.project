@@ -62,6 +62,9 @@ return is emptied, to reduce RAM load. Default FALSE.}
 (e.g. \code{debug}, \code{.plotInitialTime}, \code{cache}, and \code{events} -- see
 \verb{Controlling events} in \code{\link[=experiment2]{experiment2()}}).}
 }
+\value{
+The value of \code{\link[=experiment]{experiment()}}: a \code{simLists} object, invisibly.
+}
 \description{
 Run \code{simInit} and \code{experiment} in one step
 }

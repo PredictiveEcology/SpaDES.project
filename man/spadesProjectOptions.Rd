@@ -60,7 +60,7 @@ Passed to the \code{setLinuxBinaryRepo} argument in \code{setupProject} \cr
 \code{SpaDES.project.standAlone} \tab \code{TRUE} \tab
 Passed to the \code{standAlone} argument in \code{setupProject} \cr
 
-\code{SpaDES.project.updateRprofile} \tab \code{TRUE} \tab
+\code{SpaDES.project.updateRprofile} \tab \code{interactive()} \tab
 Passed to the \code{updateRprofile} argument in \code{setupProject} \cr
 
 \code{SpaDES.project.overwrite} \tab \code{FALSE} \tab
@@ -82,4 +82,9 @@ If \code{TRUE}, \code{setupProject()} runs \code{checkProject()} at its end (mes
 Free disk space (GB) below which \code{checkProject()} warns \cr
 
 }
+}
+\examples{
+opts <- spadesProjectOptions()
+names(opts)
+opts$spades.modulePath
 }

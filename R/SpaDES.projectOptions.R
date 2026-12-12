@@ -54,7 +54,7 @@
 #'   `SpaDES.project.standAlone` \tab `TRUE` \tab
 #'      Passed to the `standAlone` argument in `setupProject` \cr
 #'
-#'   `SpaDES.project.updateRprofile` \tab `TRUE` \tab
+#'   `SpaDES.project.updateRprofile` \tab `interactive()` \tab
 #'      Passed to the `updateRprofile` argument in `setupProject` \cr
 #'
 #'   `SpaDES.project.overwrite` \tab `FALSE` \tab
@@ -77,12 +77,12 @@
 #'
 #' }
 #'
+#' @examples
+#' opts <- spadesProjectOptions()
+#' names(opts)
+#' opts$spades.modulePath
 spadesProjectOptions <- function() {
-  pp <- getOption("spades.projectPath")
-  if (is.null(pp))
-    options("spades.projectPath" = ".")
-
-  ppBasename <- normalizePath(basename(getOption("spades.projectPath")),
+  ppBasename <- normalizePath(basename(getOption("spades.projectPath", ".")),
                               mustWork = FALSE, winslash = "/")
   defaults <- list( # nolint
     reproducible.cachePath = file.path(ppBasename, "cache"),
@@ -100,7 +100,7 @@ spadesProjectOptions <- function() {
     SpaDES.project.gitignore = TRUE,
     SpaDES.project.setLinuxBinaryRepo = TRUE,
     SpaDES.project.standAlone = TRUE,
-    SpaDES.project.updateRprofile = TRUE,
+    SpaDES.project.updateRprofile = interactive(),
     SpaDES.project.overwrite = FALSE,
     SpaDES.project.fast = FALSE,
     SpaDES.project.checkProject = FALSE,

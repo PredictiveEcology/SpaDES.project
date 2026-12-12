@@ -43,13 +43,31 @@
 #'   the directories it removed, invisibly.
 #'
 #' @examples
-#' \dontrun{
-#' # before queueing jobs (no job reads a library this writes):
-#' libs <- newDevLibrary(c("PredictiveEcology/reproducible@development (>= 3.2.1.9063)"))
-#' # or let the launcher do it, and start its workers on the result:
-#' experimentTmux(df, devPackages = "PredictiveEcology/reproducible@development (>= 3.2.1.9063)")
-#' # later, keeping the libraries that pending and running jobs name:
-#' sweepDevLibraries(keep = libs)
+#' \donttest{
+#' # Usually: libs <- newDevLibrary("PredictiveEcology/reproducible@development"), or
+#' # experimentTmux(df, devPackages = ...), which calls it before any worker starts.
+#' # Here with a temporary stable library and a local package:
+#' if (requireNamespace("callr", quietly = TRUE)) {
+#'   exDir <- file.path(tempdir(), "devLibraryExample")
+#'   stable <- file.path(exDir, "stable")
+#'   dir.create(stable, recursive = TRUE)
+#'   # a tiny source package, so the example needs no network
+#'   src <- file.path(exDir, "tinyPkg")
+#'   dir.create(file.path(src, "R"), recursive = TRUE)
+#'   writeLines(c("Package: tinyPkg", "Version: 1.0.0", "Title: Tiny", "Description: Tiny.",
+#'                "License: GPL-3", "Authors@R: person('A', 'B', role = c('aut', 'cre'))"),
+#'              file.path(src, "DESCRIPTION"))
+#'   writeLines("export(f)", file.path(src, "NAMESPACE"))
+#'   writeLines("f <- function() 1", file.path(src, "R", "f.R"))
+#'   installTiny <- function(packages, libPath)
+#'     utils::install.packages(packages, lib = libPath, repos = NULL, type = "source", quiet = TRUE)
+#'   libs <- newDevLibrary(src, stable = stable, installFun = installTiny)
+#'   libs                        # c(<new dev library>, <stable>)
+#'   currentDevLibrary(stable)   # the same: what a job should use now
+#'   # removes the dev libraries not named in `keep` and not current: none here
+#'   sweepDevLibraries(keep = libs, devRoot = paste0(stable, "_dev"))
+#'   unlink(exDir, recursive = TRUE)
+#' }
 #' }
 #' @name devLibrary
 #' @rdname devLibrary
