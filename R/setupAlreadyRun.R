@@ -10,12 +10,10 @@
   if (!is.list(alreadyRun) || !all(need %in% names(alreadyRun)))
     stop("`alreadyRun` must be a list with elements ", paste(need, collapse = ", "),
          ", or a list of runs", call. = FALSE)
-  ## SpaDES.core's simInit() replays a run since 3.2.1.9058 (no floor in DESCRIPTION: only
-  ## `alreadyRun` needs it)
+  ## SpaDES.core's simInit() replays a run since 3.3.0 (SpaDES.core is in Suggests)
   if (!requireNamespace("SpaDES.core", quietly = TRUE) ||
-      utils::packageVersion("SpaDES.core") < "3.2.1.9058")
-    stop("`alreadyRun` needs SpaDES.core >= 3.2.1.9058; please update it ",
-         "(PredictiveEcology/SpaDES.core@development)", call. = FALSE)
+      utils::packageVersion("SpaDES.core") < "3.3.0")
+    stop("`alreadyRun` needs SpaDES.core >= 3.3.0; please install or update it", call. = FALSE)
   ledger <- reproducible::CacheGeoLedger(alreadyRun$ledger, remote = alreadyRun$remote,
                                          destinationPath = destDir, key = "runName")
   if (!is.null(alreadyRun$studyArea)) {
