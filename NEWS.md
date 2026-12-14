@@ -1,5 +1,6 @@
 # SpaDES.project (development version)
 
+- Setting up a remote worker machine (`experimentTmux(cores = )`, `experimentFuture()`) writes to `~/.Rprofile`, `~/.Renviron` and git's credential store there only with consent: `options(SpaDES.project.remoteHomeWrites = TRUE)`, or "y" when an interactive session asks.
 - `getGithubFile(destDir = )`, `makeDESCRIPTION(projectPath = )` and `makeDESCRIPTIONproject(projectPath = )` default to `getOption("spades.projectPath")`, or `tempdir()` if that is not set, instead of the working directory.
 - `setupPaths()` (so `setupProject()`) no longer errors with "invalid regular expression ... Invalid back reference" on Windows when a folder in the project path starts with a digit (`D:\temp\2026_...`). `outTar()` uses R's own tar on every platform, as it already did on Linux; on Windows, Rtools' tar could not open Windows paths, so the archive was empty.
 - At a job end, an `experimentTmux()` worker's pane title gets the run's new status (`A159568-510699-ecoregions_250: DONE`, or `ERROR`), so a finished or failed run shows in tmux without reading the queue. Remote workers too (the title escape passes through ssh). `test-tmux-pane-title-status.R`.

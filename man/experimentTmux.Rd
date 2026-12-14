@@ -50,7 +50,8 @@ are assigned prior to sourcing \code{global_path}.}
 \code{"localhost"} for the local machine or a bare hostname (e.g. \code{"sbw"}) for a remote
 machine reachable via passwordless SSH. When any remote hosts are listed,
 \code{.setup_remote_machine()} is called for each unique hostname before workers start.
-This installs packages on that host and rewrites its \verb{~/.Rprofile}; see
+This installs packages on that host and, with consent
+(\code{options(SpaDES.project.remoteHomeWrites = )}), rewrites its \verb{~/.Rprofile}; see
 "Cross-machine propagation" in \link{experiment_family}. Default \code{NULL} (all localhost).}
 
 \item{n_workers}{Integer. Number of worker panes to spawn. With \code{.group} in the queue, a
@@ -207,7 +208,7 @@ directory (same relative path from \code{~} as on localhost), then \code{scp}
 \item \strong{Rsync project \verb{R/} folder}  -- syncs the \verb{R/} subdirectory next to
 \code{global_path} to the remote with \code{rsync --delete} so user-defined
 helper functions sourced by \code{global.R} are up to date.
-\item \strong{Write \verb{~/.Rprofile} on remote}  -- injects three lines (replacing any
+\item \strong{Write \verb{~/.Rprofile} on remote} (only with consent; see below)  -- injects three lines (replacing any
 previous versions): \code{.libPaths(c(local_lib, ...))} so the project library
 takes precedence over system libraries; \code{options(repos = ...)} including
 the PredictiveEcology r-universe; and an SSL block that sets
@@ -222,8 +223,15 @@ installed directory (GitHub source) or runs \code{install.packages("Require")}
 \code{gitcreds::gitcreds_get()} and pipes it into \verb{git credential approve} on
 the remote so private GitHub packages can be installed without interactive
 setup.  Falls back to checking whether the remote already has credentials;
-errors if neither is true.
-\item \strong{Check system libraries} with \code{dpkg-query}, and print the
+errors if neither is true. The token also goes to the remote's \verb{~/.Renviron}
+(only with consent).
+}
+
+Steps 3 and 6 write to the user's home folder on the remote machine, so they
+run only with consent: \code{options(SpaDES.project.remoteHomeWrites = TRUE)} (e.g.,
+in a batch script), or a "y" when an interactive session asks. With
+\code{FALSE}, or unset in a non-interactive session, they are skipped with a message.
+7. \strong{Check system libraries} with \code{dpkg-query}, and print the
 \verb{apt-get install} command for any that are missing. Nothing is installed
 with \code{sudo}; run the printed command on the host. Libraries checked: spatial (\code{libgdal-dev}, \code{libgeos-dev}, \code{libproj-dev},
 \code{libsqlite3-dev}, \code{libudunits2-dev}), HTTP/TLS (\code{libssl-dev},
@@ -232,13 +240,13 @@ git (\code{libgit2-dev}), fonts/graphics (\code{libfontconfig1-dev},
 \code{libharfbuzz-dev}, \code{libfribidi-dev}, \code{libpng-dev}, \code{libjpeg-dev},
 \code{libtiff-dev}, \code{libfreetype6-dev}), protobuf (\code{libabsl-dev}), and R
 compilation headers (\code{r-base-dev}).
-\item \strong{Ensure remote lib path exists}  -- \code{mkdir -p} the project library path
+8. \strong{Ensure remote lib path exists}  -- \code{mkdir -p} the project library path
 on the remote (must match localhost exactly so installed file paths are
 identical).
-\item \strong{Rsync \code{SpaDES.project}}  -- copies the locally installed \code{SpaDES.project}
+9. \strong{Rsync \code{SpaDES.project}}  -- copies the locally installed \code{SpaDES.project}
 directory to the same path on the remote.  Both machines must share the
 same platform and R version so compiled lazy-load databases are compatible.
-\item \strong{Install \code{SpaDES.project} dependencies} via \code{Require::Install()}.
+10. \strong{Install \code{SpaDES.project} dependencies} via \code{Require::Install()}.
 Spatial packages (\code{terra}, \code{sf}, \code{rgdal}, \code{rgeos}, \code{lwgeom}) are compiled
 from source so they link against the remote's actual GDAL/GEOS/PROJ
 versions.  All other hard dependencies (Imports/Depends/LinkingTo) plus
@@ -247,12 +255,11 @@ any Suggests packages installed locally are installed as binaries via
 requirements (\verb{purrr >= 1.2.1}, \verb{rlang >= 1.1.7}, \verb{cli >= 3.6.0},
 \verb{vctrs >= 0.6.0}) are pre-installed to the project library to avoid
 stale system-library versions being picked up during compilation.
-\item \strong{Rsync \code{Require} package cache} (\code{Require::cachePkgDir()}) to the
+11. \strong{Rsync \code{Require} package cache} (\code{Require::cachePkgDir()}) to the
 remote to accelerate future package installations.
-\item \strong{Rsync gargle OAuth cache} (\code{cache_path} or
+12. \strong{Rsync gargle OAuth cache} (\code{cache_path} or
 \code{getOption("gargle_oauth_cache")}) to the remote so the worker can
 authenticate with Google APIs (Sheets, Drive) without a browser prompt.
-}
 }
 
 \subsection{Staggered starts}{

@@ -33,10 +33,28 @@ tmuxSetMouse <- function(on = TRUE) {
 # ------------------------------------------------------------------
 # Internal helper: prepare a remote machine before launching a worker
 # ------------------------------------------------------------------
+## May remote setup write to the user's home folder on `host` (~/.Rprofile, ~/.Renviron,
+## git credential store)? options(SpaDES.project.remoteHomeWrites = TRUE/FALSE) answers it
+## (batch); unset, an interactive session asks and a non-interactive one says no.
+.remoteHomeWritesOK <- function(host) {
+  ok <- getOption("SpaDES.project.remoteHomeWrites", NULL)
+  if (!is.null(ok)) return(isTRUE(ok))
+  if (isInteractive()) {
+    ans <- readline(paste0("Set up '", host, "': write R settings to ~/.Rprofile and your GitHub ",
+                           "token to ~/.Renviron and git's credential store there? (y/n): "))
+    return(startsWith(tolower(trimws(ans)), "y"))
+  }
+  message("  Not writing to ~/.Rprofile, ~/.Renviron or git's credential store on '", host,
+          "'; workers there may fail to install packages or reach GitHub. ",
+          "To allow it, set options(SpaDES.project.remoteHomeWrites = TRUE).")
+  FALSE
+}
+
 .setup_remote_machine <- function(host, global_path, queue_path, extra_args_path = NULL,
                                    cache_path = NULL, sp_dev_path = NULL,
                                    local_pat_file = NULL, module_path = NULL) {
   message("Setting up remote machine: ", host)
+  homeOK <- .remoteHomeWritesOK(host)
 
   # Derive remote working directory: same relative path from ~ as local
   # NOTE: steps below use .ssh_r() which runs Rscript via non-PTY SSH.
@@ -199,7 +217,7 @@ tmuxSetMouse <- function(on = TRUE) {
     "  if (length(ca)) Sys.setenv(CURL_CA_BUNDLE = ca[1L], SSL_CERT_FILE = ca[1L])",
     "})"
   )
-  .ssh_r(paste0(
+  if (homeOK) .ssh_r(paste0(
     "rprof <- path.expand('~/.Rprofile'); ",
     "existing <- if (file.exists(rprof)) readLines(rprof, warn = FALSE) else character(0); ",
     "existing <- existing[!grepl('^options\\\\(repos|^options\\\\(defaultPackages|^\\\\.libPaths\\\\(|^local\\\\(\\\\{.*ca <-', existing)]; ",
@@ -297,7 +315,7 @@ tmuxSetMouse <- function(on = TRUE) {
     #     callr subprocess) and overrides anything the parent set via Sys.setenv().
     #     If a stale GITHUB_PAT is already there, this replaces it; if absent, it
     #     adds it.  chmod 0600 keeps it owner-readable only.
-    .ssh_r(paste0(
+    if (homeOK) .ssh_r(paste0(
       "local({",
       "  renv<-path.expand('~/.Renviron');",
       "  lines<-if(file.exists(renv))readLines(renv,warn=FALSE) else character(0);",
@@ -322,7 +340,7 @@ tmuxSetMouse <- function(on = TRUE) {
       "if(file.exists(f)){p<-readLines(f,warn=FALSE)[1L];",
       "if(nzchar(p))Sys.setenv(GITHUB_PAT=p,GITHUB_TOKEN=p)}})"
     )
-    .ssh_r(paste0(
+    if (homeOK) .ssh_r(paste0(
       "rprof<-path.expand('~/.Rprofile');",
       "lines<-if(file.exists(rprof))readLines(rprof,warn=FALSE) else character(0);",
       "lines<-lines[!grepl('spades_github_pat',lines,fixed=TRUE)];",
@@ -332,7 +350,7 @@ tmuxSetMouse <- function(on = TRUE) {
     #     gitcreds_set() was used here previously but newer versions refuse to
     #     run in non-interactive sessions.  git credential approve reads the
     #     same credential store and works in any session type.
-    system2("ssh", c(host, "git credential approve"),
+    if (homeOK) system2("ssh", c(host, "git credential approve"),
             input = c("protocol=https", "host=github.com",
                       "username=x-oauth-basic", paste0("password=", local_pat), ""))
   } else {
@@ -565,7 +583,7 @@ tmuxSetMouse <- function(on = TRUE) {
 #' 2. **Rsync project `R/` folder**  -- syncs the `R/` subdirectory next to
 #'    `global_path` to the remote with `rsync --delete` so user-defined
 #'    helper functions sourced by `global.R` are up to date.
-#' 3. **Write `~/.Rprofile` on remote**  -- injects three lines (replacing any
+#' 3. **Write `~/.Rprofile` on remote** (only with consent; see below)  -- injects three lines (replacing any
 #'    previous versions): `.libPaths(c(local_lib, ...))` so the project library
 #'    takes precedence over system libraries; `options(repos = ...)` including
 #'    the PredictiveEcology r-universe; and an SSL block that sets
@@ -580,7 +598,13 @@ tmuxSetMouse <- function(on = TRUE) {
 #'    `gitcreds::gitcreds_get()` and pipes it into `git credential approve` on
 #'    the remote so private GitHub packages can be installed without interactive
 #'    setup.  Falls back to checking whether the remote already has credentials;
-#'    errors if neither is true.
+#'    errors if neither is true. The token also goes to the remote's `~/.Renviron`
+#'    (only with consent).
+#'
+#' Steps 3 and 6 write to the user's home folder on the remote machine, so they
+#' run only with consent: `options(SpaDES.project.remoteHomeWrites = TRUE)` (e.g.,
+#' in a batch script), or a "y" when an interactive session asks. With
+#' `FALSE`, or unset in a non-interactive session, they are skipped with a message.
 #' 7. **Check system libraries** with `dpkg-query`, and print the
 #'    `apt-get install` command for any that are missing. Nothing is installed
 #'    with `sudo`; run the printed command on the host. Libraries checked: spatial (`libgdal-dev`, `libgeos-dev`, `libproj-dev`,
@@ -693,7 +717,8 @@ tmuxSetMouse <- function(on = TRUE) {
 #'   `"localhost"` for the local machine or a bare hostname (e.g. `"sbw"`) for a remote
 #'   machine reachable via passwordless SSH. When any remote hosts are listed,
 #'   `.setup_remote_machine()` is called for each unique hostname before workers start.
-#'   This installs packages on that host and rewrites its `~/.Rprofile`; see
+#'   This installs packages on that host and, with consent
+#'   (`options(SpaDES.project.remoteHomeWrites = )`), rewrites its `~/.Rprofile`; see
 #'   "Cross-machine propagation" in [experiment_family]. Default `NULL` (all localhost).
 #' @param workersToMonitor Character vector of pane titles to monitor (currently unused).
 #' @param runNameLabel A quoted expression evaluated against the queue `data.frame` to
