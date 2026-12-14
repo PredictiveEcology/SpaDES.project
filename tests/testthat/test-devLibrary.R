@@ -311,3 +311,18 @@ test_that("newDevLibrary stops when the seed copy fails, and leaves no new dev l
   expect_identical(list.files(devRoot, all.files = TRUE, no.. = TRUE), before)
   expect_identical(currentDevLibrary(stable, devRoot), libs)
 })
+
+test_that("setupPaths() takes a projectPath with a backslash before a digit (Windows D:\\temp\\2026_...)", {
+  skip_on_os("windows") # a backslash is a separator there; the case is a folder name here
+  setupTest()
+  stable <- mkStable()
+  prj <- file.path(withr::local_tempdir(), "p\\2026")
+  dir.create(prj)
+  withr::local_dir(prj)
+  withr::local_libpaths(.libPaths())
+  expect_no_error(
+    paths <- suppressWarnings(setupPaths(paths = list(projectPath = prj, packagePath = stable,
+                                                      modulePath = "modules"),
+                                         updateRprofile = FALSE, verbose = -2)))
+  expect_identical(basename(paths$modulePath), "modules")
+})
