@@ -396,8 +396,28 @@ Just a default path.
 }
 
 \examples{
+# The queue functions work on a plain file; no tmux is needed
+qf <- file.path(tempdir(), "tmux_queue.rds")
+jobs <- data.frame(.scenario = c("A", "B", "C"), .rep = 1L)
+tmuxPrepareQueueFromDF(jobs, qf)
+queueRead(qf)[, c(".scenario", "status")]
+
+# add a job to a queue that workers may already be using
+jobs2 <- rbind(jobs, data.frame(.scenario = "D", .rep = 1L))
+tmuxReconcileQueueWithDF(jobs2, qf, onExistingQueue = "append")
+tmuxRefreshQueueStatus(qf)        # give the rows of dead workers back
+tmuxActiveRunningPath(queue_path = qf)
+unlink(qf)
+
 \dontrun{
-tmuxRefreshQueueStatus("experiment_queue.rds")
+# These need tmux, and workers started by experimentTmux()
+tmuxListPanes()
+tmuxFindDuplicates()
+tmuxKillPanes(c("\\%2", "\\%3"))
+tmuxSetMouse(TRUE)
+tmuxSetPaneTitle("old title", "new title")
+# what experimentTmux() runs in each pane:
+tmuxRunWorkerLoop(queue_path = qf, global_path = "global.R")
 }
 }
 \seealso{

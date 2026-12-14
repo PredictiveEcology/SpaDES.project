@@ -3246,10 +3246,6 @@ tmuxPrepareQueueFromDF <- function(df, queue_path) {
 #' @importFrom filelock lock unlock
 #' @importFrom magick image_read
 #'
-#' @examples
-#' \dontrun{
-#' tmuxRefreshQueueStatus("experiment_queue.rds")
-#' }
 #' @rdname tmux
 #' @inheritParams experimentTmux
 tmuxRefreshQueueStatus <- function(queue_path, timeout_min = 20, runNameLabel = quote(colnames(q)[1:2]),

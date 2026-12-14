@@ -43,6 +43,15 @@ utils::globalVariables(c(
 #'   that are, or are not, available locally, and `notInRepository`, those in `failed` whose
 #'   GitHub repository downloaded without them.
 #'
+#' @examples
+#' \donttest{
+#' # downloads from GitHub
+#' modulePath <- file.path(tempdir(), "getModuleExample")
+#' got <- try(getModule("PredictiveEcology/Biomass_speciesFactorial@main",
+#'                      modulePath = modulePath, verbose = 0))
+#' dir(modulePath)
+#' unlink(modulePath, recursive = TRUE)
+#' }
 #' @export
 #' @seealso [getGithubFile]
 #' @include imports.R

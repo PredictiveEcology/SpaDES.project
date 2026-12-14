@@ -510,6 +510,52 @@ files as \code{setupProject}, i.e., using \code{@} for branch.
 }\if{html}{\out{</div>}}
 }
 
+\examples{
+\dontshow{origDir <- getwd()
+          origLibPaths <- .libPaths()
+          origOpts <- options()}
+prj <- file.path(tempdir(), "setupStepsExample")
+paths <- setupPaths(paths = list(projectPath = prj,
+                                 packagePath = file.path(prj, "packages")),
+                    callingEnv = environment(), verbose = 0)
+times <- list(start = 0, end = 10)
+
+# options: a named list, or files to source
+opts <- setupOptions(options = list(reproducible.useMemoise = TRUE),
+                     paths = paths, times = times, verbose = 0)
+
+# params can use the other setup objects, here times
+params <- setupParams(params = list(.globals = list(.plotInitialTime = times$start)),
+                      paths = paths, modules = character(), times = times,
+                      verbose = 0)
+
+# side effects: code run for its effect, such as authentication
+setupSideEffects(sideEffects = quote(message("authenticate here")),
+                 paths = paths, times = times, verbose = 0)
+
+# a file of named lists, as a project's params.R would be
+f <- file.path(prj, "params.R")
+writeLines("list(fireSpread = list(nFires = 10))", f)
+setupFiles(f, paths = paths, verbose = 0)
+
+\donttest{
+# these download: modules from GitHub, packages from CRAN, and
+# study area boundaries from GADM
+mods <- try(setupModules(paths = paths, verbose = 0,
+                         modules = "PredictiveEcology/Biomass_speciesFactorial@main"))
+sa <- try(setupStudyArea(list(country = "LIE", level = 1), paths = paths,
+                         verbose = 0))
+# setupPackages(packages = "PredictiveEcology/reproducible", paths = paths)
+}
+
+# remove the project folder and restore .libPaths()
+teardownProject(prj, origLibPaths = origLibPaths)
+\dontshow{setwd(origDir)
+          .libPaths(origLibPaths)
+          newOpts <- setdiff(names(options()), names(origOpts))
+          options(origOpts)
+          options(setNames(vector("list", length(newOpts)), newOpts))}
+}
 \seealso{
 \code{\link[=setupProject]{setupProject()}} for what is being torn down.
 

@@ -173,6 +173,37 @@ single-layer leaflet map with a diverging palette centred on zero. The
 "change from start to finish" view that pairs with \code{\link[=plotTimeSeriesLeaflet]{plotTimeSeriesLeaflet()}}.
 }
 
+\examples{
+if (requireNamespace("terra", quietly = TRUE) &&
+    requireNamespace("leaflet", quietly = TRUE)) {
+  # a small raster time series: three years of a 10 x 10 landscape
+  r <- terra::rast(nrows = 10, ncols = 10, xmin = -120, xmax = -119,
+                   ymin = 55, ymax = 56, crs = "EPSG:4326")
+  ts <- c(terra::init(r, 1), terra::init(r, 2), terra::init(r, 3))
+  ts[] <- ts[] * runif(terra::ncell(ts))
+  names(ts) <- paste0("biomass_year", 2021:2023)
+
+  m1 <- plotTimeSeriesLeaflet(ts)  # one map, a slider over the years
+  m2 <- plotChangeOverTime(ts)     # last year minus first year
+
+  # a study area and template raster, as setupProject() returns them
+  sa <- terra::as.polygons(terra::ext(r), crs = "EPSG:4326")
+  m3 <- plotSAsLeaflet(list(studyArea = sa, rasterToMatch = ts[[1]]))
+  # print m1, m2 or m3 to see the map
+}
+\donttest{
+# plotSAs() draws them with ggplot2, over a country's boundaries, which it
+# downloads from GADM (here the small Liechtenstein)
+if (requireNamespace("ggplot2", quietly = TRUE) &&
+    requireNamespace("geodata", quietly = TRUE)) {
+  sa <- setupStudyArea(list(country = "LIE", level = 1),
+                       paths = list(inputPath = tempdir()))
+  r <- terra::rast(sa, nrows = 20, ncols = 20)
+  r[] <- runif(terra::ncell(r))
+  g <- plotSAs(list(studyArea = sa, rasterToMatch = r), country = "LIE")
+}
+}
+}
 \seealso{
 \code{\link[=plotSAsLeaflet]{plotSAsLeaflet()}} for the single-snapshot case.
 

@@ -825,26 +825,6 @@ killExperimentFuture <- function(ef, force = FALSE) {
 #'   }
 #'   When \code{kill = TRUE}, the same data.frame is returned (invisibly)
 #'   describing the workers that were signalled.
-#' @examples
-#' \dontrun{
-#' # Just list everything that's running (auto-discovery via /proc only)
-#' experimentFutureList()
-#'
-#' # Pass the ef handle to also pick up PSOCK cluster workers and remote
-#' # workers (anything in the queue, on any machine in `cores`).
-#' ef <- experimentFuture(df = df, global_path = "global.R",
-#'                        cores = c("localhost", "camas"), ...)
-#' experimentFutureList(ef)
-#' experimentFutureList(ef, kill = TRUE)
-#'
-#' # Across R sessions, when ef is gone, drive discovery off the queue path:
-#' experimentFutureList(queue_paths = "/mnt/shared_cache/.../future_queue.rds")
-#'
-#' # Hard kill (SIGKILL, no chance to update queue meta on the worker side --
-#' # but the post-kill tmuxRefreshQueueStatus() still demotes the rows).
-#' experimentFutureList(ef, kill = TRUE, signal = "KILL")
-#' }
-#'
 #' @seealso \code{\link{experimentFuture}}, \code{\link{killExperimentFuture}},
 #'   \code{\link{tmuxRefreshQueueStatus}}
 #' @export

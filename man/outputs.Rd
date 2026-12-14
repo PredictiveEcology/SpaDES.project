@@ -218,6 +218,32 @@ row for an archive that already exists, without a \code{simList}:
 \code{reproducible::CacheGeoWrite(ledger, outLedgerRow(...))}.
 }
 
+\examples{
+\donttest{
+if (requireNamespace("SpaDES.core", quietly = TRUE)) {
+  \dontshow{origOpts <- options()}
+  outDir <- file.path(tempdir(), "outputsExample")
+  sim <- SpaDES.core::simInit(times = list(start = 0, end = 1),
+                              paths = list(outputPath = outDir))
+
+  # save the simList, then bundle it with its output files into one archive
+  simFile <- outSave(sim, runName = "run1")
+  tarball <- outTar(simFile, runName = "run1", verbose = FALSE)
+  basename(tarball)
+
+  # outUpload() would send it to a Google Drive or S3 folder;
+  # outSaveTarUpload() does all three steps, and outList() lists the uploads:
+  # outSaveTarUpload("run1", sim, gFolder = "https://drive.google.com/drive/folders/<id>")
+  # outList("https://drive.google.com/drive/folders/<id>")
+
+  # ?readOutputs reads the archive back
+  unlink(outDir, recursive = TRUE)
+  \dontshow{newOpts <- setdiff(names(options()), names(origOpts))
+            options(origOpts)
+            options(setNames(vector("list", length(newOpts)), newOpts))}
+}
+}
+}
 \seealso{
 \code{\link[=outScenarios]{outScenarios()}}, \code{\link[=queueUploadMissing]{queueUploadMissing()}}
 

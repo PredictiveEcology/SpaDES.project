@@ -108,6 +108,15 @@ effect, the non-meta column names are cached as the active scenario
 field set (see \code{\link[=scenarioFields]{scenarioFields()}}).
 }
 
+\examples{
+qf <- file.path(tempdir(), "queue_peek.rds")
+tmuxPrepareQueueFromDF(data.frame(.ELFind = c("elf1", "elf2")), qf)
+queueRead(qf)              # the whole queue, as a data.table
+queueRows(qf)              # just each row's key and status
+queueStatus(qf, "elf1")
+queueSkipForFits(NA, "elf1")   # no companion queue: NULL, do not skip
+unlink(qf)
+}
 \seealso{
 \code{\link[=queueRead]{queueRead()}} for a full snapshot of a queue in a Drive folder.
 

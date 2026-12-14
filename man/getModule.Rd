@@ -71,6 +71,16 @@ or clone of each child is brought up to date too; with no ref, the children are 
 default branch, not at the releases the parent's list names. A module also named in
 \code{modules} is fetched only as it is written there, never from a parent's entry.
 }
+\examples{
+\donttest{
+# downloads from GitHub
+modulePath <- file.path(tempdir(), "getModuleExample")
+got <- try(getModule("PredictiveEcology/Biomass_speciesFactorial@main",
+                     modulePath = modulePath, verbose = 0))
+dir(modulePath)
+unlink(modulePath, recursive = TRUE)
+}
+}
 \seealso{
 \link{getGithubFile}
 }

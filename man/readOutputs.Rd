@@ -212,6 +212,30 @@ archive, one 6.2 MB object took \strong{0.83 s} against ~304 s for the whole fil
 \code{\link[=reGetMember]{reGetMember()}} uses it to fetch a single member.
 }
 
+\examples{
+\donttest{
+if (requireNamespace("SpaDES.core", quietly = TRUE)) {
+  \dontshow{origOpts <- options()}
+  outDir <- file.path(tempdir(), "readOutputsExample")
+  sim <- SpaDES.core::simInit(times = list(start = 0, end = 1),
+                              paths = list(outputPath = outDir))
+  simFile <- outSave(sim, runName = "run1")             # see ?outputs
+  tarball <- outTar(simFile, runName = "run1", verbose = FALSE)
+
+  reUntar(tarball)                                # extract (skipped if already there)
+  sims <- reLoad(simFile, projectPath = outDir)   # a list of simLists
+  class(sims[[1]])
+
+  # from Google Drive, all in one call:
+  # sims <- reGetUntarLoad(outList("https://drive.google.com/drive/folders/<id>"),
+  #                        destDir = outDir)
+  unlink(outDir, recursive = TRUE)
+  \dontshow{newOpts <- setdiff(names(options()), names(origOpts))
+            options(origOpts)
+            options(setNames(vector("list", length(newOpts)), newOpts))}
+}
+}
+}
 \seealso{
 \code{\link[=reGet]{reGet()}}, \code{\link[=reLoad]{reLoad()}}, \code{\link[=reGetUntarLoad]{reGetUntarLoad()}}, \code{\link[=outTar]{outTar()}}
 

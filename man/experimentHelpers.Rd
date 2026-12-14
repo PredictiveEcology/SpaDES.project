@@ -247,24 +247,22 @@ it is a snapshot (no time window needed).  Values:
 
 \examples{
 \dontrun{
-# Just list everything that's running (auto-discovery via /proc only)
-experimentFutureList()
+# These need running workers; see ?experimentFuture and ?experimentSBATCH
+# for how to start them. `ef` and `es` are what those return.
+experimentMonitor(ef)               # what each worker is running
+experimentMonitor(ef, stats = TRUE) # with CPU and memory use
+awaitExperimentFuture(ef)           # wait until all workers finish
+killExperimentFuture(ef)            # stop after the current job
+killExperimentFuture(ef, force = TRUE)  # stop now
 
-# Pass the ef handle to also pick up PSOCK cluster workers and remote
-# workers (anything in the queue, on any machine in `cores`).
-ef <- experimentFuture(df = df, global_path = "global.R",
-                       cores = c("localhost", "camas"), ...)
-experimentFutureList(ef)
-experimentFutureList(ef, kill = TRUE)
+# From a new R session, when `ef` is gone: find the workers by their queue
+experimentFutureList(queue_paths = "path/to/future_queue.rds")
+experimentFutureList(queue_paths = "path/to/future_queue.rds", kill = TRUE)
 
-# Across R sessions, when ef is gone, drive discovery off the queue path:
-experimentFutureList(queue_paths = "/mnt/shared_cache/.../future_queue.rds")
-
-# Hard kill (SIGKILL, no chance to update queue meta on the worker side --
-# but the post-kill tmuxRefreshQueueStatus() still demotes the rows).
-experimentFutureList(ef, kill = TRUE, signal = "KILL")
+# Slurm
+awaitExperimentSBATCH(es)
+killExperimentSBATCH(es)
 }
-
 }
 \seealso{
 \code{\link{experimentFuture}}, \code{\link{awaitExperimentFuture}}

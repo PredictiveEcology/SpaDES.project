@@ -27,6 +27,14 @@
 #'   invisibly. `queueSkipForFits()`: `NULL` (do not skip) or a string saying why
 #'   the job should be skipped.
 #' @seealso [queueRead()] for a full snapshot of a queue in a Drive folder.
+#' @examples
+#' qf <- file.path(tempdir(), "queue_peek.rds")
+#' tmuxPrepareQueueFromDF(data.frame(.ELFind = c("elf1", "elf2")), qf)
+#' queueRead(qf)              # the whole queue, as a data.table
+#' queueRows(qf)              # just each row's key and status
+#' queueStatus(qf, "elf1")
+#' queueSkipForFits(NA, "elf1")   # no companion queue: NULL, do not skip
+#' unlink(qf)
 #' @rdname queue-peek
 #' @export
 queueRows <- function(queueFile, key = ".ELFind") {
