@@ -9,6 +9,8 @@
 0 errors | 0 warnings | 1 note
 
 * This is a new submission.
+* "McIntire", "et" and "al", flagged as possibly misspelled in DESCRIPTION, are the
+  author names in the reference McIntire et al. (2022) <doi:10.1111/ele.13994>.
 
 ## Notes for the reviewer
 
