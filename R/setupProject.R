@@ -227,7 +227,7 @@ NULL
 #' @param studyAreaReporting Optional. The area results are wanted for, given as for
 #'        `studyArea` (a polygon, or a list passed to `geodata::gadm`). Unless `studyArea`
 #'        is also supplied, `studyArea` is made from it with
-#'        [SpaDES.core::studyAreaFromReporting()]: buffered by the largest
+#'        `SpaDES.core::studyAreaFromReporting()`: buffered by the largest
 #'        `.studyAreaExpectsBuffer` of the modules (a value in `params` replaces a module's
 #'        default, as in `simInit()`; `params` are set up first), and clipped to their
 #'        `spatialExtent`. Both are returned, and arguments after it can use them, e.g.
