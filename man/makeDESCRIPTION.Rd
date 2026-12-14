@@ -8,7 +8,7 @@
 makeDESCRIPTIONproject(
   modules,
   modulePath,
-  projectPath = ".",
+  projectPath = getOption("spades.projectPath", tempdir()),
   singleDESCRIPTION = TRUE,
   package = "Project",
   title = "Project",
@@ -22,7 +22,7 @@ makeDESCRIPTIONproject(
 makeDESCRIPTION(
   modules,
   modulePath,
-  projectPath = ".",
+  projectPath = getOption("spades.projectPath", tempdir()),
   singleDESCRIPTION = FALSE,
   package,
   title,
@@ -41,7 +41,8 @@ makeDESCRIPTION(
 
 \item{modulePath}{Character. The path with modules, usually \code{modulePath()} or \code{paths$modulePath}}
 
-\item{projectPath}{Character. Only used if \code{singleDESCRIPTION = TRUE}}
+\item{projectPath}{Character. Only used if \code{singleDESCRIPTION = TRUE}. Defaults to
+\code{getOption("spades.projectPath")}, or \code{tempdir()} if that is not set.}
 
 \item{singleDESCRIPTION}{Logical. If \code{TRUE}, there be only one DESCRIPTION file written
 for all modules, i.e., all reqdPkgs will be trimmed for redundancies and put into the

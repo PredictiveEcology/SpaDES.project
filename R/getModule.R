@@ -237,7 +237,8 @@ getModule <- function(modules, modulePath, overwrite = FALSE,
 #' @param gitRepoFile Character string that follows the convention
 #'   *GitAccount/GitRepo@Branch/File*, if @Branch is omitted, then it will be
 #'   assumed to be `master` or `main`.
-#' @param destDir A directory to put the file that is to be downloaded.
+#' @param destDir A directory to put the file that is to be downloaded. Defaults to
+#'   `getOption("spades.projectPath")`, or `tempdir()` if that is not set.
 #' @inheritParams getModule
 #' @seealso [getModule]
 #' @return The path of the downloaded (or already present) file, as a
@@ -248,7 +249,8 @@ getModule <- function(modules, modulePath, overwrite = FALSE,
 #' filename <- getGithubFile("PredictiveEcology/LandWeb@development/01b-options.R",
 #'                           destDir = Require::tempdir2())
 #' }
-getGithubFile <- function(gitRepoFile, overwrite = FALSE, destDir = ".",
+getGithubFile <- function(gitRepoFile, overwrite = FALSE,
+                          destDir = getOption("spades.projectPath", tempdir()),
                           verbose = getOption("Require.verbose")) {
   gitRepoFile <- .escapeSlashBranches(gitRepoFile, isFile = TRUE) # `@feature/x/file.R` -> `@feature%2Fx/file.R`
   gitRepo <- extractGitHubRepoFromFile(gitRepoFile)
