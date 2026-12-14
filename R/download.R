@@ -19,7 +19,7 @@
 #' @return A `data.table` with columns `name` and `local_path`, one row per
 #'   downloaded file.
 #' @seealso [reUntar()], [reLoad()], [reGetUntarLoad()], [outUpload()]
-#' @export
+#' @keywords internal
 reGet <- function(gFiles, destDir, overwrite = FALSE, verbose = TRUE) {
   reproducible::.requireNamespace("reproducible", stopOnFALSE = TRUE)
   dir.create(destDir, showWarnings = FALSE, recursive = TRUE)

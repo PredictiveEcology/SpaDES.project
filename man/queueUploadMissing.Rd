@@ -27,3 +27,4 @@ of the queue's \code{status} column.
 \seealso{
 \code{\link[=queueRead]{queueRead()}}, \code{\link[=outList]{outList()}}
 }
+\keyword{internal}

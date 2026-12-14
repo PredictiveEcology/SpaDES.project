@@ -59,10 +59,8 @@
 #' @section 4 Package libraries:
 #'
 #' \tabular{ll}{
-#'   [.libPathDefault()] \tab The default project library folder.\cr
 #'   [snapshotLibrary()], [releaseLibrarySnapshot()], [sweepLibrarySnapshots()], [syncProjectLibrary()], [libraryInUse()] \tab Keep a shared project library safe while workers use it.\cr
 #'   [newDevLibrary()], [currentDevLibrary()], [sweepDevLibraries()] \tab Per-job package libraries that installs never touch.\cr
-#'   [makeDESCRIPTION()], [makeDESCRIPTIONproject()] \tab Write a DESCRIPTION file from module metadata.\cr
 #' }
 #'
 #' @section 5 Experiments on a `simList`:
@@ -99,7 +97,6 @@
 #'   [tmuxListPanes()], [tmuxKillPanes()], [tmuxFindDuplicates()] \tab List, stop and de-duplicate worker panes.\cr
 #'   [tmuxSetMouse()], [tmuxSetPaneTitle()], [tmuxActiveRunningPath()] \tab Pane settings and the worker status log.\cr
 #'   [queueRead()], [queueRows()], [queueStatus()], [queueWaitWhile()], [queueSkipForFits()] \tab Read a running queue without claiming jobs.\cr
-#'   [queueUploadMissing()] \tab Queue rows whose archive is not uploaded yet.\cr
 #' }
 #'
 #' @section 8 Scenarios:
@@ -117,7 +114,7 @@
 #' \tabular{ll}{
 #'   [outSave()], [outTar()], [outUpload()] \tab Save a `simList`, bundle it with its output files, and upload it.\cr
 #'   [outSaveTarUpload()] \tab All three in one call.\cr
-#'   [outList()], [outScenarios()], [outLedgerRow()], [archiveLocation()] \tab What has been uploaded, and where.\cr
+#'   [outList()], [outScenarios()], [outLedgerRow()] \tab What has been uploaded, and where.\cr
 #'   [stageFilesForHPC()] \tab Copy the files a run used to an HPC system.\cr
 #' }
 #'
@@ -125,8 +122,8 @@
 #'
 #' \tabular{ll}{
 #'   [reGetUntarLoad()] \tab Download, extract and load archived simulations in one call.\cr
-#'   [reGet()], [reUntar()], [reLoad()] \tab The three steps separately.\cr
-#'   [reIndex()], [reGetMember()], [tarIndex()] \tab Read one file from an archive without downloading all of it.\cr
+#'   [reUntar()], [reLoad()] \tab Extract and load archives already downloaded.\cr
+#'   [reIndex()], [reGetMember()] \tab Read one file from an archive without downloading all of it.\cr
 #' }
 #'
 #' @section 11 Plotting:
@@ -140,9 +137,8 @@
 #'
 #' \tabular{ll}{
 #'   [user()], [machine()], [node()] \tab Test which user or machine the code runs on.\cr
-#'   [localHostLabel()] \tab A short name for this machine.\cr
 #'   [get_sim_year_heartbeat()] \tab Progress of a running simulation, from its checkpoints.\cr
-#'   [openFds()], [openFdsReport()], [fdSelectLimit()] \tab Inspect open file connections.\cr
+#'   [openFdsReport()] \tab A summary of open file connections.\cr
 #' }
 #'
 #' @section 13 Package options:

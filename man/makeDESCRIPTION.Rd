@@ -80,3 +80,4 @@ Invisibly, the path(s) of the DESCRIPTION file(s) written.
 \description{
 Make DESCRIPTION file(s) from SpaDES module metadata
 }
+\keyword{internal}

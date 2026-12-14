@@ -31,3 +31,4 @@ indexed: directories and links have no bytes to fetch.
 \seealso{
 \code{\link[=outTar]{outTar()}}, \code{\link[=reIndex]{reIndex()}}, \code{\link[=reGetMember]{reGetMember()}}
 }
+\keyword{internal}

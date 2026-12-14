@@ -26,3 +26,4 @@ unreadable.
 \seealso{
 \code{\link[=openFdsReport]{openFdsReport()}} for a printable summary; \code{\link[=fdSelectLimit]{fdSelectLimit()}}.
 }
+\keyword{internal}

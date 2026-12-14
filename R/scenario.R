@@ -205,7 +205,7 @@ queueRead <- function(folder, name, sheet = NULL, col_types = "c") {
 #' @return Subset of the queue data.table for rows whose expected tarball
 #'   is not present in `uploadFolder`.
 #' @seealso [queueRead()], [outList()]
-#' @export
+#' @keywords internal
 queueUploadMissing <- function(folder, name, uploadFolder, ...) {
   q        <- queueRead(folder, name, ...)
   uploaded <- outList(uploadFolder)

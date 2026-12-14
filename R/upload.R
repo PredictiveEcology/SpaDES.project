@@ -121,7 +121,7 @@ outTar <- function(simFilename, outputFiles = character(0), runName,
 #'   `offset` (byte position of the member's first byte) and `size`, one row
 #'   per member, saved with [base::saveRDS()].
 #' @seealso [outTar()], [reIndex()], [reGetMember()]
-#' @export
+#' @keywords internal
 tarIndex <- function(tarball) {
   idx <- .tarWalk(tarball)
   out <- file.path(dirname(tarball), .indexName(basename(tarball)))
@@ -427,7 +427,7 @@ outLedgerRow <- function(runName, driveId, saveTimes, area, outputPath,
 #'
 #' @return A character scalar: the URL or the Drive id.
 #' @seealso [outLedgerRow()], [reGetUntarLoad()]
-#' @export
+#' @keywords internal
 archiveLocation <- function(run) {
   if ("url" %in% names(run) && !is.na(run[["url"]][[1L]])) as.character(run[["url"]][[1L]])
   else as.character(run[["driveId"]][[1L]])

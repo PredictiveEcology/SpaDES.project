@@ -2196,7 +2196,7 @@ tmuxKillPanes <- function(panes) {
 #' hostname is the node id but whose cluster alias is `mega` via `/etc/hosts`).
 #'
 #' @return Character(1) short name, or `NULL` if none could be determined.
-#' @export
+#' @keywords internal
 localHostLabel <- function() {
   ips <- tryCatch({
     raw <- suppressWarnings(system2("hostname", "-I",

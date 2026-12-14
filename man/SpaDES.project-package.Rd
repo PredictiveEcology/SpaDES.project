@@ -72,10 +72,8 @@ Each step can also be called on its own.
 
 
 \tabular{ll}{
-\code{\link[=.libPathDefault]{.libPathDefault()}} \tab The default project library folder.\cr
 \code{\link[=snapshotLibrary]{snapshotLibrary()}}, \code{\link[=releaseLibrarySnapshot]{releaseLibrarySnapshot()}}, \code{\link[=sweepLibrarySnapshots]{sweepLibrarySnapshots()}}, \code{\link[=syncProjectLibrary]{syncProjectLibrary()}}, \code{\link[=libraryInUse]{libraryInUse()}} \tab Keep a shared project library safe while workers use it.\cr
 \code{\link[=newDevLibrary]{newDevLibrary()}}, \code{\link[=currentDevLibrary]{currentDevLibrary()}}, \code{\link[=sweepDevLibraries]{sweepDevLibraries()}} \tab Per-job package libraries that installs never touch.\cr
-\code{\link[=makeDESCRIPTION]{makeDESCRIPTION()}}, \code{\link[=makeDESCRIPTIONproject]{makeDESCRIPTIONproject()}} \tab Write a DESCRIPTION file from module metadata.\cr
 }
 }
 
@@ -118,7 +116,6 @@ Run many \code{setupProject()}-based jobs from a queue, in parallel.
 \code{\link[=tmuxListPanes]{tmuxListPanes()}}, \code{\link[=tmuxKillPanes]{tmuxKillPanes()}}, \code{\link[=tmuxFindDuplicates]{tmuxFindDuplicates()}} \tab List, stop and de-duplicate worker panes.\cr
 \code{\link[=tmuxSetMouse]{tmuxSetMouse()}}, \code{\link[=tmuxSetPaneTitle]{tmuxSetPaneTitle()}}, \code{\link[=tmuxActiveRunningPath]{tmuxActiveRunningPath()}} \tab Pane settings and the worker status log.\cr
 \code{\link[=queueRead]{queueRead()}}, \code{\link[=queueRows]{queueRows()}}, \code{\link[=queueStatus]{queueStatus()}}, \code{\link[=queueWaitWhile]{queueWaitWhile()}}, \code{\link[=queueSkipForFits]{queueSkipForFits()}} \tab Read a running queue without claiming jobs.\cr
-\code{\link[=queueUploadMissing]{queueUploadMissing()}} \tab Queue rows whose archive is not uploaded yet.\cr
 }
 }
 
@@ -140,7 +137,7 @@ A scenario names one run, and its output folder and archive name.
 \tabular{ll}{
 \code{\link[=outSave]{outSave()}}, \code{\link[=outTar]{outTar()}}, \code{\link[=outUpload]{outUpload()}} \tab Save a \code{simList}, bundle it with its output files, and upload it.\cr
 \code{\link[=outSaveTarUpload]{outSaveTarUpload()}} \tab All three in one call.\cr
-\code{\link[=outList]{outList()}}, \code{\link[=outScenarios]{outScenarios()}}, \code{\link[=outLedgerRow]{outLedgerRow()}}, \code{\link[=archiveLocation]{archiveLocation()}} \tab What has been uploaded, and where.\cr
+\code{\link[=outList]{outList()}}, \code{\link[=outScenarios]{outScenarios()}}, \code{\link[=outLedgerRow]{outLedgerRow()}} \tab What has been uploaded, and where.\cr
 \code{\link[=stageFilesForHPC]{stageFilesForHPC()}} \tab Copy the files a run used to an HPC system.\cr
 }
 }
@@ -150,8 +147,8 @@ A scenario names one run, and its output folder and archive name.
 
 \tabular{ll}{
 \code{\link[=reGetUntarLoad]{reGetUntarLoad()}} \tab Download, extract and load archived simulations in one call.\cr
-\code{\link[=reGet]{reGet()}}, \code{\link[=reUntar]{reUntar()}}, \code{\link[=reLoad]{reLoad()}} \tab The three steps separately.\cr
-\code{\link[=reIndex]{reIndex()}}, \code{\link[=reGetMember]{reGetMember()}}, \code{\link[=tarIndex]{tarIndex()}} \tab Read one file from an archive without downloading all of it.\cr
+\code{\link[=reUntar]{reUntar()}}, \code{\link[=reLoad]{reLoad()}} \tab Extract and load archives already downloaded.\cr
+\code{\link[=reIndex]{reIndex()}}, \code{\link[=reGetMember]{reGetMember()}} \tab Read one file from an archive without downloading all of it.\cr
 }
 }
 
@@ -169,9 +166,8 @@ A scenario names one run, and its output folder and archive name.
 
 \tabular{ll}{
 \code{\link[=user]{user()}}, \code{\link[=machine]{machine()}}, \code{\link[=node]{node()}} \tab Test which user or machine the code runs on.\cr
-\code{\link[=localHostLabel]{localHostLabel()}} \tab A short name for this machine.\cr
 \code{\link[=get_sim_year_heartbeat]{get_sim_year_heartbeat()}} \tab Progress of a running simulation, from its checkpoints.\cr
-\code{\link[=openFds]{openFds()}}, \code{\link[=openFdsReport]{openFdsReport()}}, \code{\link[=fdSelectLimit]{fdSelectLimit()}} \tab Inspect open file connections.\cr
+\code{\link[=openFdsReport]{openFdsReport()}} \tab A summary of open file connections.\cr
 }
 }
 

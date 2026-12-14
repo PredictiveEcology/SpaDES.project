@@ -4338,7 +4338,7 @@ extractModName <- function(modules) {
 #' For a given `name`, this will return the default library for packages.
 #'
 #' @param name A text string. When used in `setupProject`, this is the `projectName`
-#' @export
+#' @keywords internal
 #' @return
 #' A path where the packages will be installed.
 .libPathDefault <- function(name) {

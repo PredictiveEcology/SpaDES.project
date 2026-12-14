@@ -562,7 +562,7 @@ experimentFuture <- function(
 #'   output goes to the current connection.
 #'
 #' @return Invisibly returns the worker identifier string.
-#' @export
+#' @keywords internal
 #' @param snapshot_library Logical (default `TRUE`). Each worker session takes a
 #'   private copy of the project library before loading anything from it,
 #'   so an install into the shared library cannot corrupt a running job. See

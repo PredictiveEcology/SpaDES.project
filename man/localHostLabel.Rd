@@ -22,3 +22,4 @@ Useful for deriving the pane-title host prefix when the cluster knows this
 machine by a name different from \code{hostname -s} (e.g. mega, whose raw
 hostname is the node id but whose cluster alias is \code{mega} via \verb{/etc/hosts}).
 }
+\keyword{internal}

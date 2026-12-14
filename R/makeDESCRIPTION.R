@@ -17,7 +17,7 @@
 #'   (if `singleDESCRIPTION = TRUE`)
 #' @inheritParams Require::Require
 #' @return Invisibly, the path(s) of the DESCRIPTION file(s) written.
-#' @export
+#' @keywords internal
 #' @rdname makeDESCRIPTION
 makeDESCRIPTIONproject <- function(modules, modulePath,
                                    projectPath = getOption("spades.projectPath", tempdir()), singleDESCRIPTION = TRUE,
@@ -35,7 +35,6 @@ makeDESCRIPTIONproject <- function(modules, modulePath,
 #' @param metadataList The parsed source code from a module. Must include `defineModule` metadata.
 #' @param date Date to enter into DESCRIPTION file. Defaults to `Sys.Date()`
 #' @param ... Currently not used.
-#' @export
 makeDESCRIPTION <- function(modules, modulePath,
                             projectPath = getOption("spades.projectPath", tempdir()), singleDESCRIPTION = FALSE,
                             package, title, date, description,

@@ -16,7 +16,7 @@
 #'   `file.path("~/GitHub", c("reproducible", "SpaDES.core", "LandR"))`.
 #' @param envir An environment where an object called .prevDigs that will be placed
 #'   and used as a cache comparison.
-#' @export
+#' @keywords internal
 #' @importFrom utils tar
 #' @return
 #' This is called for its side effects, which are 2: pkgload::load_all on the
