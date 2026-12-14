@@ -143,7 +143,6 @@
 #'   [localHostLabel()] \tab A short name for this machine.\cr
 #'   [get_sim_year_heartbeat()] \tab Progress of a running simulation, from its checkpoints.\cr
 #'   [openFds()], [openFdsReport()], [fdSelectLimit()] \tab Inspect open file connections.\cr
-#'   [pkgload2()] \tab `pkgload::load_all()`, with caching.\cr
 #' }
 #'
 #' @section 13 Package options:

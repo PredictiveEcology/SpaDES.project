@@ -172,7 +172,6 @@ A scenario names one run, and its output folder and archive name.
 \code{\link[=localHostLabel]{localHostLabel()}} \tab A short name for this machine.\cr
 \code{\link[=get_sim_year_heartbeat]{get_sim_year_heartbeat()}} \tab Progress of a running simulation, from its checkpoints.\cr
 \code{\link[=openFds]{openFds()}}, \code{\link[=openFdsReport]{openFdsReport()}}, \code{\link[=fdSelectLimit]{fdSelectLimit()}} \tab Inspect open file connections.\cr
-\code{\link[=pkgload2]{pkgload2()}} \tab \code{pkgload::load_all()}, with caching.\cr
 }
 }
 
