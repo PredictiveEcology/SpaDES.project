@@ -5401,8 +5401,11 @@ pathsOverrideIfInTemp <- function(paths, defaultsSPO, override = c("inputPath", 
   if (!.hasStudyAreaFns())
     stop("studyAreaReporting needs a SpaDES.core that has studyAreaFromReporting(); please update SpaDES.core",
          call. = FALSE)
-  SpaDES.core::studyAreaFromReporting(studyAreaReporting, unname(modules), path = paths[["modulePath"]],
-                                      params = .studyAreaParams(params))
+  ## Looked up, not `SpaDES.core::`: CRAN's SpaDES.core (3.3.0) lacks it, and R CMD check
+  ## warns about a `::` to an object a declared dependency does not export.
+  saFromReporting <- getExportedValue("SpaDES.core", "studyAreaFromReporting")
+  saFromReporting(studyAreaReporting, unname(modules), path = paths[["modulePath"]],
+                  params = .studyAreaParams(params))
 }
 
 ## `params` as setupProject() holds them (a list); anything else: none
@@ -5449,4 +5452,4 @@ pathsOverrideIfInTemp <- function(paths, defaultsSPO, override = c("inputPath", 
 .hasStudyAreaFns <- function()
   requireNamespace("SpaDES.core", quietly = TRUE) &&
     exists("studyAreaFromReporting", envir = asNamespace("SpaDES.core"), inherits = FALSE) &&
-    "params" %in% names(formals(SpaDES.core::studyAreaFromReporting))
+    "params" %in% names(formals(getExportedValue("SpaDES.core", "studyAreaFromReporting")))
