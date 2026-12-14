@@ -13,15 +13,17 @@ utils::globalVariables(c(
 # - All requireNamespace() checks live inside functions
 # ======================================================================
 
-#' Enable or disable tmux mouse interaction
+#' @section `tmuxSetMouse()`:
+#' Enable or disable tmux mouse interaction.
 #'
-#' @description
 #' Sets tmux mouse mode via `set-option -g mouse on/off`, enabling pane
 #' selection, resizing, and scrolling with the mouse. See tmux manual for details. [1](https://www.rdocumentation.org/packages/rstudioapi/versions/0.17.0/topics/terminalExecute)
 #'
 #' @param on Logical; `TRUE` to enable, `FALSE` to disable. Default `TRUE`.
-#' @return Invisibly returns `on`.
+#' @return `tmuxSetMouse()`: Invisibly returns `on`.
 #' @export
+#' @rdname tmux
+#' @inheritParams experimentTmux
 tmuxSetMouse <- function(on = TRUE) {
   if (!requireNamespace("processx", quietly = TRUE)) {
     stop("Package 'processx' is required. Install it with install.packages('processx').", call. = FALSE)
@@ -662,25 +664,31 @@ tmuxSetMouse <- function(on = TRUE) {
 #' session (`-g`) and persists for the session's lifetime; it does not modify
 #' `~/.tmux.conf`.
 #'
-#' @param df A `data.frame` of parameter combinations. Each row is one job.
-#'   Column names become object names in worker panes; values from each row
-#'   are assigned prior to sourcing `global_path`.
-#' @param onExistingQueue What to do when `queue_path` already exists and `df` is
-#'   supplied. `"resume"` (default) keeps the existing queue -- preserving its
-#'   `DONE`/`RUNNING` state -- and warns if `df` holds rows it does not;
-#'   `"append"` adds those rows as `PENDING`; `"rebuild"` discards the existing
-#'   queue and starts from `df`. See [tmuxReconcileQueueWithDF()].
+#' @param df data.frame with one row per job. Its column names become objects in
+#'   the worker, assigned before `global_path` is sourced. Needed only when
+#'   `queue_path` does not exist yet; an existing queue is resumed (in
+#'   `experimentTmux()`, see `onExistingQueue`). Optional columns `.group`,
+#'   `.after` and `.afterType` split the jobs into groups that run one after
+#'   another (see [experimentGroups]); a `status` column sets rows' starting
+#'   status (see [experimentStatus]).
+#' @param onExistingQueue What to do when `queue_path` already exists and `df`
+#'   is given. `"resume"` (default) keeps the existing queue, with its `DONE`
+#'   and `RUNNING` rows, and warns about rows of `df` it lacks; `"append"` adds
+#'   those rows as `PENDING`; `"rebuild"` starts a new queue from `df`.
 #' @param forceLocalQueueToGS Logical. If `TRUE`, overwrite the Google Sheet
-#'   queue with the local `df` even if the sheet already contains rows.
-#'   Default `FALSE`.
+#'   queue with the local `df` even if the sheet already has rows. Default
+#'   `FALSE`.
 #' @param enableGSSync Logical. If `TRUE`, start an additional tmux pane
 #'   that periodically syncs the local queue file to a Google Sheet (requires
 #'   `ss_id`).  Default `FALSE`.
-#' @param global_path Character scalar. Absolute path to the script sourced for each job.
-#' @param n_workers Integer. Number of worker panes to spawn. With `.group` in the queue, a
-#'   named vector dedicates panes to groups (`c(fit = 1, 2)`: one for `fit`, two for any
-#'   group); see [experimentGroups]. Defaults to `length(cores)`
-#'   if `cores` is supplied, otherwise `4`.
+#' @param global_path Path to the R script each worker sources for each job,
+#'   usually a project's `global.R`. An absolute path is safest; for remote or
+#'   cluster workers it must be on storage they can read.
+#' @param n_workers Number of workers (tmux panes, background R sessions or
+#'   Slurm jobs). Default: `length(cores)` if `cores` is given, otherwise 4.
+#'   With `.group` in the queue, a named vector gives groups their own workers
+#'   (`c(fit = 1, 2)`: one for `fit`, two for any group); see
+#'   [experimentGroups].
 #' @param delay_after_split Numeric. Seconds to wait after each `split-window`. Default `2`.
 #' @param delay_after_layout Numeric. Seconds to wait after `select-layout`. Default `0.2`.
 #' @param delay_between_R_start Numeric. Seconds to wait after starting R in each pane.
@@ -689,45 +697,61 @@ tmuxSetMouse <- function(on = TRUE) {
 #'   job. Default `60`.
 #' @param stagger_by Numeric. Additional seconds per pane beyond pane 2:
 #'   pane `i > 1` waits `delay_before_source + (i - 2) * stagger_by`. Default `delay_before_source`.
-#' @param activeRunningPath Directory for "running" flag files written while a job is
-#'   active. Must be cleaned up manually if a job crashes without removing its flag.
-#'   Default: `file.path("logs/", basename(queue_path))`.
-#' @param folderWithIterInFilename A quoted expression (optionally using `runName`) for a
-#'   folder whose filenames encode iteration info. Currently used by `fireSense_SpreadFit`.
-#'   Default `getOption("spades.folderWithIterInFilename", NULL)`.
-#' @param statusCalculate A quoted expression (optionally using `runName`) that evaluates
-#'   to a path containing job-status output files. Currently used by `fireSense_SpreadFit`.
-#'   Default `getOption("spades.statusCalculate", NULL)`.
+#' @param activeRunningPath Folder for the `Running_*` flag files a worker
+#'   writes while a job runs. A job that crashes leaves its flag behind, to be
+#'   removed by hand. Default `getOption("spades.activeRunningPath")`; if that
+#'   is `NULL`, a `logs` folder beside the queue (see
+#'   [tmuxActiveRunningPath()]).
+#' @param folderWithIterInFilename A quoted expression (it can use `runName`)
+#'   giving a folder whose file names hold a job's iteration number, used to
+#'   show progress. Default `getOption("spades.folderWithIterInFilename",
+#'   NULL)`.
+#' @param statusCalculate A quoted expression, evaluated for each row with the
+#'   row's columns in scope, that fills the row's display columns, such as its
+#'   progress. Default `getOption("spades.statusCalculate", NULL)`; see
+#'   [statusCalculate_LandR()].
 #' @param continue Logical. Reserved for future single-shot mode; currently ignored.
-#' @param queue_path Character. Path to the `.rds` queue file. Defaults to
-#'   `file.path(dirname(global_path), "tmux_queue.rds")`.
-#' @param on_interrupt `"requeue"` (default) or `"fail"`. Action when a job is
-#'   interrupted (Ctrl-C): requeue it for another worker, or mark it INTERRUPTED and stop this
-#'   worker. A job that errors is marked "ERROR", which no worker claims until the next launch
-#'   on this queue; a status set by the user while the job ran (e.g. "HOLD") is kept. See
-#'   [experimentStatus].
-#' @param ss_id Optional Google Drive spreadsheet/folder ID for live status syncing via
-#'   `googlesheets4`. `NULL` disables syncing.
-#' @param email Optional email address for gargle/Google OAuth authentication.
-#' @param cache_path Optional path to the gargle OAuth token cache directory.
-#' @param on_error `"stop"` (default) or `"continue"`. What a worker does after a job errors. `"stop"` leaves the worker at the prompt with the error, call stack and traceback (`lastTraceback()`) available. `"continue"` prints the error and goes on to the next claimable job. Either way the row is marked "ERROR" with `last_error`.
-#' @param pane_mode `"killAndNewPane"` (default) or `"reuse"`. See **Worker loop modes**
-#'   above.
-#' @param cores Character vector of machine hostnames, recycled to `n_workers`. Use
-#'   `"localhost"` for the local machine or a bare hostname (e.g. `"sbw"`) for a remote
-#'   machine reachable via passwordless SSH. When any remote hosts are listed,
-#'   `.setup_remote_machine()` is called for each unique hostname before workers start.
-#'   This installs packages on that host and, with consent
-#'   (`options(SpaDES.project.remoteHomeWrites = )`), rewrites its `~/.Rprofile`; see
-#'   "Cross-machine propagation" in [experiment_family]. Default `NULL` (all localhost).
+#' @param queue_path Path to the queue `.rds` file, which is created if it does
+#'   not exist. An absolute path is safest; for remote or cluster workers it
+#'   must be on shared storage. Default: a `tmux_queue.rds`, `future_queue.rds`
+#'   or `sbatch_queue.rds` beside `global_path`.
+#' @param on_interrupt `"requeue"` (default) or `"fail"`: what happens to a job
+#'   that is interrupted (Ctrl-C). `"requeue"` puts it back as `PENDING` for
+#'   another worker; `"fail"` marks it `INTERRUPTED` and stops this worker. A
+#'   job that errors is marked `ERROR`, which no worker claims until the next
+#'   launch on this queue (see [experimentStatus]).
+#' @param ss_id Optional Google Sheet (or Drive folder) ID. When given, the
+#'   queue is kept in sync with that sheet, so its status can be watched there
+#'   and workers on other machines can share it. `NULL` (default): the local
+#'   `.rds` file only.
+#' @param email Optional e-mail address of the Google account for gargle OAuth,
+#'   used with `ss_id`. It is passed on to the workers.
+#' @param cache_path Optional path to the gargle OAuth token cache, used for
+#'   Google Sheets and Drive. It is passed on to the workers.
+#' @param on_error `"stop"` or `"continue"`: what a worker does after a job
+#'   errors. `"stop"` ends that worker (in tmux it stays at the prompt with the
+#'   error, call stack and [lastTraceback()]); `"continue"` goes on to the next
+#'   job it can claim. The row is marked `ERROR` either way. Default `"stop"`,
+#'   except `"continue"` in `experimentSBATCH()`, where no one is at a prompt.
+#' @param pane_mode `"killAndNewPane"` or `"reuse"`. `"reuse"` runs every job in
+#'   the same R session. `"killAndNewPane"` runs one job, opens a fresh pane to
+#'   take over, and closes its own, so no memory carries over between jobs.
+#'   Default `"killAndNewPane"` in `experimentTmux()` and `"reuse"` in
+#'   `tmuxRunWorkerLoop()`.
+#' @param cores `NULL` (default) for workers on this machine, or a character
+#'   vector of machine names reachable by passwordless SSH (`"localhost"` for
+#'   this one), recycled to `n_workers`. Each remote machine is first set up to
+#'   match this one (packages, project files; see Details).
 #' @param workersToMonitor Character vector of pane titles to monitor (currently unused).
-#' @param runNameLabel A quoted expression evaluated against the queue `data.frame` to
-#'   produce a human-readable job label used in log files and Google Sheet status updates.
+#' @param runNameLabel A quoted expression of `q`, the queue
+#'   (`readRDS(queue_path)`), giving each job's label in log files, pane titles
+#'   and the Google Sheet. Default `quote(colnames(q)[1:2])`: the first two
+#'   columns.
 #' @param set_mouse Logical. Enable tmux mouse support (pane selection, scroll). Default `TRUE`.
-#' @param copyModules Logical. If `TRUE` and remote hosts are present, rsyncs the
-#'   directory given by `getOption("spades.modulePath")` to the same absolute path on
-#'   each remote host before workers start.  Issues a warning and skips if the option is
-#'   unset.  Default `FALSE`.
+#' @param copyModules Logical. If `TRUE` and `cores` names remote machines, copy
+#'   (rsync) the folder in `getOption("spades.modulePath")` to the same path on
+#'   each of them before the workers start. Warns and skips if that option is
+#'   not set. Default `FALSE`.
 #' @param ... Additional arguments passed to `.setup_remote_machine()`.
 #'
 #' @section Related tmux helpers:
@@ -813,8 +837,8 @@ tmuxSetMouse <- function(on = TRUE) {
 #'   once, now, in a fresh process and only while no worker is alive, before any
 #'   worker starts. Never sync per job.
 #' @param snapshot_library Logical (default `TRUE`). Each worker session takes a
-#'   private copy of the project library before loading anything from it,
-#'   so an install into the shared library cannot corrupt a running job. See
+#'   private copy of the project library before loading anything from it, so an
+#'   install into the shared library cannot break a running job. See
 #'   [librarySnapshot].
 #' @inheritParams .workerDevLibrary
 experimentTmux <- function(df,
@@ -1594,34 +1618,21 @@ experimentTmux <- function(df,
 }
 
 
+#' @section `tmuxRunNextWorker()`:
 #' Run one queued job (claim-next semantics) in the current R session.
 #'
-#' @param queue_path character; path to the queue `.rds`
-#' @param global_path character; script to source for the job
-#' @param on_interrupt "requeue" or "fail". If the sourced script is interrupted, either requeue or mark as INTERRUPTED. A script that errors leaves the row "ERROR", which no worker claims until the next launch on this queue (see [experimentStatus]).
 #' @param heartbeat_interval_s numeric; seconds between heartbeats while the job runs
-#' @param group `NULL` (default: any row) or the queue group (`.group`) whose rows this
-#'   worker claims. A row is claimed only once the groups in its `.after` have finished; see
-#'   [experimentGroups].
 #' @param afterGroupsEnded Logical (default `FALSE`). `TRUE` in a worker started after the
 #'   groups it waits for have ended (a Slurm job with `--dependency`, as [experimentSBATCH()]
 #'   writes it): a row of those groups still `PENDING` or `INTERRUPTED` has no worker left,
 #'   so it does not hold up an `afterany` row and makes an `afterok` row never run. See
 #'   [experimentGroups].
-#' @return "ok" | "interrupt" | "empty" (if no pending work found) | "wait" (none ready yet:
+#' @return `tmuxRunNextWorker()`: "ok" | "interrupt" | "empty" (if no pending work found) | "wait" (none ready yet:
 #'   the groups in `.after` of the rows left are still running); used by tmuxRunWorkerLoop()
 #' @export
-#' @param runNameLabel A quoted expression (possibly of `q`, which is the result of `q <- readRDS(queue_path)`).
-#'   Default is the first 2 column names of `q`. These will be concatenated and used as
-#'   labels for various things including the `activeRunningPath` file(s).
-#' @param statusCalculate A quoted expression to compute job status from output files.
-#'   Defaults to `getOption("spades.statusCalculate", NULL)`.
-#' @param folderWithIterInFilename A quoted expression for a folder containing iteration
-#'   info in filenames. Defaults to `getOption("spades.folderWithIterInFilename", NULL)`.
-#' @param activeRunningPath Directory for "running" flag files. See `tmuxActiveRunningPath`.
-#' @param ss_id Optional Google Sheets/Drive ID for the shared queue. When
-#'   supplied workers use the GS backend instead of the local RDS file.
 #' @export
+#' @rdname tmux
+#' @inheritParams experimentTmux
 tmuxRunNextWorker <- function(queue_path, global_path,
                           on_interrupt = c("requeue","fail"),
                           heartbeat_interval_s = 60,
@@ -1961,29 +1972,12 @@ tmuxRunNextWorker <- function(queue_path, global_path,
   outcome
 }
 
+#' @section `tmuxRunWorkerLoop()`:
 #' Run queued jobs repeatedly (pane-local loop).
 #'
-#' @inheritParams tmuxRunNextWorker
-#' @param on_error `"stop"` (default) or `"continue"`. After a job errors, `"stop"` leaves this
-#'   worker at the prompt with the error and call stack available; `"continue"` goes on to the
-#'   next claimable job. The errored row is marked "ERROR" either way, and a worker with nothing
-#'   claimable left (only ERROR, DONE or HOLD rows) ends.
 #' @param stop_file optional path; if present, stop after current iteration
-#' @param pane_mode Character. `"reuse"` (default) loops inside the same R session.
-#'   `"killAndNewPane"` runs one job, spawns a fresh replacement pane, retiles the
-#'   tmux window, then kills the current pane  -- freeing all R memory between jobs.
-#'   In this mode, when the loop should go on, the function returns with attribute
-#'   `exitStatus = 1L`, and the worker script the `experiment*()` launchers write
-#'   ends the R session with that status. With the default `"reuse"` and
-#'   `exitOnError = FALSE` there is no `exitStatus`.
-#' @param email gargle OAuth email; forwarded to replacement panes in `killAndNewPane` mode.
-#' @param cache_path gargle OAuth cache path; forwarded to replacement panes.
 #' @param dots_path Path to `.tmux_dots.rds` holding extra `...` args; forwarded to
 #'   replacement panes so they can reload complex objects before sourcing.
-#' @param snapshot_library Logical. Forwarded to replacement panes: each new worker
-#'   session takes a private copy of the project library before loading
-#'   anything from it (see [librarySnapshot]). This session's own snapshot, if the
-#'   startup script made one, is released when R exits.
 #' @param dev_library `NULL`, or `c(<dev>, <stable>)` when the launcher was given
 #'   `devPackages`. Forwarded to replacement panes, which start with the same options
 #'   and `.libPaths()`.
@@ -1994,13 +1988,12 @@ tmuxRunNextWorker <- function(queue_path, global_path,
 #'   the function returns with attribute `exitStatus = 1L`; the worker command
 #'   `experimentSBATCH()` writes then exits R with that status, so that a batch
 #'   scheduler (Slurm `--dependency=afterok`) sees the failure. Default `FALSE`.
-#' @param group `NULL` (default: rows of any group) or the queue group (`.group`) this worker
-#'   serves. While the rows left wait for their `.after` groups, the worker looks again every
-#'   `SPADES_AFTER_POLL_SECONDS` (default 30) seconds. See [experimentGroups].
-#' @inheritParams tmuxRunNextWorker
-#' @return Invisibly, `TRUE` or the last job's result; with attribute `exitStatus` when
+#' @param group `NULL` (default: rows of any group) or the queue group (`.group`) whose rows this worker claims. A row is claimed only once the groups in its `.after` have finished; see [experimentGroups].
+#' @return `tmuxRunWorkerLoop()`: Invisibly, `TRUE` or the last job's result; with attribute `exitStatus` when
 #'   the worker's R session should end (see `pane_mode` and `exitOnError`).
 #' @export
+#' @rdname tmux
+#' @inheritParams experimentTmux
 tmuxRunWorkerLoop <- function(queue_path, global_path,
                           on_interrupt = c("requeue", "fail"),
                           on_error = c("stop", "continue"),
@@ -2161,16 +2154,16 @@ tmuxRunWorkerLoop <- function(queue_path, global_path,
 }
 
 
-#' Kill a set of tmux panes (e.g., those spawned by experimentTmux)
+#' @section `tmuxKillPanes()`:
+#' Kill a set of tmux panes (e.g., those spawned by experimentTmux).
 #'
-#' @description
 #' Development utility: kills all panes identified by their tmux pane IDs.
 #' Uses `kill-pane -t <pane-id>`; panes already gone are ignored. See tmux manual. [1](https://www.rdocumentation.org/packages/rstudioapi/versions/0.17.0/topics/terminalExecute)
 #'
-#' @param panes Character vector of tmux pane IDs (e.g., `c("%2", "%3")`) returned by
-#'   `experimentTmux()`.
-#' @return Invisibly returns the subset of `panes` successfully targeted.
+#' @return `tmuxKillPanes()`: Invisibly returns the subset of `panes` successfully targeted.
 #' @export
+#' @rdname tmux
+#' @inheritParams experimentTmux
 tmuxKillPanes <- function(panes) {
   if (!requireNamespace("processx", quietly = TRUE)) {
     stop("Package 'processx' is required. Install it with install.packages('processx').", call. = FALSE)
@@ -2256,7 +2249,8 @@ localHostLabel <- function() {
   NULL
 }
 
-#' Set a tmux pane's title by matching its current title
+#' @section `tmuxSetPaneTitle()`:
+#' Set a tmux pane's title by matching its current title.
 #'
 #' Scans every tmux server on this machine (sockets under
 #' `$TMUX_TMPDIR/tmux-<uid>/`) for panes whose current title exactly matches
@@ -2266,10 +2260,12 @@ localHostLabel <- function() {
 #'
 #' @param oldTitle Character(1). Exact current title to match.
 #' @param newTitle Character(1). Replacement title.
-#' @return Invisibly, a character vector of the pane IDs that were updated
+#' @return `tmuxSetPaneTitle()`: Invisibly, a character vector of the pane IDs that were updated
 #'   (e.g. `c("%12", "%33")`).  Prints a message per update and a warning
 #'   when no match is found.
 #' @export
+#' @rdname tmux
+#' @inheritParams experimentTmux
 tmuxSetPaneTitle <- function(oldTitle, newTitle) {
   stopifnot(is.character(oldTitle), length(oldTitle) == 1L, nzchar(oldTitle),
             is.character(newTitle), length(newTitle) == 1L, nzchar(newTitle))
@@ -2542,7 +2538,8 @@ tmuxSetPaneTitle <- function(oldTitle, newTitle) {
   out[nzchar(out)]
 }
 
-#' Monitor live workers across an experiment (tmux panes or callr/cluster futures)
+#' @section `experimentMonitor()`:
+#' Monitor live workers across an experiment (tmux panes or callr/cluster futures).
 #'
 #' Single read-only entry point for inspecting workers regardless of which
 #' runner spawned them.  Discovery is driven by what you pass:
@@ -2571,16 +2568,6 @@ tmuxSetPaneTitle <- function(oldTitle, newTitle) {
 #' batch (locally and via one SSH connection per remote node) to append
 #' CPU / RSS / state plus per-node `nproc` / total RAM.
 #'
-#' @param ef Optional `"experimentFuture"` object (or list of them) whose
-#'   `queue_path` and `cores` will be used for discovery.  Switches
-#'   the function from tmux-scan mode to queue-scan mode.
-#' @param queue_paths Optional character vector of queue `.rds` paths.
-#'   Equivalent to passing `ef = NULL` plus `queue_paths`; used when the
-#'   `ef` handle is no longer in scope (e.g. across R sessions).  When
-#'   `queue_paths` is supplied without `ef`, the SSH-alias probe is
-#'   skipped and `machine_name` from the queue is used verbatim as the
-#'   SSH target -- which only works if the OS hostname is itself a Host
-#'   entry in `~/.ssh/config` / `/etc/hosts`.
 #' @param stats Logical.  When `TRUE`, queries `ps` per worker (locally
 #'   or via batched SSH) to append `state`, `cpuAvg` (percent CPU
 #'   averaged over the process's lifetime -- not the instantaneous rate
@@ -2588,7 +2575,7 @@ tmuxSetPaneTitle <- function(oldTitle, newTitle) {
 #'   (total CPUs on the node, from `nproc`), and `total RAM (GB)`
 #'   (total RAM on the node, from `/proc/meminfo`).  Default `FALSE`.
 #'
-#' @return Data.frame whose columns depend on the discovery mode:
+#' @return `experimentMonitor()`: Data.frame whose columns depend on the discovery mode:
 #'
 #'   * **tmux mode** -- `session`, `window`, `pane`, `pane_id`,
 #'     `pane_ref` (the `"session:window.pane"` string), `title`,
@@ -2604,7 +2591,6 @@ tmuxSetPaneTitle <- function(oldTitle, newTitle) {
 #'   mode: `state`, `cpuAvg`, `RAM (GB)`, `availableCores`,
 #'   `total RAM (GB)`.  Returns an empty data.frame (0 rows, same
 #'   columns) if no workers are found.
-#'
 #' @section State codes:
 #' The `state` column is the best single signal for hang-detection because
 #' it is a snapshot (no time window needed).  Values:
@@ -2625,13 +2611,15 @@ tmuxSetPaneTitle <- function(oldTitle, newTitle) {
 #'   [tmuxListPanes()] is preserved as a thin alias that calls this
 #'   function with no `ef`.
 #' @export
+#' @rdname experimentHelpers
 experimentMonitor <- function(ef = NULL, queue_paths = NULL, stats = FALSE) {
   use_queue <- !is.null(ef) || !is.null(queue_paths)
   if (use_queue) .ef_monitor(ef = ef, queue_paths = queue_paths, stats = stats)
   else           .tmux_monitor(stats = stats)
 }
 
-#' List all tmux panes on this machine across every tmux server
+#' @section `tmuxListPanes()`:
+#' List all tmux panes on this machine across every tmux server.
 #'
 #' Thin alias for [experimentMonitor()] in tmux-scan mode (no `ef` /
 #' `queue_paths`).  Preserved for backwards compatibility; new code
@@ -2639,9 +2627,11 @@ experimentMonitor <- function(ef = NULL, queue_paths = NULL, stats = FALSE) {
 #' [experimentFuture()] / [experimentSBATCH()] runs by passing `ef`.
 #'
 #' @inheritParams experimentMonitor
-#' @return Same as `experimentMonitor(stats = stats)` in tmux mode -- see
+#' @return `tmuxListPanes()`: Same as `experimentMonitor(stats = stats)` in tmux mode -- see
 #'   that function's docs.
 #' @export
+#' @rdname tmux
+#' @inheritParams experimentTmux
 tmuxListPanes <- function(stats = FALSE) {
   experimentMonitor(stats = stats)
 }
@@ -2967,7 +2957,8 @@ tmuxListPanes <- function(stats = FALSE) {
   list(procs = procs, ncpu = ncpu, mem_kb = mem_kb)
 }
 
-#' Find duplicate worker panes running the same job
+#' @section `tmuxFindDuplicates()`:
+#' Find duplicate worker panes running the same job.
 #'
 #' Strips the leading `"<host?>-<node>-<pid>-"` prefix from each pane title
 #' and groups panes whose remainders are identical.  Intended to surface
@@ -2981,16 +2972,17 @@ tmuxListPanes <- function(stats = FALSE) {
 #' its stripped form appears on 2+ panes, so two differently-formatted titles
 #' with the same tail still collapse correctly.
 #'
-#' @param panes Optional data.frame as returned by [tmuxListPanes()]. If
-#'   `NULL` (the default) one is fetched internally.
+#' @param panes For `tmuxKillPanes()`: character vector of tmux pane IDs (e.g. `c("%2", "%3")`), as returned by `experimentTmux()`. For `tmuxFindDuplicates()`: optional data.frame from [tmuxListPanes()]; if `NULL` (default) it is fetched.
 #' @param runPattern Optional regex; only panes whose stripped title matches
 #'   it are considered.  Default `"outputs-"` matches this codebase's usual
 #'   runName prefix; pass `NULL` to disable the filter.
-#' @return data.frame with the same columns as [tmuxListPanes()] plus
+#' @return `tmuxFindDuplicates()`: data.frame with the same columns as [tmuxListPanes()] plus
 #'   `run_id` (the stripped runName used for grouping) and `group` (integer
 #'   identifying each duplicate set).  Rows are ordered by `group` then
 #'   `pane_ref`.  Empty data.frame (with these columns) when no duplicates.
 #' @export
+#' @rdname tmux
+#' @inheritParams experimentTmux
 tmuxFindDuplicates <- function(panes = NULL, runPattern = "outputs-") {
   if (is.null(panes)) panes <- tmuxListPanes()
   # Build the empty-result skeleton from whatever columns `panes` has.
@@ -3038,7 +3030,8 @@ tmuxFindDuplicates <- function(panes = NULL, runPattern = "outputs-") {
 }
 
 
-#' Initialize a file-backed queue from a data.frame (extended schema)
+#' @section `tmuxPrepareQueueFromDF()`:
+#' Initialize a file-backed queue from a data.frame (extended schema).
 #'
 #' Adds metadata columns used by workers:
 #' - status:       PENDING | RUNNING | DONE | FAILED
@@ -3052,11 +3045,10 @@ tmuxFindDuplicates <- function(panes = NULL, runPattern = "outputs-") {
 #' - heartbeat_at: latest timestamp (as character) detected by heartbeat
 #' - heartbeat_iter: latest iteration number (integer) detected by heartbeat
 #'
-#' @param df data.frame; experiment rows (columns become objects in workers). A `status`
-#'   column, if any, gives rows their starting status (empty: `PENDING`); see [experimentStatus].
-#' @param queue_path character; path to the queue `.rds` (absolute recommended)
-#' @return Invisibly returns `queue_path`.
+#' @return `tmuxPrepareQueueFromDF()`: Invisibly returns `queue_path`.
 #' @export
+#' @rdname tmux
+#' @inheritParams experimentTmux
 tmuxPrepareQueueFromDF <- function(df, queue_path) {
   stopifnot(is.data.frame(df), is.character(queue_path), length(queue_path) == 1)
   status <- .dfStatus(df)
@@ -3232,9 +3224,9 @@ tmuxPrepareQueueFromDF <- function(df, queue_path) {
 # }
 
 
-#' Refresh a queue file: reclaim dead workers' rows, fill the display columns
+#' @section `tmuxRefreshQueueStatus()`:
+#' Refresh a queue file: reclaim dead workers' rows, fill the display columns.
 #'
-#' @description
 #' Two things, both under the queue's lock. First, every `RUNNING` row whose worker process
 #' is known dead (see [experimentStatus]) goes back in the queue as `INTERRUPTED`, and the
 #' `Running_*` marker files of dead local processes are removed. Second, for every row not
@@ -3244,21 +3236,12 @@ tmuxPrepareQueueFromDF <- function(df, queue_path) {
 #' from whichever of those names `statusCalculate` assigns. No other status is written: a
 #' row's status is the record of the worker that ran it.
 #'
-#' @param queue_path Character. Absolute path to the queue `.rds` file.
 #' @param timeout_min Unused; kept so old calls still work.
-#' @param runNameLabel A quoted expression to derive a run label from the queue. Default uses first two columns.
-#' @param statusCalculate A quoted expression evaluated per row with the row's data columns
-#'   and the `...` in scope; the display columns it assigns are written to the row.
-#'   Defaults to `getOption("spades.statusCalculate", NULL)`.
-#' @param folderWithIterInFilename A quoted expression for a folder with iteration info in filenames.
-#'   Defaults to `getOption("spades.folderWithIterInFilename", NULL)`.
 #' @param recheckDone Logical. If `TRUE`, fill the display columns of `DONE` rows too. Default `FALSE`.
-#' @param activeRunningPath Directory for "running" flag files. See `tmuxActiveRunningPath`.
 #' @param ... Objects `statusCalculate` may use.
 #'
-#' @return A data.frame (the updated queue), invisibly; `NULL` when there is no queue file.
+#' @return `tmuxRefreshQueueStatus()`: A data.frame (the updated queue), invisibly; `NULL` when there is no queue file.
 #'   As a side effect, updates the RDS file on disk.
-#'
 #' @export
 #' @importFrom filelock lock unlock
 #' @importFrom magick image_read
@@ -3267,6 +3250,8 @@ tmuxPrepareQueueFromDF <- function(df, queue_path) {
 #' \dontrun{
 #' tmuxRefreshQueueStatus("experiment_queue.rds")
 #' }
+#' @rdname tmux
+#' @inheritParams experimentTmux
 tmuxRefreshQueueStatus <- function(queue_path, timeout_min = 20, runNameLabel = quote(colnames(q)[1:2]),
                                       statusCalculate = getOption("spades.statusCalculate"),
                                       folderWithIterInFilename = getOption("spades.folderWithIterInFilename"),
@@ -3556,17 +3541,17 @@ get_sim_year_heartbeat <- function(output_path,
     !(identical(res, "interrupt") && on_interrupt == "fail") &&
     !(identical(res, "error") && on_error == "stop")
 
-#' Log path for default tmux status
-#' 
+#' @section `tmuxActiveRunningPath()`:
+#' Log path for default tmux status.
+#'
 #' Just a default path.
-#' 
-#' @param activeRunningPath Optional character path. If `NULL` (default), derived from
-#'   `prefix` and `queue_path`.
-#' @param queue_path Character. Path to the queue `.rds` file, used to derive the default path.
+#'
 #' @param prefix Character. Directory name placed beside the queue file. Default `"logs"`.
 #' @param suffix Character. Suffix used in the path. Defaults to `queue_path`.
-#' @return The default path.
+#' @return `tmuxActiveRunningPath()`: The default path.
 #' @export
+#' @rdname tmux
+#' @inheritParams experimentTmux
 tmuxActiveRunningPath <- function(activeRunningPath = NULL, queue_path, prefix = "logs", suffix = queue_path) {
   if (is.null(activeRunningPath)) {
     if (missing(queue_path))

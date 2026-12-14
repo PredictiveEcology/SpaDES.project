@@ -35,7 +35,6 @@ utils::globalVariables(c(
 #'   [setupStudyArea()], [setupFiles()].
 #' @name setup_family
 #' @aliases setup
-#' @keywords internal
 NULL
 
 #' Sets up a new or existing SpaDES project
@@ -1428,12 +1427,12 @@ setupFunctions <- function(functions, name, sideEffects, paths, overwrite = FALS
 
 
 
-#' Run side-effect scripts (e.g., authentication, custom package options)
+#' @section `setupSideEffects()`:
+#' Run side-effect scripts (e.g., authentication, custom package options).
 #'
 #' Source the side-effect scripts or expressions supplied to [setupProject()];
 #' nothing is returned to the user.
 #'
-#' @details
 #' Most arguments in the family of `setup*` functions are run *sequentially*, even within
 #' the argument. Since most arguments take lists, the user can set values at a first
 #' value of a list, then use it in calculation of the 2nd value and so on. See
@@ -1446,17 +1445,16 @@ setupFunctions <- function(functions, name, sideEffects, paths, overwrite = FALS
 #'
 #' @inheritParams setupProject
 #' @inheritParams setupPaths
-#' @return
-#' `setupSideEffects` is run for its side effects (e.g., web authentication, custom package
+#' @return `setupSideEffects()`: `setupSideEffects` is run for its side effects (e.g., web authentication, custom package
 #' options that cannot use `base::options`), with deliberately nothing returned to user.
 #' This, like other parts of this function, attempts to prevent unwanted outcomes
 #' that occur when a user uses e.g., `source` without being very careful about
 #' what and where the objects are sourced to.
-#'
 #' @seealso [setupProject()] for the high-level wrapper, [setup_family] for an overview.
 #'
 #' @export
 #' @importFrom data.table data.table
+#' @rdname setup_family
 setupSideEffects <- function(name, sideEffects, paths, times, overwrite = FALSE,
                              envir = parent.frame(), callingEnv = sys.frame(-2), verbose = getOption("Require.verbose", 1L),
                              dots, defaultDots, ...) {
@@ -1495,12 +1493,12 @@ setupSideEffects <- function(name, sideEffects, paths, times, overwrite = FALSE,
 }
 
 
-#' Apply (and stage) project options
+#' @section `setupOptions()`:
+#' Apply (and stage) project options.
 #'
 #' Set the `options()` supplied to [setupProject()] and record the prior values
 #' so they can be restored.
 #'
-#' @details
 #' `setupOptions` can handle sequentially specified values, meaning a user can
 #' first create a list of default options, then a list of user-desired options that
 #' may or may not replace individual values. Thus final values will be based on the
@@ -1508,15 +1506,14 @@ setupSideEffects <- function(name, sideEffects, paths, times, overwrite = FALSE,
 #'
 #' @inheritParams setupProject
 #' @inheritParams setupPaths
-#' @return
-#' `setupOptions` is run for its side effects, namely, changes to the `options()`. The
+#' @return `setupOptions()`: `setupOptions` is run for its side effects, namely, changes to the `options()`. The
 #'   list of modified options will be added as an attribute (`attr(out, "projectOptions")`),
 #'   e.g., so they can be "unset" by user later.
-#'
 #' @seealso [setupProject()] for the high-level wrapper, [setup_family] for an overview.
 #'
 #' @export
 #' @importFrom data.table data.table
+#' @rdname setup_family
 setupOptions <- function(name, options, paths, times, overwrite = FALSE,
                          envir = parent.frame(), callingEnv = sys.frame(-2),
                          verbose = getOption("Require.verbose", 1L), dots, defaultDots,
@@ -1758,12 +1755,12 @@ evalListElems <- function(l, envir, verbose = getOption("Require.verbose", 1L)) 
   l
 }
 
-#' Download (or git clone) SpaDES modules into the project's `modulePath`
+#' @section `setupModules()`:
+#' Download (or git clone) SpaDES modules into the project's `modulePath`.
 #'
 #' Materialise the modules requested in [setupProject()] beneath
 #' `paths[["modulePath"]]`, optionally as git submodules.
 #'
-#' @details
 #' `setupModules` will download all modules do not yet exist locally. The current
 #' test for "exists locally" is simply whether the directory exists. If a user
 #' wants to update the module, `overwrite = TRUE` must be set, or else the user can
@@ -1771,12 +1768,10 @@ evalListElems <- function(l, envir, verbose = getOption("Require.verbose", 1L)) 
 #'
 #' @inheritParams setupProject
 #' @inheritParams setupPaths
-#' @return
-#' `setupModules` is run for its side effects, i.e., downloads modules and puts them
+#' @return `setupModules()`: `setupModules` is run for its side effects, i.e., downloads modules and puts them
 #' into the `paths[["modulePath"]]`. It will return a named list, where the names are the
 #' full module names and the list elemen.ts are the R packages that the module
 #' depends on (`reqsPkgs`)
-#'
 #' @param gitUserName The GitHub account name. Used with git clone git@github.com:*gitHuserName*/name
 #' @param alreadyRun `NULL` (default), or the run already done that [setupProject()] read for
 #'   its own `alreadyRun` argument: `list(run = <ledger row>, modules = data.frame(module,
@@ -1791,6 +1786,7 @@ evalListElems <- function(l, envir, verbose = getOption("Require.verbose", 1L)) 
 #'
 #' @export
 #' @importFrom tools file_ext
+#' @rdname setup_family
 setupModules <- function(name, paths, modules, inProject, useGit = getOption("SpaDES.project.useGit", FALSE),
                          overwrite = FALSE, envir = parent.frame(), callingEnv = sys.frame(-2),
                          gitUserName,
@@ -2203,12 +2199,12 @@ setupModules <- function(name, paths, modules, inProject, useGit = getOption("Sp
 }
 
 
-#' Install module + user-supplied R packages into the project library
+#' @section `setupPackages()`:
+#' Install module + user-supplied R packages into the project library.
 #'
 #' Combine the modules' `reqdPkgs` with the user-supplied `packages` and
 #' install all of them into `paths[["packagePath"]]` via `Require::Install()`.
 #'
-#' @details
 #' `setupPackages` will read the modules' metadata `reqdPkgs` element. It will combine
 #' these with any packages passed manually by the user to `packages`, and pass all
 #' these packages to `Require::Install(...)`.
@@ -2231,13 +2227,12 @@ setupModules <- function(name, paths, modules, inProject, useGit = getOption("Sp
 #' This needs `reproducible` and `qs2`. Turn it off with
 #' `options(SpaDES.project.skipIdenticalRequire = FALSE)`; the default is `TRUE`.
 #'
-#' @return
-#' `setupPackages` is run for its side effects, i.e., installing packages to
+#' @return `setupPackages()`: `setupPackages` is run for its side effects, i.e., installing packages to
 #' `paths[["packagePath"]]`.
-#'
 #' @seealso [setupProject()] for the high-level wrapper, [setup_family] for an overview.
 #'
 #' @export
+#' @rdname setup_family
 setupPackages <- function(packages, modulePackages = list(), require = list(), paths, libPaths,
                           setLinuxBinaryRepo = TRUE,
                           standAlone, envir = parent.frame(), callingEnv = sys.frame(-2),
@@ -2441,7 +2436,8 @@ setupPackages <- function(packages, modulePackages = list(), require = list(), p
   invisible(NULL)
 }
 
-#' Prepare module parameter lists for `simInit()`
+#' @section `setupParams()`:
+#' Prepare module parameter lists for `simInit()`.
 #'
 #' Build the nested `params` list that [SpaDES.core::simInit()] consumes from
 #' the user-supplied `params` argument to [setupProject()].
@@ -2452,14 +2448,13 @@ setupPackages <- function(packages, modulePackages = list(), require = list(), p
 #'   argument or a `defaultDots` entry of [setupProject()], which sets it); then a
 #'   `.rep` the caller can see becomes `params$.globals$.rep` even when the default was
 #'   not bound. `FALSE` (default, for direct calls) only uses a `.rep` in `callingEnv`.
-#' @return
-#' `setupParams` prepares a named list of named lists, suitable to be passed to
+#' @return `setupParams()`: `setupParams` prepares a named list of named lists, suitable to be passed to
 #' the `params` argument of `simInit`.
-#'
 #' @seealso [setupProject()] for the high-level wrapper, [setup_family] for an overview.
 #'
 #' @export
 #' @importFrom data.table data.table
+#' @rdname setup_family
 setupParams <- function(name, params, paths, modules, times, options, overwrite = FALSE,
                         envir = parent.frame(), callingEnv = sys.frame(-2),
                         verbose = getOption("Require.verbose", 1L), dots, defaultDots,
@@ -3336,15 +3331,12 @@ messageWarnStop <- function(..., type = getOption("SpaDES.project.messageWarnSto
 }
 
 
-#' Resolve a study area from a `studyArea` spec via `geodata::gadm()`
+#' @section `setupStudyArea()`:
+#' Resolve a study area from a `studyArea` spec via `geodata::gadm()`.
 #'
 #' Convenience wrapper that returns an `sf` polygon for the requested
 #' country / subregion using `geodata::gadm()`.
 #'
-#' @inheritParams setupProject
-#' @inheritParams setupPaths
-#'
-#' @details
 #' `setupStudyArea` calls `[geodata::gadm()]` to get an `sf` polygon or set of polygons
 #' of a country or a subdivision of a country. The user can pass a named `list` of character elements
 #' that match entries in the columns "NAME_1" and "NAME_2" of the `sf` object. If passing
@@ -3357,14 +3349,16 @@ messageWarnStop <- function(..., type = getOption("SpaDES.project.messageWarnSto
 #' setupStudyArea(list(NAME_1 = "Alberta", "NAME_2" = "Division No. 17", level = 2))
 #' ```
 #'
-#' @return
-#' `setupStudyArea` will return an `sf` class object coming from `geodata::gadm`,
-#' with subregion specification as described in the `studyArea` argument.
+#' @inheritParams setupProject
+#' @inheritParams setupPaths
 #'
+#' @return `setupStudyArea()`: `setupStudyArea` will return an `sf` class object coming from `geodata::gadm`,
+#' with subregion specification as described in the `studyArea` argument.
 #' @seealso [setupProject()] for the high-level wrapper, [setup_family] for an overview.
 #'
 #' @export
 #' @importFrom rstudioapi getActiveProject getSourceEditorContext
+#' @rdname setup_family
 setupStudyArea <- function(studyArea, paths, envir = parent.frame(),
                            callingEnv = sys.frame(-2), verbose = getOption("Require.verbose", 1L)) {
 
@@ -4375,17 +4369,13 @@ simplifyModuleName <- function(modules) {
   modulesSimple
 }
 
-#' Parse a list of (possibly remote) R / config files
+#' @section `setupFiles()`:
+#' Parse a list of (possibly remote) R / config files.
 #'
 #' Convenience helper, intended primarily for interactive use, that parses
 #' each file (local path or `github.com` URL with `@branch` notation) into a
 #' named list.
 #'
-#' @inheritParams setupProject
-#' @inheritParams setupPaths
-#' @param files A vector or list of files to parse. These can be remote github.com files.
-#'
-#' @details
 #' `setupFiles` is a convenience function intended for interactive use to verify the files being parsed.
 #' This is similar to `parse`, but each element must be a named list or a named object, such as a function.
 #' It uses the same specification for \url{https://github.com}
@@ -4395,12 +4385,15 @@ simplifyModuleName <- function(modules) {
 #' setupFiles("PredictiveEcology/PredictiveEcology.org@main/tutos/castorExample/params.R")
 #' ```
 #'
-#' @return
-#' `setupFiles` a named list with each element that was parsed.
+#' @inheritParams setupProject
+#' @inheritParams setupPaths
+#' @param files A vector or list of files to parse. These can be remote github.com files.
 #'
+#' @return `setupFiles()`: `setupFiles` a named list with each element that was parsed.
 #' @seealso [setupProject()] for the high-level wrapper, [setup_family] for an overview.
 #'
 #' @export
+#' @rdname setup_family
 setupFiles <- function(files, paths, envir = parent.frame(), verbose = getOption("Require.verbose", 1L)) {
   messageVerbose(yellow(paste0(.txtSettingUp, " and parsing files ...")), verbose = verbose, verboseLevel = 0)
   envirCur = environment()

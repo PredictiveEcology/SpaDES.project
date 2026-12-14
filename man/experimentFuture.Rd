@@ -30,56 +30,76 @@ experimentFuture(
 )
 }
 \arguments{
-\item{df}{data.frame of parameter combinations.  Each row is one job.}
+\item{df}{data.frame with one row per job. Its column names become objects in
+the worker, assigned before \code{global_path} is sourced. Needed only when
+\code{queue_path} does not exist yet; an existing queue is resumed (in
+\code{experimentTmux()}, see \code{onExistingQueue}). Optional columns \code{.group},
+\code{.after} and \code{.afterType} split the jobs into groups that run one after
+another (see \link{experimentGroups}); a \code{status} column sets rows' starting
+status (see \link{experimentStatus}).}
 
-\item{global_path}{Path to the R script each worker sources per job.
-Defaults to \code{"global.R"} in the current directory.}
+\item{global_path}{Path to the R script each worker sources for each job,
+usually a project's \code{global.R}. An absolute path is safest; for remote or
+cluster workers it must be on storage they can read.}
 
-\item{cores}{\code{NULL} for local parallel workers, or a character vector
-of SSH hostnames for remote workers.  When \code{cores} is provided,
-\code{.setup_remote_machine} is called for each unique host before
-workers are launched, replicating the full SpaDES environment (packages,
-GitHub PAT, gargle OAuth cache) on each remote machine. This rewrites the
-remote \verb{~/.Rprofile}; see "Cross-machine propagation" in \link{experiment_family}.}
+\item{cores}{\code{NULL} (default) for workers on this machine, or a character
+vector of machine names reachable by passwordless SSH (\code{"localhost"} for
+this one), recycled to \code{n_workers}. Each remote machine is first set up to
+match this one (packages, project files; see Details).}
 
-\item{n_workers}{Number of parallel workers.  Defaults to
-\code{length(cores)} for remote workers, or \code{4L} for local.  With
-\code{.group} in the queue, a named vector dedicates workers to groups
+\item{n_workers}{Number of workers (tmux panes, background R sessions or
+Slurm jobs). Default: \code{length(cores)} if \code{cores} is given, otherwise 4.
+With \code{.group} in the queue, a named vector gives groups their own workers
 (\code{c(fit = 1, 2)}: one for \code{fit}, two for any group); see
-\code{\link{experimentGroups}}.}
+\link{experimentGroups}.}
 
-\item{queue_path}{Path to the local RDS queue file.  Created automatically
-if it does not yet exist.  Defaults to
-\code{<dirname(global_path)>/future_queue.rds}.}
+\item{queue_path}{Path to the queue \code{.rds} file, which is created if it does
+not exist. An absolute path is safest; for remote or cluster workers it
+must be on shared storage. Default: a \code{tmux_queue.rds}, \code{future_queue.rds}
+or \code{sbatch_queue.rds} beside \code{global_path}.}
 
-\item{on_interrupt}{\code{"requeue"} (default) re-queues interrupted jobs
-as PENDING; \code{"fail"} marks them INTERRUPTED (still claimable) and stops the
-worker. A job that errors is marked ERROR, which no worker claims until the next
+\item{on_interrupt}{\code{"requeue"} (default) or \code{"fail"}: what happens to a job
+that is interrupted (Ctrl-C). \code{"requeue"} puts it back as \code{PENDING} for
+another worker; \code{"fail"} marks it \code{INTERRUPTED} and stops this worker. A
+job that errors is marked \code{ERROR}, which no worker claims until the next
 launch on this queue (see \link{experimentStatus}).}
 
-\item{on_error}{\code{"stop"} (default) leaves a worker stopped after a job errors, with
-the error visible in its log; \code{"continue"} goes on to the next claimable job. The
-errored row is marked ERROR either way (see \code{on_interrupt}).}
+\item{on_error}{\code{"stop"} or \code{"continue"}: what a worker does after a job
+errors. \code{"stop"} ends that worker (in tmux it stays at the prompt with the
+error, call stack and \code{\link[=lastTraceback]{lastTraceback()}}); \code{"continue"} goes on to the next
+job it can claim. The row is marked \code{ERROR} either way. Default \code{"stop"},
+except \code{"continue"} in \code{experimentSBATCH()}, where no one is at a prompt.}
 
-\item{ss_id}{Google Sheets ID (or Drive folder ID) for the shared queue.
-When provided workers use the GS backend instead of the local RDS file.}
+\item{ss_id}{Optional Google Sheet (or Drive folder) ID. When given, the
+queue is kept in sync with that sheet, so its status can be watched there
+and workers on other machines can share it. \code{NULL} (default): the local
+\code{.rds} file only.}
 
-\item{forceLocalQueueToGS}{If \code{TRUE}, overwrite the GS sheet with the
-local \code{df} even if the sheet already contains rows.}
+\item{forceLocalQueueToGS}{Logical. If \code{TRUE}, overwrite the Google Sheet
+queue with the local \code{df} even if the sheet already has rows. Default
+\code{FALSE}.}
 
-\item{email}{Gargle OAuth e-mail for Google Sheets auth.}
+\item{email}{Optional e-mail address of the Google account for gargle OAuth,
+used with \code{ss_id}. It is passed on to the workers.}
 
-\item{cache_path}{Gargle OAuth cache directory.}
+\item{cache_path}{Optional path to the gargle OAuth token cache, used for
+Google Sheets and Drive. It is passed on to the workers.}
 
-\item{runNameLabel}{Quoted expression evaluated in the job environment to
-derive a human-readable run name (used in log messages and queue
-metadata).}
+\item{runNameLabel}{A quoted expression of \code{q}, the queue
+(\code{readRDS(queue_path)}), giving each job's label in log files, pane titles
+and the Google Sheet. Default \code{quote(colnames(q)[1:2])}: the first two
+columns.}
 
-\item{log_dir}{Directory for per-worker log files.  Created if needed.
-Defaults to \code{"logs"} relative to the current working directory.}
+\item{log_dir}{Folder for the workers' log files (and, for Slurm, the
+generated job scripts and stop files), created if needed. Default \code{"logs"}
+in the working directory. For Slurm it must be on storage the compute nodes
+share.}
 
-\item{activeRunningPath}{Directory for \code{Running_*.rds} marker files
-(file-based backend only).}
+\item{activeRunningPath}{Folder for the \verb{Running_*} flag files a worker
+writes while a job runs. A job that crashes leaves its flag behind, to be
+removed by hand. Default \code{getOption("spades.activeRunningPath")}; if that
+is \code{NULL}, a \code{logs} folder beside the queue (see
+\code{\link[=tmuxActiveRunningPath]{tmuxActiveRunningPath()}}).}
 
 \item{sp_dev_path}{Local path to SpaDES.project source tree to sync to
 remote workers (optional; uses installed binary if \code{NULL}).}
@@ -87,11 +107,10 @@ remote workers (optional; uses installed binary if \code{NULL}).}
 \item{local_pat_file}{Path to a file containing a GitHub PAT to copy to
 remote workers.}
 
-\item{copyModules}{Logical. If \code{TRUE} and remote hosts are present,
-rsyncs the directory given by \code{getOption("spades.modulePath")} to the
-same absolute path on each remote host after \code{.setup_remote_machine()}
-completes.  Issues a warning and skips if the option is unset.
-Default \code{FALSE}.}
+\item{copyModules}{Logical. If \code{TRUE} and \code{cores} names remote machines, copy
+(rsync) the folder in \code{getOption("spades.modulePath")} to the same path on
+each of them before the workers start. Warns and skips if that option is
+not set. Default \code{FALSE}.}
 
 \item{sync_library}{\code{NULL} (default) or a character vector of package
 specifications for \code{Require::Install()}. If given, \code{\link[=syncProjectLibrary]{syncProjectLibrary()}} runs
@@ -99,8 +118,8 @@ once, now, in a fresh process and only while no worker is alive, before any
 worker starts. Never sync per job.}
 
 \item{snapshot_library}{Logical (default \code{TRUE}). Each worker session takes a
-private copy of the project library before loading anything from it,
-so an install into the shared library cannot corrupt a running job. See
+private copy of the project library before loading anything from it, so an
+install into the shared library cannot break a running job. See
 \link{librarySnapshot}.}
 
 \item{devPackages}{\code{NULL} (default: no dev library) or a character vector of package

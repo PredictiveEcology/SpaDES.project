@@ -17,10 +17,12 @@ pathParse(
 \item{fields}{Field labels in scenario order; defaults to
 \code{\link[=scenarioFields]{scenarioFields()}} (set by \code{\link[=queueRead]{queueRead()}}).}
 
-\item{pre}{Path prefix to strip (default \code{"outputs"}).}
+\item{pre}{Path prefix: the first folder of every scenario path, which
+\code{pathParse()} strips. Default \code{"outputs"}.}
 
-\item{withFieldLabel}{Character vector of field names that were
-built with \code{paste0(label, value)} prefixing.}
+\item{withFieldLabel}{Character vector of field names whose path segment
+carries the field's label before its value (\code{paste0(label, value)}, e.g.
+\code{.rep5}). Default: the value set with \code{\link[=register_scenario_format]{register_scenario_format()}}.}
 }
 \value{
 Named list of field values (in \code{fields} order).

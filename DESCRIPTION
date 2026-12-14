@@ -115,6 +115,7 @@ Collate:
     'imports.R'
     'getModule.R'
     'googlesheets.R'
+    'help-groups.R'
     'helpers.R'
     'librarySnapshot.R'
     'listModules.R'

@@ -40,24 +40,28 @@ experimentTmux(
 )
 }
 \arguments{
-\item{df}{A \code{data.frame} of parameter combinations. Each row is one job.
-Column names become object names in worker panes; values from each row
-are assigned prior to sourcing \code{global_path}.}
+\item{df}{data.frame with one row per job. Its column names become objects in
+the worker, assigned before \code{global_path} is sourced. Needed only when
+\code{queue_path} does not exist yet; an existing queue is resumed (in
+\code{experimentTmux()}, see \code{onExistingQueue}). Optional columns \code{.group},
+\code{.after} and \code{.afterType} split the jobs into groups that run one after
+another (see \link{experimentGroups}); a \code{status} column sets rows' starting
+status (see \link{experimentStatus}).}
 
-\item{global_path}{Character scalar. Absolute path to the script sourced for each job.}
+\item{global_path}{Path to the R script each worker sources for each job,
+usually a project's \code{global.R}. An absolute path is safest; for remote or
+cluster workers it must be on storage they can read.}
 
-\item{cores}{Character vector of machine hostnames, recycled to \code{n_workers}. Use
-\code{"localhost"} for the local machine or a bare hostname (e.g. \code{"sbw"}) for a remote
-machine reachable via passwordless SSH. When any remote hosts are listed,
-\code{.setup_remote_machine()} is called for each unique hostname before workers start.
-This installs packages on that host and, with consent
-(\code{options(SpaDES.project.remoteHomeWrites = )}), rewrites its \verb{~/.Rprofile}; see
-"Cross-machine propagation" in \link{experiment_family}. Default \code{NULL} (all localhost).}
+\item{cores}{\code{NULL} (default) for workers on this machine, or a character
+vector of machine names reachable by passwordless SSH (\code{"localhost"} for
+this one), recycled to \code{n_workers}. Each remote machine is first set up to
+match this one (packages, project files; see Details).}
 
-\item{n_workers}{Integer. Number of worker panes to spawn. With \code{.group} in the queue, a
-named vector dedicates panes to groups (\code{c(fit = 1, 2)}: one for \code{fit}, two for any
-group); see \link{experimentGroups}. Defaults to \code{length(cores)}
-if \code{cores} is supplied, otherwise \code{4}.}
+\item{n_workers}{Number of workers (tmux panes, background R sessions or
+Slurm jobs). Default: \code{length(cores)} if \code{cores} is given, otherwise 4.
+With \code{.group} in the queue, a named vector gives groups their own workers
+(\code{c(fit = 1, 2)}: one for \code{fit}, two for any group); see
+\link{experimentGroups}.}
 
 \item{delay_after_split}{Numeric. Seconds to wait after each \code{split-window}. Default \code{2}.}
 
@@ -74,64 +78,81 @@ pane \code{i > 1} waits \code{delay_before_source + (i - 2) * stagger_by}. Defau
 
 \item{set_mouse}{Logical. Enable tmux mouse support (pane selection, scroll). Default \code{TRUE}.}
 
-\item{statusCalculate}{A quoted expression (optionally using \code{runName}) that evaluates
-to a path containing job-status output files. Currently used by \code{fireSense_SpreadFit}.
-Default \code{getOption("spades.statusCalculate", NULL)}.}
+\item{statusCalculate}{A quoted expression, evaluated for each row with the
+row's columns in scope, that fills the row's display columns, such as its
+progress. Default \code{getOption("spades.statusCalculate", NULL)}; see
+\code{\link[=statusCalculate_LandR]{statusCalculate_LandR()}}.}
 
-\item{folderWithIterInFilename}{A quoted expression (optionally using \code{runName}) for a
-folder whose filenames encode iteration info. Currently used by \code{fireSense_SpreadFit}.
-Default \code{getOption("spades.folderWithIterInFilename", NULL)}.}
+\item{folderWithIterInFilename}{A quoted expression (it can use \code{runName})
+giving a folder whose file names hold a job's iteration number, used to
+show progress. Default \code{getOption("spades.folderWithIterInFilename", NULL)}.}
 
-\item{activeRunningPath}{Directory for "running" flag files written while a job is
-active. Must be cleaned up manually if a job crashes without removing its flag.
-Default: \code{file.path("logs/", basename(queue_path))}.}
+\item{activeRunningPath}{Folder for the \verb{Running_*} flag files a worker
+writes while a job runs. A job that crashes leaves its flag behind, to be
+removed by hand. Default \code{getOption("spades.activeRunningPath")}; if that
+is \code{NULL}, a \code{logs} folder beside the queue (see
+\code{\link[=tmuxActiveRunningPath]{tmuxActiveRunningPath()}}).}
 
 \item{continue}{Logical. Reserved for future single-shot mode; currently ignored.}
 
-\item{queue_path}{Character. Path to the \code{.rds} queue file. Defaults to
-\code{file.path(dirname(global_path), "tmux_queue.rds")}.}
+\item{queue_path}{Path to the queue \code{.rds} file, which is created if it does
+not exist. An absolute path is safest; for remote or cluster workers it
+must be on shared storage. Default: a \code{tmux_queue.rds}, \code{future_queue.rds}
+or \code{sbatch_queue.rds} beside \code{global_path}.}
 
-\item{on_interrupt}{\code{"requeue"} (default) or \code{"fail"}. Action when a job is
-interrupted (Ctrl-C): requeue it for another worker, or mark it INTERRUPTED and stop this
-worker. A job that errors is marked "ERROR", which no worker claims until the next launch
-on this queue; a status set by the user while the job ran (e.g. "HOLD") is kept. See
-\link{experimentStatus}.}
+\item{on_interrupt}{\code{"requeue"} (default) or \code{"fail"}: what happens to a job
+that is interrupted (Ctrl-C). \code{"requeue"} puts it back as \code{PENDING} for
+another worker; \code{"fail"} marks it \code{INTERRUPTED} and stops this worker. A
+job that errors is marked \code{ERROR}, which no worker claims until the next
+launch on this queue (see \link{experimentStatus}).}
 
-\item{on_error}{\code{"stop"} (default) or \code{"continue"}. What a worker does after a job errors. \code{"stop"} leaves the worker at the prompt with the error, call stack and traceback (\code{lastTraceback()}) available. \code{"continue"} prints the error and goes on to the next claimable job. Either way the row is marked "ERROR" with \code{last_error}.}
+\item{on_error}{\code{"stop"} or \code{"continue"}: what a worker does after a job
+errors. \code{"stop"} ends that worker (in tmux it stays at the prompt with the
+error, call stack and \code{\link[=lastTraceback]{lastTraceback()}}); \code{"continue"} goes on to the next
+job it can claim. The row is marked \code{ERROR} either way. Default \code{"stop"},
+except \code{"continue"} in \code{experimentSBATCH()}, where no one is at a prompt.}
 
-\item{pane_mode}{\code{"killAndNewPane"} (default) or \code{"reuse"}. See \strong{Worker loop modes}
-above.}
+\item{pane_mode}{\code{"killAndNewPane"} or \code{"reuse"}. \code{"reuse"} runs every job in
+the same R session. \code{"killAndNewPane"} runs one job, opens a fresh pane to
+take over, and closes its own, so no memory carries over between jobs.
+Default \code{"killAndNewPane"} in \code{experimentTmux()} and \code{"reuse"} in
+\code{tmuxRunWorkerLoop()}.}
 
-\item{ss_id}{Optional Google Drive spreadsheet/folder ID for live status syncing via
-\code{googlesheets4}. \code{NULL} disables syncing.}
+\item{ss_id}{Optional Google Sheet (or Drive folder) ID. When given, the
+queue is kept in sync with that sheet, so its status can be watched there
+and workers on other machines can share it. \code{NULL} (default): the local
+\code{.rds} file only.}
 
 \item{forceLocalQueueToGS}{Logical. If \code{TRUE}, overwrite the Google Sheet
-queue with the local \code{df} even if the sheet already contains rows.
-Default \code{FALSE}.}
+queue with the local \code{df} even if the sheet already has rows. Default
+\code{FALSE}.}
 
-\item{onExistingQueue}{What to do when \code{queue_path} already exists and \code{df} is
-supplied. \code{"resume"} (default) keeps the existing queue -- preserving its
-\code{DONE}/\code{RUNNING} state -- and warns if \code{df} holds rows it does not;
-\code{"append"} adds those rows as \code{PENDING}; \code{"rebuild"} discards the existing
-queue and starts from \code{df}. See \code{\link[=tmuxReconcileQueueWithDF]{tmuxReconcileQueueWithDF()}}.}
+\item{onExistingQueue}{What to do when \code{queue_path} already exists and \code{df}
+is given. \code{"resume"} (default) keeps the existing queue, with its \code{DONE}
+and \code{RUNNING} rows, and warns about rows of \code{df} it lacks; \code{"append"} adds
+those rows as \code{PENDING}; \code{"rebuild"} starts a new queue from \code{df}.}
 
 \item{enableGSSync}{Logical. If \code{TRUE}, start an additional tmux pane
 that periodically syncs the local queue file to a Google Sheet (requires
 \code{ss_id}).  Default \code{FALSE}.}
 
-\item{email}{Optional email address for gargle/Google OAuth authentication.}
+\item{email}{Optional e-mail address of the Google account for gargle OAuth,
+used with \code{ss_id}. It is passed on to the workers.}
 
-\item{cache_path}{Optional path to the gargle OAuth token cache directory.}
+\item{cache_path}{Optional path to the gargle OAuth token cache, used for
+Google Sheets and Drive. It is passed on to the workers.}
 
 \item{workersToMonitor}{Character vector of pane titles to monitor (currently unused).}
 
-\item{runNameLabel}{A quoted expression evaluated against the queue \code{data.frame} to
-produce a human-readable job label used in log files and Google Sheet status updates.}
+\item{runNameLabel}{A quoted expression of \code{q}, the queue
+(\code{readRDS(queue_path)}), giving each job's label in log files, pane titles
+and the Google Sheet. Default \code{quote(colnames(q)[1:2])}: the first two
+columns.}
 
-\item{copyModules}{Logical. If \code{TRUE} and remote hosts are present, rsyncs the
-directory given by \code{getOption("spades.modulePath")} to the same absolute path on
-each remote host before workers start.  Issues a warning and skips if the option is
-unset.  Default \code{FALSE}.}
+\item{copyModules}{Logical. If \code{TRUE} and \code{cores} names remote machines, copy
+(rsync) the folder in \code{getOption("spades.modulePath")} to the same path on
+each of them before the workers start. Warns and skips if that option is
+not set. Default \code{FALSE}.}
 
 \item{sync_library}{\code{NULL} (default) or a character vector of package
 specifications for \code{Require::Install()}. If given, \code{\link[=syncProjectLibrary]{syncProjectLibrary()}} runs
@@ -139,8 +160,8 @@ once, now, in a fresh process and only while no worker is alive, before any
 worker starts. Never sync per job.}
 
 \item{snapshot_library}{Logical (default \code{TRUE}). Each worker session takes a
-private copy of the project library before loading anything from it,
-so an install into the shared library cannot corrupt a running job. See
+private copy of the project library before loading anything from it, so an
+install into the shared library cannot break a running job. See
 \link{librarySnapshot}.}
 
 \item{devPackages}{\code{NULL} (default: no dev library) or a character vector of package

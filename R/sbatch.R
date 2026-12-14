@@ -24,47 +24,6 @@
 #' \code{\link{killExperimentSBATCH}} to stop them (gracefully via stop files,
 #' or immediately via \code{scancel}).
 #'
-#' @param df data.frame of parameter combinations.  Each row is one job.
-#'   Ignored if \code{queue_path} already exists (workers resume from the
-#'   existing queue).  Optional columns \code{.group}, \code{.after} and
-#'   \code{.afterType} split the rows into groups that run one after another, each
-#'   with its own jobs, in this one call; see \code{\link{experimentGroups}}.
-#' @param global_path Path to the R script each worker sources per job.
-#'   Defaults to \code{"global.R"} in the current directory.  Must be on a
-#'   filesystem visible to compute nodes (e.g. shared NFS / Lustre).
-#' @param n_workers Number of SBATCH jobs to submit.  Defaults to \code{4L}.  With
-#'   \code{.group} in the queue, the jobs of each group: a named vector
-#'   (\code{c(fit = 1, 4)}) gives a group's own number, the unnamed entry the rest; at
-#'   most one job per row still to run.  See \code{\link{experimentGroups}}.
-#' @param queue_path Path to the local RDS queue file.  Created automatically
-#'   if it does not yet exist.  Defaults to
-#'   \code{<dirname(global_path)>/sbatch_queue.rds}.  Must be on shared
-#'   storage so all worker nodes can read/write it.
-#' @param on_interrupt \code{"requeue"} (default) re-queues interrupted jobs
-#'   as PENDING; \code{"fail"} marks them INTERRUPTED (still claimable) and stops the
-#'   worker. A job that errors is marked ERROR, which no worker claims until the next
-#'   launch on this queue (see [experimentStatus]).
-#' @param on_error \code{"continue"} (default) goes on to the next claimable job after a
-#'   job errors; \code{"stop"} ends the worker there, so the rows it would have run stay
-#'   PENDING with no worker. A batch job has no prompt to continue from, so
-#'   \code{"continue"} is the default here; the job still exits with status 1 when any
-#'   of its rows errored. The errored row is marked ERROR either way.
-#' @param ss_id Google Sheets ID (or Drive folder ID) for the shared queue.
-#'   When provided workers use the GS backend in addition to the local RDS
-#'   file (mirroring \code{experimentFuture}).
-#' @param forceLocalQueueToGS If \code{TRUE}, overwrite the GS sheet with the
-#'   local \code{df} even if the sheet already contains rows.
-#' @param email Gargle OAuth e-mail for Google Sheets auth (only used when
-#'   \code{ss_id} is non-\code{NULL}).
-#' @param cache_path Gargle OAuth cache directory.
-#' @param runNameLabel Quoted expression evaluated in the job environment to
-#'   derive a human-readable run name (used in log messages and queue
-#'   metadata).  Defaults to \code{quote(colnames(q)[1:2])}.
-#' @param log_dir Directory for per-worker log files, generated job scripts,
-#'   and stop files.  Created if needed.  Defaults to \code{"logs"} relative
-#'   to the current working directory.  Must be on shared storage.
-#' @param activeRunningPath Directory for \code{Running_*.rds} marker files
-#'   (file-based backend only).
 #' @param sbatch_opts Named list of SBATCH directives.  Each \code{name = value}
 #'   becomes \code{#SBATCH --<name>=<value>} in the generated job script.
 #'   Underscores in names are translated to hyphens, so
@@ -185,11 +144,9 @@
 #'   specifications for `Require::Install()`. If given, [syncProjectLibrary()] runs
 #'   once, now, in a fresh process and only while no worker is alive, before any
 #'   worker starts. Never sync per job.
-#' @param snapshot_library Logical (default `TRUE`). Each worker session takes a
-#'   private copy of the project library before loading anything from it,
-#'   so an install into the shared library cannot corrupt a running job. See
-#'   [librarySnapshot].
 #' @inheritParams .workerDevLibrary
+#' @inheritParams experimentTmux
+#' @inheritParams experimentFuture
 experimentSBATCH <- function(
   df,
   global_path         = "global.R",
@@ -566,19 +523,16 @@ print.experimentSBATCH <- function(x, ...) {
 
 # -- awaitExperimentSBATCH ----------------------------------------------------
 
-#' Wait for all SBATCH workers to finish
+#' @section `awaitExperimentSBATCH()`:
+#' Wait for all SBATCH workers to finish.
 #'
 #' Polls \code{squeue -j <ids>} every \code{interval_s} seconds until every
 #' job ID has left the queue.  Optionally prints a final queue-status summary.
 #'
-#' @param es An \code{"experimentSBATCH"} object returned by
-#'   \code{\link{experimentSBATCH}}.
 #' @param interval_s Polling interval in seconds.  Default \code{30}.
-#' @param verbose If \code{TRUE} (default), print a \code{table()} of final
-#'   queue statuses after all jobs finish.
-#'
-#' @return The \code{es} object, invisibly.
+#' @return `awaitExperimentSBATCH()`: The \code{es} object, invisibly.
 #' @export
+#' @rdname experimentHelpers
 awaitExperimentSBATCH <- function(es, interval_s = 30, verbose = TRUE) {
   stopifnot(inherits(es, "experimentSBATCH"))
   ids <- es$job_ids[!is.na(es$job_ids)]
@@ -607,7 +561,8 @@ awaitExperimentSBATCH <- function(es, interval_s = 30, verbose = TRUE) {
 
 # -- killExperimentSBATCH -----------------------------------------------------
 
-#' Stop SBATCH workers launched by experimentSBATCH
+#' @section `killExperimentSBATCH()`:
+#' Stop SBATCH workers launched by experimentSBATCH.
 #'
 #' \strong{Graceful} (\code{force = FALSE}, default): creates per-worker stop
 #' files; each worker exits cleanly between jobs once it observes its file.
@@ -621,14 +576,14 @@ awaitExperimentSBATCH <- function(es, interval_s = 30, verbose = TRUE) {
 #' next reclaim pass; clean them up with
 #' \code{tmuxRefreshQueueStatus(es$queue_path)}.
 #'
-#' @param es An \code{"experimentSBATCH"} object.
-#' @param force \code{FALSE} (graceful) or \code{TRUE} (\code{scancel}).
+#' @param es An `"experimentSBATCH"` object returned by [experimentSBATCH()].
 #' @param scancel_cmd Path to \code{scancel}; defaults to \code{"scancel"}
 #'   on \code{$PATH}.
 #'
-#' @return \code{es}, invisibly.
+#' @return `killExperimentSBATCH()`: \code{es}, invisibly.
 #' @seealso \code{\link{experimentSBATCH}}, \code{\link{awaitExperimentSBATCH}}
 #' @export
+#' @rdname experimentHelpers
 killExperimentSBATCH <- function(es, force = FALSE, scancel_cmd = "scancel") {
   stopifnot(inherits(es, "experimentSBATCH"))
   if (!force) {

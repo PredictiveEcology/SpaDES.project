@@ -419,23 +419,23 @@ experiment <- function(sim, replicates = 1, params, modules, objects = list(), i
 }
 
 ################################################################################
-#' Run `simInit` and `experiment` in one step
+#' @section `simInitAndExperiment()`:
+#' Run `simInit` and `experiment` in one step.
 #'
-#' @export
-#' @aliases simInitAndExperiment
-#' @rdname simInitAnd
-#' @inheritParams experiment
-#' @param times,paths,outputs,loadOrder Passed to [SpaDES.core::simInit()];
-#'   see there.
-#' @importFrom utils getFromNamespace
-#' @details
 #' `simInitAndExperiment` cannot pass modules or params to `experiment` because
 #' these are also in `simInit`. If the `experiment` is being used
 #' to vary these arguments, it must be done separately (i.e., `simInit` then
 #' `experiment`).
 #'
 #' Moved here from the now-unmaintained `SpaDES.experiment` package.
-#' @return The value of [experiment()]: a `simLists` object, invisibly.
+#'
+#' @export
+#' @aliases simInitAndExperiment
+#' @param times,paths,outputs,loadOrder Passed to [SpaDES.core::simInit()];
+#'   see there.
+#' @importFrom utils getFromNamespace
+#' @return `simInitAndExperiment()`: The value of [experiment()]: a `simLists` object, invisibly.
+#' @rdname experiment
 simInitAndExperiment <- function(times, params, modules, objects, paths, inputs, outputs, loadOrder,
                                  notOlderThan, replicates,
                                  dirPrefix, substrLength, saveExperiment,
