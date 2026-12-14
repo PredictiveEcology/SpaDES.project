@@ -522,16 +522,18 @@ times <- list(start = 0, end = 10)
 
 # options: a named list, or files to source
 opts <- setupOptions(options = list(reproducible.useMemoise = TRUE),
-                     paths = paths, times = times, verbose = 0)
+                     paths = paths, times = times, verbose = 0,
+                     callingEnv = environment())
 
 # params can use the other setup objects, here times
 params <- setupParams(params = list(.globals = list(.plotInitialTime = times$start)),
                       paths = paths, modules = character(), times = times,
-                      verbose = 0)
+                      verbose = 0, callingEnv = environment())
 
 # side effects: code run for its effect, such as authentication
 setupSideEffects(sideEffects = quote(message("authenticate here")),
-                 paths = paths, times = times, verbose = 0)
+                 paths = paths, times = times, verbose = 0,
+                 callingEnv = environment())
 
 # a file of named lists, as a project's params.R would be
 f <- file.path(prj, "params.R")
@@ -541,10 +543,10 @@ setupFiles(f, paths = paths, verbose = 0)
 \donttest{
 # these download: modules from GitHub, packages from CRAN, and
 # study area boundaries from GADM
-mods <- try(setupModules(paths = paths, verbose = 0,
+mods <- try(setupModules(paths = paths, verbose = 0, callingEnv = environment(),
                          modules = "PredictiveEcology/Biomass_speciesFactorial@main"))
 sa <- try(setupStudyArea(list(country = "LIE", level = 1), paths = paths,
-                         verbose = 0))
+                         verbose = 0, callingEnv = environment()))
 # setupPackages(packages = "PredictiveEcology/reproducible", paths = paths)
 }
 
