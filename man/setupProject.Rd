@@ -595,8 +595,7 @@ prints the \code{dput()} of the exact package vector passed to \code{Require::Re
 }
 
 \examples{
-## For more examples:
-vignette("i-getting-started", package = "SpaDES.project")
+## For more examples, see the vignette listed in "See Also".
 
 library(SpaDES.project)
 

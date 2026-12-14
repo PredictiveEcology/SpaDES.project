@@ -458,12 +458,13 @@ experimentSBATCH <- function(
   r_expr <- sprintf(
     paste0(
       ".libPaths(%s); %s",
-      "SpaDES.project::tmuxRunWorkerLoop(",
+      ".spades_st <- attr(SpaDES.project::tmuxRunWorkerLoop(",
       "queue_path = %s, global_path = %s, on_interrupt = %s, on_error = %s, ",
       "ss_id = %s, email = %s, cache_path = %s, ",
       "runNameLabel = %s, activeRunningPath = %s, ",
       "dots_path = %s, stop_file = %s, pane_mode = \"reuse\", ",
-      "n_workers_on_host = %s, exitOnError = TRUE, afterGroupsEnded = TRUE%s)"
+      "n_workers_on_host = %s, exitOnError = TRUE, afterGroupsEnded = TRUE%s), \"exitStatus\"); ",
+      "if (!is.null(.spades_st)) quit(save = \"no\", status = .spades_st)"
     ),
     .deparse_one(r_libs), .devLibraryStartup(dev_library),
     .deparse_one(queue_path),  .deparse_one(global_path), .deparse_one(on_interrupt), .deparse_one(on_error),

@@ -164,9 +164,9 @@ if (user("emcintir") && requireNamespace("Require")) {
 
 #   to `sideEffects` in `setupProject`
 
-if (requireNamespace("googledrive", quietly = TRUE))
+# if (requireNamespace("googledrive", quietly = TRUE))
 
-  googledrive::drive_auth(email = "eliotmcintire@gmail.com", cache = "~/.secret")
+#   googledrive::drive_auth(email = "your.name@example.com")
 
 
 

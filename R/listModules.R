@@ -6,8 +6,8 @@ utils::globalVariables(c(
 
 validUrl <- function(url_in,t=2){
   con <- url(url_in)
-  check <- suppressWarnings(try(open.connection(con,open="rt",timeout=t),silent=T)[1])
-  suppressWarnings(try(close.connection(con),silent=T))
+  check <- suppressWarnings(try(open.connection(con,open="rt",timeout=t),silent=TRUE)[1])
+  suppressWarnings(try(close.connection(con),silent=TRUE))
   ifelse(is.null(check),TRUE,FALSE)
 }
 
@@ -277,7 +277,7 @@ PlotModuleGraph <- function(graph) {
                                         ifelse(grepl("ROF", ignore.case = TRUE, names), "RoF", "Other")))))
 
   nodes <- data.frame(id = igraph::V(graph)$name, title = igraph::V(graph)$name, group = groups)
-  nodes <- nodes[order(nodes$id, decreasing = F),]
+  nodes <- nodes[order(nodes$id, decreasing = FALSE),]
   edges <- igraph::get.data.frame(graph, what = "edges")[1:2]
 
   visNetwork::visNetwork(nodes, edges, width = "100%") |>

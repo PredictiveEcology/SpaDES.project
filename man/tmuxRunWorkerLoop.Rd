@@ -54,9 +54,10 @@ supplied workers use the GS backend instead of the local RDS file.}
 \item{pane_mode}{Character. \code{"reuse"} (default) loops inside the same R session.
 \code{"killAndNewPane"} runs one job, spawns a fresh replacement pane, retiles the
 tmux window, then kills the current pane  -- freeing all R memory between jobs.
-In this mode the R session ends with \code{quit()} after a job, so use it only in a
-worker launched for the purpose (as the \verb{experiment*()} launchers do). With the
-default \code{"reuse"} and \code{exitOnError = FALSE} the function always returns.}
+In this mode, when the loop should go on, the function returns with attribute
+\code{exitStatus = 1L}, and the worker script the \verb{experiment*()} launchers write
+ends the R session with that status. With the default \code{"reuse"} and
+\code{exitOnError = FALSE} there is no \code{exitStatus}.}
 
 \item{email}{gargle OAuth email; forwarded to replacement panes in \code{killAndNewPane} mode.}
 
@@ -78,10 +79,10 @@ and \code{.libPaths()}.}
 session's GDAL block cache is capped at its share of the host's RAM, and terra
 results go to disk, unless the user set these; see \code{.workerResourceDefaults()}.}
 
-\item{exitOnError}{Logical. If \code{TRUE}, the R process exits with status 1 when
-the loop ends and any job it ran ended in \code{ERROR}, so that a batch scheduler
-(Slurm \code{--dependency=afterok}) sees the failure. \code{experimentSBATCH()} sets it.
-Default \code{FALSE}: the loop returns, as the tmux workers expect.}
+\item{exitOnError}{Logical. If \code{TRUE} and any job the loop ran ended in \code{ERROR},
+the function returns with attribute \code{exitStatus = 1L}; the worker command
+\code{experimentSBATCH()} writes then exits R with that status, so that a batch
+scheduler (Slurm \code{--dependency=afterok}) sees the failure. Default \code{FALSE}.}
 
 \item{group}{\code{NULL} (default: rows of any group) or the queue group (\code{.group}) this worker
 serves. While the rows left wait for their \code{.after} groups, the worker looks again every
@@ -94,7 +95,8 @@ so it does not hold up an \code{afterany} row and makes an \code{afterok} row ne
 \link{experimentGroups}.}
 }
 \value{
-invisibly TRUE
+Invisibly, \code{TRUE} or the last job's result; with attribute \code{exitStatus} when
+the worker's R session should end (see \code{pane_mode} and \code{exitOnError}).
 }
 \description{
 Run queued jobs repeatedly (pane-local loop).

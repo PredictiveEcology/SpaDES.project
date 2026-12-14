@@ -585,8 +585,7 @@ NULL
 #' @seealso `vignette("i-getting-started", package = "SpaDES.project")`
 #'
 #' @examples
-#' ## For more examples:
-#' vignette("i-getting-started", package = "SpaDES.project")
+#' ## For more examples, see the vignette listed in "See Also".
 #'
 #' library(SpaDES.project)
 #'
@@ -1325,7 +1324,7 @@ setupPaths <- function(name, paths, inProject, standAlone = TRUE, libPaths = NUL
   if (needSetLibPaths) {
     if (!useGit %in% FALSE) {
       if (any(!loaded)) {
-        rlout <- readline("usethis package must be installed; install now? (y or n)")
+        rlout <- if (isInteractive()) readline("usethis package must be installed; install now? (y or n)") else "n"
         if (!identical(substr(tolower(rlout), start = 1, stop = 1), "n"))
           Require::Install("usethis")
         else
@@ -1934,7 +1933,7 @@ setupModules <- function(name, paths, modules, inProject, useGit = getOption("Sp
             needsGitIdentity <- !any(nzchar(un)) || !any(nzchar(em))
           }
           if (needsGitIdentity) {
-            rl <- readline("Global git user.name/user.email not set. Edit ~/.gitconfig now ? (Y or N): ")
+            rl <- if (isInteractive()) readline("Global git user.name/user.email not set. Edit ~/.gitconfig now ? (Y or N): ") else "n"
             if (startsWith(tolower(rl), "y") ) {
               system(paste0("git config --global --edit "))
 
@@ -3524,7 +3523,7 @@ setupRestart <- function(updateRprofile, paths, name, inProject,
                 message("specify path to the 'global' script (the one that has this setupProject call).")
                 message("Please provide name here of that file (e.g., global.R )")
                 message("(If it isn't saved, please save it now):")
-                Restart <- readline("")
+                Restart <- if (isInteractive()) readline("") else ""
                 if (!file.exists(Restart))
                   stop("That file does not exist. Please rerun, specifying the global file. This",
                        " will be copied to the new project folder.")
@@ -4811,7 +4810,7 @@ setupGitHub <- function(useGit, name, paths, verbose) {
     if (length(moduleFiles)) {
       messageVerbose("It seems there are already module files; to clone these from github, ",
                      "these need to be removed first. Would you like to remove these now? Y or N ")
-      removeModules <- readline()
+      removeModules <- if (isInteractive()) readline() else "n"
       if (startsWith(tolower(removeModules), "y"))
         unlink(paths$modulePath, recursive = TRUE)
       else
@@ -5156,6 +5155,7 @@ messageDirExistsButNotAGitFolder <- function(localPath) {
 }
 
 readLineYoNDelFolder <- function() {
+  if (!isInteractive()) return("n")
   substr(tolower(readline("Y(es) or N(o)? ")), start = 1, stop = 1)
 }
 
@@ -5234,6 +5234,8 @@ gitEvalWithGitConfigOnError <- function(expr, tryError, envir = parent.frame()) 
         message("Your git account is missing information; either quit",
                 "and set username and email in the git global config, or specify here:",
                 "What is your git username: ")
+        if (!isInteractive())
+          stop("Set user.name and user.email in your git config, then run this again.", call. = FALSE)
         un <- readline()
         em <- readline("What is your git email for github.com: ")
         usethis::use_git_config(user.name = un, user.email = em, scope = "project")

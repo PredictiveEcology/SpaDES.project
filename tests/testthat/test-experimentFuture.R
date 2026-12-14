@@ -2,6 +2,7 @@
 # file-backed queue.  These avoid Google Sheets, tmux, and remote SSH.
 
 testthat::test_that("experimentFuture (local, file queue) runs all jobs to DONE", {
+  testthat::skip_on_cran() # starts callr workers and waits up to 180 s for them
   testthat::skip_if_not_installed("callr")
   # callr::r_bg workers spawn on Windows but never reach DONE inside the
   # R-CMD-check session — they cannot resolve SpaDES.project's Suggests
@@ -84,6 +85,7 @@ testthat::test_that("experimentFuture returns an experimentFuture handle with ex
 })
 
 testthat::test_that("awaitExperimentFuture blocks until workers finish", {
+  testthat::skip_on_cran() # starts callr workers and waits up to 180 s for them
   testthat::skip_if_not_installed("callr")
   # See note on the first test in this file — callr workers don't complete
   # under R CMD check on Windows.

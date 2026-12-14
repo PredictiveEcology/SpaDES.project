@@ -1947,9 +1947,10 @@ tmuxRunNextWorker <- function(queue_path, global_path,
 #' @param pane_mode Character. `"reuse"` (default) loops inside the same R session.
 #'   `"killAndNewPane"` runs one job, spawns a fresh replacement pane, retiles the
 #'   tmux window, then kills the current pane  -- freeing all R memory between jobs.
-#'   In this mode the R session ends with `quit()` after a job, so use it only in a
-#'   worker launched for the purpose (as the `experiment*()` launchers do). With the
-#'   default `"reuse"` and `exitOnError = FALSE` the function always returns.
+#'   In this mode, when the loop should go on, the function returns with attribute
+#'   `exitStatus = 1L`, and the worker script the `experiment*()` launchers write
+#'   ends the R session with that status. With the default `"reuse"` and
+#'   `exitOnError = FALSE` there is no `exitStatus`.
 #' @param email gargle OAuth email; forwarded to replacement panes in `killAndNewPane` mode.
 #' @param cache_path gargle OAuth cache path; forwarded to replacement panes.
 #' @param dots_path Path to `.tmux_dots.rds` holding extra `...` args; forwarded to
@@ -1964,15 +1965,16 @@ tmuxRunNextWorker <- function(queue_path, global_path,
 #' @param n_workers_on_host Number of workers the launcher runs on this host. This
 #'   session's GDAL block cache is capped at its share of the host's RAM, and terra
 #'   results go to disk, unless the user set these; see `.workerResourceDefaults()`.
-#' @param exitOnError Logical. If `TRUE`, the R process exits with status 1 when
-#'   the loop ends and any job it ran ended in `ERROR`, so that a batch scheduler
-#'   (Slurm `--dependency=afterok`) sees the failure. `experimentSBATCH()` sets it.
-#'   Default `FALSE`: the loop returns, as the tmux workers expect.
+#' @param exitOnError Logical. If `TRUE` and any job the loop ran ended in `ERROR`,
+#'   the function returns with attribute `exitStatus = 1L`; the worker command
+#'   `experimentSBATCH()` writes then exits R with that status, so that a batch
+#'   scheduler (Slurm `--dependency=afterok`) sees the failure. Default `FALSE`.
 #' @param group `NULL` (default: rows of any group) or the queue group (`.group`) this worker
 #'   serves. While the rows left wait for their `.after` groups, the worker looks again every
 #'   `SPADES_AFTER_POLL_SECONDS` (default 30) seconds. See [experimentGroups].
 #' @inheritParams tmuxRunNextWorker
-#' @return invisibly TRUE
+#' @return Invisibly, `TRUE` or the last job's result; with attribute `exitStatus` when
+#'   the worker's R session should end (see `pane_mode` and `exitOnError`).
 #' @export
 tmuxRunWorkerLoop <- function(queue_path, global_path,
                           on_interrupt = c("requeue", "fail"),
@@ -2087,7 +2089,8 @@ tmuxRunWorkerLoop <- function(queue_path, global_path,
               "  -- restarting R session for next job")
       flush(stderr()); flush(stdout())
       Sys.sleep(0.5)   # let PTY flush before SSH connection drops
-      quit(save = "no", status = 1L)
+      ## The worker script quits with this status (.build_worker_r_expr()): package code must not call q()
+      return(invisible(structure(res, exitStatus = 1L)))
     } else {
       # Queue has nothing claimable or interrupt+fail: stay at '>' so the user can debug.
       message("\nWorker idle: res=", res,
@@ -2112,7 +2115,8 @@ tmuxRunWorkerLoop <- function(queue_path, global_path,
     if (!.workerContinues(res, on_interrupt, on_error)) break
     Sys.sleep(stats::runif(1, 0.05, 0.2))
   }
-  if (isTRUE(exitOnError) && anyError) quit(save = "no", status = 1L)
+  ## The worker command quits with this status (R/sbatch.R): package code must not call q()
+  if (isTRUE(exitOnError) && anyError) return(invisible(structure(TRUE, exitStatus = 1L)))
   invisible(TRUE)
 }
 
@@ -2352,11 +2356,12 @@ tmuxSetPaneTitle <- function(oldTitle, newTitle) {
             deparse1(dots_path), deparse1(dots_path))
   else ""
   sprintf(
-    paste0("%s%s%s%s%sSpaDES.project::tmuxRunWorkerLoop(",
+    paste0("%s%s%s%s%s.spades_st <- attr(SpaDES.project::tmuxRunWorkerLoop(",
            "queue_path=%s, global_path=%s, on_interrupt=%s, on_error=%s,",
            " runNameLabel=quote(%s), activeRunningPath=%s, ss_id=%s,",
            " pane_mode=%s, email=%s, cache_path=%s, dots_path=%s, snapshot_library=%s,",
-           " dev_library=%s, n_workers_on_host=%s%s)"),
+           " dev_library=%s, n_workers_on_host=%s%s), \"exitStatus\");",
+           " if (!is.null(.spades_st)) quit(save = \"no\", status = .spades_st)"),
     lib_pre, snap_pre, dev_pre, wd_pre, dots_pre,
     deparse1(queue_path), deparse1(global_path), deparse1(on_interrupt), deparse1(on_error),
     deparse1(runNameLabel), deparse1(activeRunningPath), deparse1(ss_id),
