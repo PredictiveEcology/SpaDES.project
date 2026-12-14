@@ -50,7 +50,8 @@ are assigned prior to sourcing \code{global_path}.}
 \code{"localhost"} for the local machine or a bare hostname (e.g. \code{"sbw"}) for a remote
 machine reachable via passwordless SSH. When any remote hosts are listed,
 \code{.setup_remote_machine()} is called for each unique hostname before workers start.
-Default \code{NULL} (all localhost).}
+This installs packages on that host and rewrites its \verb{~/.Rprofile}; see
+"Cross-machine propagation" in \link{experiment_family}. Default \code{NULL} (all localhost).}
 
 \item{n_workers}{Integer. Number of worker panes to spawn. With \code{.group} in the queue, a
 named vector dedicates panes to groups (\code{c(fit = 1, 2)}: one for \code{fit}, two for any
@@ -222,10 +223,9 @@ installed directory (GitHub source) or runs \code{install.packages("Require")}
 the remote so private GitHub packages can be installed without interactive
 setup.  Falls back to checking whether the remote already has credentials;
 errors if neither is true.
-\item \strong{Install system libraries} via
-\verb{sudo -n apt-get install -y --no-install-recommends} (non-interactive;
-fails gracefully if passwordless sudo is not configured).  Libraries
-installed: spatial (\code{libgdal-dev}, \code{libgeos-dev}, \code{libproj-dev},
+\item \strong{Check system libraries} with \code{dpkg-query}, and print the
+\verb{apt-get install} command for any that are missing. Nothing is installed
+with \code{sudo}; run the printed command on the host. Libraries checked: spatial (\code{libgdal-dev}, \code{libgeos-dev}, \code{libproj-dev},
 \code{libsqlite3-dev}, \code{libudunits2-dev}), HTTP/TLS (\code{libssl-dev},
 \code{libcurl4-openssl-dev}), XML (\code{libxml2-dev}), archive (\code{libarchive-dev}),
 git (\code{libgit2-dev}), fonts/graphics (\code{libfontconfig1-dev},

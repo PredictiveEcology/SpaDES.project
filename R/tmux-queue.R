@@ -34,7 +34,10 @@ tmuxPrepareQueueFromDF <- function(df, queue_path) {
 #' Rows are compared on the non-`meta_cols`, non-list columns -- the scenario
 #' fields. List columns (`.modules`, `.times`) are payload, not identity.
 #'
-#' @param df data.frame of runs, as passed to [experimentTmux()].
+#' @param df data.frame of runs, as passed to [experimentTmux()]. Its `status` column, if
+#'   any, is applied to the existing queue's matching rows, except `RUNNING` and `DONE` ones;
+#'   an empty value there sets a status of yours (e.g. `SKIP`) back to `PENDING`. See
+#'   [experimentStatus].
 #' @param queue_path Character path to the queue `.rds`.
 #' @param onExistingQueue What to do when `queue_path` already exists:
 #'   * `"resume"` (default) -- keep the existing queue; warn if `df` holds rows it
@@ -77,6 +80,12 @@ tmuxReconcileQueueWithDF <- function(df, queue_path,
   keyOf <- function(x)
     do.call(paste, c(lapply(shared, function(c1) as.character(x[[c1]])), sep = "\r"))
   isNew <- !keyOf(df) %in% keyOf(q)
+
+  if ("status" %in% names(df)) {
+    statusBefore <- q$status
+    q <- .statusFromDF(q, .dfStatus(df), match(keyOf(q), keyOf(df)))
+    if (!identical(q$status, statusBefore)) .queue_write(q, queue_path)
+  }
 
   if (!any(isNew)) {
     message("The existing queue at ", basename(queue_path), " already covers every row in `df` (",

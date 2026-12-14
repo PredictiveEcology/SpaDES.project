@@ -38,3 +38,18 @@ modules, or if \code{modules} is omitted, then all modules in \code{modulePath}.
 Parses module code, looking for the \code{metadataItem} (default = \code{"reqdPkgs"})
 element in the \code{defineModule} function.
 }
+\examples{
+# a minimal module, written to a temporary module folder
+modulePath <- file.path(tempdir(), "metadataExample")
+dir.create(file.path(modulePath, "myModule"), recursive = TRUE)
+writeLines(c('defineModule(sim, list(',
+             '  name = "myModule",',
+             '  version = list(myModule = "0.0.1"),',
+             '  reqdPkgs = list("terra", "PredictiveEcology/LandR@development")',
+             '))'),
+           file.path(modulePath, "myModule", "myModule.R"))
+packagesInModules(modulePath = modulePath)
+metadataInModules(modulePath = modulePath, metadataItem = "version")
+unlink(modulePath, recursive = TRUE)
+
+}

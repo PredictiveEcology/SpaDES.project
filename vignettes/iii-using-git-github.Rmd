@@ -31,7 +31,7 @@ See <https://git-scm.com/book/en/v2/Getting-Started-Installing-Git> for instruct
 ### Desktop clients
 
 Getting started with `git` is relatively easy using a graphical user interface (GUI), like the one [built into Rstudio](https://support.rstudio.com/hc/en-us/articles/200532077-Version-Control-with-Git-and-SVN).
-However, to really get going with `git` I recommend [GitKraken](https://gitkraken.com) -- an extremely powerful and user-friendly `git` GUI.
+However, to really get going with `git` I recommend [GitKraken](https://www.gitkraken.com/) -- an extremely powerful and user-friendly `git` GUI.
 
 There are several excellent resources to help you get started with `git`, GitHub, and GitKraken:
 
@@ -179,5 +179,5 @@ git submodule update  ## updates submodules based on project repo changes
 
 ## Additional resources
 
-- <https://github.github.com/training-kit/downloads/github-git-cheat-sheet.pdf>
-- <https://www.gitkraken.com/resources/gitkraken-cheat-sheet>
+- <https://training.github.com/downloads/github-git-cheat-sheet.pdf>
+- <https://www.gitkraken.com/pdfs/gitkraken-git-gui-cheat-sheet>

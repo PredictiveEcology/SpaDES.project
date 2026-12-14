@@ -74,7 +74,11 @@ validUrlMemoise <- function(url, account, repo, t = 2) {
 #' @importFrom utils download.file stack
 #' @export
 #' @examples
-#' listModules(accounts = "PredictiveEcology", "none")
+#' \donttest{
+#' ## Queries the GitHub API, which limits anonymous requests per hour
+#' if (interactive())
+#'   listModules(accounts = "PredictiveEcology", "none")
+#' }
 #'
 listModules <- function(keywords, accounts, includeForks = FALSE,
                         includeArchived = FALSE, excludeStale = TRUE, omit = c("fireSense_dataPrepFitRas"),

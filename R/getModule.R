@@ -240,9 +240,14 @@ getModule <- function(modules, modulePath, overwrite = FALSE,
 #' @param destDir A directory to put the file that is to be downloaded.
 #' @inheritParams getModule
 #' @seealso [getModule]
+#' @return The path of the downloaded (or already present) file, as a
+#'   character string.
 #' @examples
+#' \donttest{
+#' ## Downloads a file from GitHub
 #' filename <- getGithubFile("PredictiveEcology/LandWeb@development/01b-options.R",
 #'                           destDir = Require::tempdir2())
+#' }
 getGithubFile <- function(gitRepoFile, overwrite = FALSE, destDir = ".",
                           verbose = getOption("Require.verbose")) {
   gitRepoFile <- .escapeSlashBranches(gitRepoFile, isFile = TRUE) # `@feature/x/file.R` -> `@feature%2Fx/file.R`

@@ -87,3 +87,36 @@ test_that("a queue sharing no scenario columns with df warns rather than guessin
   expect_warning(tmuxReconcileQueueWithDF(data.frame(.ELFind = "3.1.2"), f),
                  "shares no scenario columns")
 })
+
+## A `status` column in `df` sets rows' status, so a row can be kept out of a run (e.g. "SKIP",
+## a status the package leaves alone) without removing it from `df` (MPB, 2026-12-04).
+test_that("a new queue takes df's status column; an empty one is PENDING", {
+  f <- qFile(); on.exit(unlink(f))
+  df <- data.frame(.ELFind = c("3.1.2", "7.1", "8.1"), .rep = 1L,
+                   status = c("SKIP", NA, ""))
+  tmuxReconcileQueueWithDF(df, f)
+  q <- readRDS(f)
+  expect_equal(sum(names(q) == "status"), 1L)
+  expect_equal(q$status, c("SKIP", "PENDING", "PENDING"))
+})
+
+test_that("on an existing queue, df's status applies to every row but RUNNING and DONE ones", {
+  f <- qFile(); on.exit(unlink(f))
+  keys <- c("a", "b", "c", "d", "e")
+  tmuxReconcileQueueWithDF(data.frame(.ELFind = keys, .rep = 1L), f)
+  q <- readRDS(f); q$status <- c("PENDING", "ERROR", "RUNNING", "DONE", "SKIP"); saveRDS(q, f)
+
+  df <- data.frame(.ELFind = keys, .rep = 1L, status = c("SKIP", "SKIP", "SKIP", "SKIP", NA))
+  expect_message(tmuxReconcileQueueWithDF(df, f), "status")
+  ## a: set; b: set; c, d: kept; e: its SKIP was cleared in df, so it runs again
+  expect_equal(readRDS(f)$status, c("SKIP", "SKIP", "RUNNING", "DONE", "PENDING"))
+})
+
+test_that("an empty status in df leaves the package's own statuses alone", {
+  f <- qFile(); on.exit(unlink(f))
+  tmuxReconcileQueueWithDF(data.frame(.ELFind = c("a", "b"), .rep = 1L), f)
+  q <- readRDS(f); q$status <- c("INTERRUPTED", "HOLD"); saveRDS(q, f)
+
+  tmuxReconcileQueueWithDF(data.frame(.ELFind = c("a", "b"), .rep = 1L, status = NA), f)
+  expect_equal(readRDS(f)$status, c("INTERRUPTED", "HOLD"))
+})

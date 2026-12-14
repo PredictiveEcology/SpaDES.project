@@ -29,6 +29,22 @@ if (getRversion() >= "3.1.0") {
 #'
 #' @return A `data.frame`, one row per run.
 #'
+#' @examples
+#' \donttest{
+#' if (requireNamespace("SpaDES.core", quietly = TRUE)) {
+#'   tmp <- file.path(tempdir(), "factorialDesignExample")
+#'   sim <- SpaDES.core::simInit(
+#'     times = list(start = 0, end = 1),
+#'     modules = list("caribouMovement"),
+#'     paths = list(modulePath = system.file("sampleModules", package = "SpaDES.core"),
+#'                  inputPath = tmp, outputPath = tmp, cachePath = tmp))
+#'   # two values of one parameter, twice each: 4 runs
+#'   factorialDesign(sim, params = list(caribouMovement = list(N = c(10, 20))),
+#'                   replicates = 2)
+#'   unlink(tmp, recursive = TRUE)
+#' }
+#' }
+#'
 #' @export
 #' @importFrom data.table rbindlist
 #' @importFrom stats na.omit
@@ -419,6 +435,7 @@ experiment <- function(sim, replicates = 1, params, modules, objects = list(), i
 #' `experiment`).
 #'
 #' Moved here from the now-unmaintained `SpaDES.experiment` package.
+#' @return The value of [experiment()]: a `simLists` object, invisibly.
 simInitAndExperiment <- function(times, params, modules, objects, paths, inputs, outputs, loadOrder,
                                  notOlderThan, replicates,
                                  dirPrefix, substrLength, saveExperiment,

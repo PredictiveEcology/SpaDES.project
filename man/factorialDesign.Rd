@@ -37,6 +37,23 @@ This is the engine behind \code{\link[=experiment]{experiment()}}. It is exporte
 can also seed the file-queue \link{experiment_family} (\code{experimentFuture()} etc.):
 map each row's indices back to values to build their \code{df}.
 }
+\examples{
+\donttest{
+if (requireNamespace("SpaDES.core", quietly = TRUE)) {
+  tmp <- file.path(tempdir(), "factorialDesignExample")
+  sim <- SpaDES.core::simInit(
+    times = list(start = 0, end = 1),
+    modules = list("caribouMovement"),
+    paths = list(modulePath = system.file("sampleModules", package = "SpaDES.core"),
+                 inputPath = tmp, outputPath = tmp, cachePath = tmp))
+  # two values of one parameter, twice each: 4 runs
+  factorialDesign(sim, params = list(caribouMovement = list(N = c(10, 20))),
+                  replicates = 2)
+  unlink(tmp, recursive = TRUE)
+}
+}
+
+}
 \seealso{
 \code{\link[=experiment]{experiment()}}, \link{experiment_family}
 }

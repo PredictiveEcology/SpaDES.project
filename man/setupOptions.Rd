@@ -16,7 +16,7 @@ setupOptions(
   dots,
   defaultDots,
   useGit = getOption("SpaDES.project.useGit", FALSE),
-  updateRprofile = getOption("SpaDES.project.updateRprofile", TRUE),
+  updateRprofile = getOption("SpaDES.project.updateRprofile", interactive()),
   ...
 )
 }
@@ -110,8 +110,9 @@ file for this project. Note: if \code{paths$packagePath} is within the \code{tem
 then there will be a warning, indicating this won't persist. If the user is
 using \code{Rstudio} and the \code{paths$projectPath} is not the root of the current
 Rstudio project, then a warning will be given, indicating the .Rprofile may not
-be read upon restart. Default is \code{getOption("SpaDES.project.updateRprofile", TRUE)},
-i.e., \code{TRUE} unless that option is set.}
+be read upon restart. Default is \code{getOption("SpaDES.project.updateRprofile", interactive())},
+i.e., \code{TRUE} in an interactive session and \code{FALSE} under \code{Rscript} or a batch job,
+unless that option is set.}
 
 \item{...}{further named arguments that acts like \code{objects}, but a different
 way to specify them. These can be anything. The general use case

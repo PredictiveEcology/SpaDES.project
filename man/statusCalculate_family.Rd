@@ -15,6 +15,10 @@ statusCalculate_FireSenseFit
 
 statusCalculate_LandR
 }
+\value{
+Each object is an unevaluated expression (a \code{call} from \code{\link[=quote]{quote()}}),
+to be passed as the \code{statusCalculate} argument.
+}
 \description{
 A family of ready-made quoted expressions for the \code{statusCalculate}
 argument of \code{\link[=experimentTmux]{experimentTmux()}} and \code{\link[=experimentFuture]{experimentFuture()}}.  Pass one of

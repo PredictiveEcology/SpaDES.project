@@ -24,7 +24,8 @@ this queue sets it back to \code{PENDING}, or set it yourself.}
 the next launch on this queue sets it back to \code{PENDING}. Set it on the queue's
 record: the Google Sheet when the launch had \code{ss_id}, else the \code{.rds} file.}
 \item{anything else}{Yours. The package never claims, changes or releases such a row
-(\code{QUARANTINED}, say).}
+(\code{QUARANTINED}, say). To keep a row out of a run without removing it from \code{df}, give
+\code{df} a \code{status} column with such a value (\code{SKIP}, say) for that row.}
 }
 What changes a status:
 \itemize{

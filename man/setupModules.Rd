@@ -17,7 +17,7 @@ setupModules(
   verbose = getOption("Require.verbose", 1L),
   dots,
   defaultDots,
-  updateRprofile = getOption("SpaDES.project.updateRprofile", TRUE),
+  updateRprofile = getOption("SpaDES.project.updateRprofile", interactive()),
   alreadyRun = NULL,
   ...
 )
@@ -119,8 +119,9 @@ file for this project. Note: if \code{paths$packagePath} is within the \code{tem
 then there will be a warning, indicating this won't persist. If the user is
 using \code{Rstudio} and the \code{paths$projectPath} is not the root of the current
 Rstudio project, then a warning will be given, indicating the .Rprofile may not
-be read upon restart. Default is \code{getOption("SpaDES.project.updateRprofile", TRUE)},
-i.e., \code{TRUE} unless that option is set.}
+be read upon restart. Default is \code{getOption("SpaDES.project.updateRprofile", interactive())},
+i.e., \code{TRUE} in an interactive session and \code{FALSE} under \code{Rscript} or a batch job,
+unless that option is set.}
 
 \item{alreadyRun}{\code{NULL} (default), or the run already done that \code{\link[=setupProject]{setupProject()}} read for
 its own \code{alreadyRun} argument: \verb{list(run = <ledger row>, modules = data.frame(module, version), parents = <optional list of each parent module's children>)}. The \code{modules} it

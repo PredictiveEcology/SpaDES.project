@@ -57,7 +57,8 @@ See \link{setup}.}
 \item{setLinuxBinaryRepo}{Logical. Should the binary RStudio Package Manager be used
 on Linux (ignored if Windows). Default is
 \code{getOption("SpaDES.project.setLinuxBinaryRepo", TRUE)}, i.e., \code{TRUE} unless that
-option is set.}
+option is set. The binary repository is used only for the packages that
+\code{setupProject()} installs; \code{options("repos")} is restored afterwards.}
 
 \item{standAlone}{A logical. Passed to \code{Require::standAlone}. This keeps all
 packages installed in a project-level library, if \code{TRUE}. Default is

@@ -27,7 +27,8 @@ knitr::opts_chunk$set(
   echo = TRUE
 )
 
-# Most are eval=FALSE within each chunk; but a few are not. Those must be eval=FALSE on GA and CRAN
+# Every chunk follows this gate: none may run on CRAN or CI, because setupProject()
+# changes .libPaths() and writes project folders in the working directory.
 if (is.null(getOption("repos"))) chooseCRANmirror(ind = 1)
 SuggestedPkgsNeeded <- c("SpaDES.core", "igraph", "visNetwork", "ellipsis", "terra")
 hasSuggests <- all(sapply(SuggestedPkgsNeeded, requireNamespace, quietly = TRUE))
@@ -191,7 +192,7 @@ a <- setupOptions(options = list(
 
 To facilitate batch submission, users can specify arguments in the form of `argument = value`, even when `value` is missing (i.e., not previously defined in the Environment). This unconventional approach may not typically work with standard argument parsing, but it has been specifically designed to function within this context. For instance, in the following example, you can specify `.mode = .mode`. If R cannot find a valid value for `.mode` on the right-hand side, it will gracefully skip without raising an error. This feature enables users to source a script with the following line from a batch script where `.mode` is specified. When running this line separately, without the batch script specification, `.mode` will have no value assigned to it. Additionally, we include `.nodes` as an example of passing a value that does exist. In the output, the non-existent `.mode` will be returned as an unevaluated, captured list element:
 
-```{r missingVals,eval=TRUE}
+```{r missingVals}
 .nodes <- 2
 out <- SpaDES.project::setupProject(.mode = .mode,
                                     .nodes = .nodes)
@@ -252,7 +253,7 @@ All paths are relative to the `projectPath`, except for 2 specific exceptions: `
 
 In this example, `modulePath` will be set to `file.path(packagePath, modulePath)`; since `packagePath` is unspecified, `setupProject` assumes the current directory is the desired root of the project.
 
-```{r simplest2,eval=TRUE}
+```{r simplest2}
 library(SpaDES.project)
 setupProject(paths = list(modulePath = "myModules"))
 ```
@@ -265,7 +266,7 @@ Require::setLibPaths(origLibPath, updateRprofile = FALSE)
 
 One compelling reason to use `setupProject()` is the availability of numerous default values that can be leveraged, leading to cleaner and more concise code in many instances. This code sets all default values for `paths`.
 
-```{r simplest,eval=TRUE}
+```{r simplest}
 library(SpaDES.project)
 setupProject()
 ```
@@ -278,7 +279,7 @@ Require::setLibPaths(origLibPath, updateRprofile = FALSE)
 
 The argument values within each of the arguments are sourced sequentially. This means that a previous value can be utilized by a subsequent one.
 
-```{r sequential,eval=TRUE}
+```{r sequential}
 # Use the newValue in `secondValue`
 out <- setupProject(
              newValue = 1,
@@ -612,7 +613,7 @@ Require::setLibPaths(origLibPath, updateRprofile = FALSE)
 knitr::opts_knit$set(root.dir = origGetWd)
 ```
 
-```{r cleanup, include = FALSE, eval=TRUE}
+```{r cleanup, include = FALSE}
 Require::setLibPaths(origLibPath, updateRprofile = FALSE)
 for (fold in c("cache", "modules", "inputs", "outputs", "m", "here", "myModules"))
   unlink(fold, recursive = TRUE)

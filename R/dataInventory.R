@@ -82,6 +82,7 @@
 #'   `reproducible::prepInputsLog()`
 #' @export
 #' @examples
+#' \donttest{
 #' if (requireNamespace("SpaDES.core", quietly = TRUE)) {
 #'   mp <- tempfile("modules")
 #'   dir.create(file.path(mp, "demo"), recursive = TRUE)
@@ -100,6 +101,7 @@
 #'     '  sim',
 #'     '}'), file.path(mp, "demo", "demo.R"))
 #'   dataInventory("demo", list(modulePath = mp))
+#' }
 #' }
 dataInventory <- function(modules, paths, sim = NULL,
                           sources = c("metadata", "code", "run"),

@@ -13,3 +13,4 @@
 ^Linux-X64-.*$
 ^tests/testthat/logs$
 ^tests/testthat/hi$
+^\.git$

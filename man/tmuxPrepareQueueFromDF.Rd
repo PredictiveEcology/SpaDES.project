@@ -9,7 +9,8 @@ tmuxPrepareQueueFromDF(df, queue_path)
 tmuxPrepareQueueFromDF(df, queue_path)
 }
 \arguments{
-\item{df}{data.frame; experiment rows (columns become objects in workers)}
+\item{df}{data.frame; experiment rows (columns become objects in workers). A \code{status}
+column, if any, gives rows their starting status (empty: \code{PENDING}); see \link{experimentStatus}.}
 
 \item{queue_path}{character; path to the queue \code{.rds} (absolute recommended)}
 }

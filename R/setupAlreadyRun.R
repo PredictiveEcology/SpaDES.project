@@ -10,16 +10,29 @@
   if (!is.list(alreadyRun) || !all(need %in% names(alreadyRun)))
     stop("`alreadyRun` must be a list with elements ", paste(need, collapse = ", "),
          ", or a list of runs", call. = FALSE)
-  ## SpaDES.core's simInit() replays a run since 3.2.1.9058 (no floor in DESCRIPTION: only
-  ## `alreadyRun` needs it)
+  ## SpaDES.core's simInit() replays a run since 3.3.0 (SpaDES.core is in Suggests)
   if (!requireNamespace("SpaDES.core", quietly = TRUE) ||
-      utils::packageVersion("SpaDES.core") < "3.2.1.9058")
-    stop("`alreadyRun` needs SpaDES.core >= 3.2.1.9058; please update it ",
-         "(PredictiveEcology/SpaDES.core@development)", call. = FALSE)
+      utils::packageVersion("SpaDES.core") < "3.3.0")
+    stop("`alreadyRun` needs SpaDES.core >= 3.3.0; please install or update it", call. = FALSE)
   ledger <- reproducible::CacheGeoLedger(alreadyRun$ledger, remote = alreadyRun$remote,
                                          destinationPath = destDir, key = "runName")
-  rows <- reproducible::CacheGeoRead(ledger, area = NULL, verbose = verbose - 1)
-  run <- .alreadyRunScenario(rows, alreadyRun$scenario, alreadyRun$ledger)
+  if (!is.null(alreadyRun$studyArea)) {
+    ## a study area: the run of each ledger polygon it reaches, joined when there are several
+    run <- .alreadyRunSelect(ledger, alreadyRun$studyArea, alreadyRun$scenario, alreadyRun$ledger,
+                             verbose = verbose - 1)
+    if (NROW(run) > 1L) {
+      runs <- lapply(seq_len(NROW(run)), function(i) {
+        sim <- .alreadyRunShell(run[i, ], destDir)
+        list(run = run[i, ], sim = sim, fetch = attr(sim, "fetchOutputs"))
+      })
+      return(.alreadyRunStitched(runs, base = .alreadyRunShell(run[1, ], destDir), area = alreadyRun$studyArea,
+                                 destDir = destDir, seam = .alreadyRunSeam(alreadyRun$seam),
+                                 rerun = alreadyRun$rerun, verbose = verbose))
+    }
+  } else {
+    rows <- reproducible::CacheGeoRead(ledger, area = NULL, verbose = verbose - 1)
+    run <- .alreadyRunScenario(rows, alreadyRun$scenario, alreadyRun$ledger)
+  }
   sim <- .alreadyRunShell(run, destDir)
   ## `sim` and `fetch` are what SpaDES.core::simInit(alreadyRun = ) replays the run from.
   ## `parents`: each parent module's children, as SpaDES.core's simInit() recorded them in

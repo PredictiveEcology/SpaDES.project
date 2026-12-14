@@ -84,6 +84,7 @@ utils::globalVariables(c("object", "event", "where", "observed", "cacheId", "not
 #' @seealso [dataInventory()], [setupProject()]
 #' @export
 #' @examples
+#' \donttest{
 #' if (requireNamespace("SpaDES.core", quietly = TRUE)) {
 #'   mp <- tempfile("modules")
 #'   dir.create(file.path(mp, "demo"), recursive = TRUE)
@@ -101,6 +102,7 @@ utils::globalVariables(c("object", "event", "where", "observed", "cacheId", "not
 #'                 times = list(start = 0, end = 10))
 #'   res <- checkProject(inSim)
 #'   res$check
+#' }
 #' }
 checkProject <- function(inSim, ..., verbose = getOption("Require.verbose", 1L),
                          forceShow = FALSE) {
