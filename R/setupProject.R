@@ -860,10 +860,12 @@ setupProject <- function(name, paths, modules, packages,
     remainingArgs <- origArgOrder[!argsAreInFormals]
     remainingArgs <- remainingArgs[nzchar(remainingArgs)]
     ## a user's .studyAreaExpectsBuffer in `params` sets the buffer: params before studyAreaReporting
-    if (all(c("params", "studyAreaReporting") %in% remainingArgs) &&
-        match("params", remainingArgs) > match("studyAreaReporting", remainingArgs))
-      remainingArgs <- append(setdiff(remainingArgs, "params"), "params",
-                              after = match("studyAreaReporting", remainingArgs) - 1L)
+    makesStudyArea <- is.null(substitute(studyArea)) &&
+      isTRUE(getOption("spades.studyAreaFromReporting", TRUE))
+    remainingArgs <- .studyAreaArgOrder(
+      remainingArgs, makesStudyArea,
+      exprs = c(list(params = if ("params" %in% remainingArgs) paramsSUB,
+                     times = if ("times" %in% remainingArgs) substitute(times)), dotsLater))
     # if (missing(paramsSUB))
     #   params <- list()
     for (ar in remainingArgs) {
@@ -888,8 +890,10 @@ setupProject <- function(name, paths, modules, packages,
           assign("studyAreaReporting", sar, envir = envir)
           ## a supplied studyArea wins; simInit() checks that it covers the buffered reporting area
           ## options(spades.studyAreaFromReporting = FALSE) turns automatic creation off
-          if (is.null(substitute(studyArea)) && !is.call(sar) &&
-              isTRUE(getOption("spades.studyAreaFromReporting", TRUE))) {
+          if (makesStudyArea && is.language(sar))
+            messageVerbose("studyAreaReporting could not be evaluated, so studyArea was not made ",
+                           "from it; see the setupProject diagnostics summary.", verbose = verbose)
+          if (makesStudyArea && !is.language(sar)) {
             studyArea <- .studyAreaFromReporting(sar, modules, paths,
                                                  params = if (!missing(params)) params else list())
             dotsSUB$studyArea <- studyArea
@@ -3314,7 +3318,7 @@ setupStudyArea <- function(studyArea, paths, envir = parent.frame(),
     paths <- list(inputPaths = ".")
   # evalSUB(val = studyArea, valObjName = "paths", envir = envirCur, envir2 = envir)
   studyArea <- evalSUB(studyArea, valObjName = "studyArea", envir2 = envir, envir = callingEnv)
-  if (is.call(studyArea)) {
+  if (is.language(studyArea)) {
     # studyArea could not be evaluated (e.g. a not-yet-installed package or an
     # unreachable file). evalSUB has already recorded this as a tolerated error
     # in the diagnostic scope and returned the unevaluated expression. Mirror
@@ -5300,6 +5304,44 @@ pathsOverrideIfInTemp <- function(paths, defaultsSPO, override = c("inputPath", 
 
 ## `params` as setupProject() holds them (a list); anything else: none
 .studyAreaParams <- function(params) if (is.list(params)) params else list()
+
+## setupProject() evaluates params, studyArea, studyAreaReporting, times and the dots in the order
+## written, except that params moves to just before studyAreaReporting. Stop, saying what to move,
+## when that order breaks an argument: params using one written between the two (or a studyArea
+## made later), or anything before studyAreaReporting using the studyArea made from it.
+.studyAreaArgOrder <- function(remainingArgs, makesStudyArea, exprs) {
+  sarPos <- match("studyAreaReporting", remainingArgs)
+  if (is.na(sarPos)) return(remainingArgs)
+  parPos <- match("params", remainingArgs)
+  if (!is.na(parPos)) {
+    after <- c(if (parPos > sarPos) remainingArgs[sarPos:(parPos - 1L)],
+               if (makesStudyArea) "studyArea")
+    used <- intersect(.varsUsed(exprs[["params"]]), after)
+    if (length(used))
+      stop("params cannot use ", paste(used, collapse = ", "), ": setupProject() evaluates params ",
+           "before studyAreaReporting, so that a .studyAreaExpectsBuffer in params sets the buffer",
+           call. = FALSE)
+    if (parPos > sarPos) {
+      remainingArgs <- append(remainingArgs[-parPos], "params", after = sarPos - 1L)
+      sarPos <- sarPos + 1L
+    }
+  }
+  if (makesStudyArea)
+    for (a in setdiff(remainingArgs[seq_len(sarPos - 1L)], "params"))
+      if ("studyArea" %in% .varsUsed(exprs[[a]]))
+        stop(a, " uses studyArea, which setupProject() makes from studyAreaReporting; ",
+             "put ", a, " after studyAreaReporting", call. = FALSE)
+  remainingArgs
+}
+
+## The variable names an expression reads; the `name` in `x$name` or `x@name` is not one
+.varsUsed <- function(expr) {
+  if (is.name(expr)) return(as.character(expr))
+  if (!is.call(expr)) return(character())
+  if (identical(expr[[1]], as.name("$")) || identical(expr[[1]], as.name("@")))
+    return(.varsUsed(expr[[2]]))
+  unique(unlist(lapply(as.list(expr), .varsUsed)))
+}
 
 .hasStudyAreaFns <- function()
   requireNamespace("SpaDES.core", quietly = TRUE) &&

@@ -47,4 +47,34 @@ test_that("setupProject - studyAreaReporting makes a buffered studyArea that lat
   out <- quietly(setupProject(name = nm, paths = c(pp, list(modulePath = mp)), packages = NULL,
                               modules = "vegMod", studyArea = sar, studyAreaReporting = sar))
   expect_null(attr(out$studyArea, "buffer"))
+
+  ## (4) an argument before studyAreaReporting cannot use the studyArea made from it ...
+  expect_error(quietly(setupProject(name = nm, paths = c(pp, list(modulePath = mp)), packages = NULL,
+                                    modules = "vegMod",
+                                    areaRatio = sum(terra::expanse(studyArea)),
+                                    studyAreaReporting = sar)),
+               "areaRatio uses studyArea.*put areaRatio after studyAreaReporting")
+  ## ... but a field named studyArea (x$studyArea) is not a use of it
+  out <- quietly(setupProject(name = nm, paths = c(pp, list(modulePath = mp)), packages = NULL,
+                              modules = "vegMod", fld = list(studyArea = 1)$studyArea,
+                              studyAreaReporting = sar))
+  expect_identical(out$fld, 1)
+
+  ## (5) params, moved before studyAreaReporting, cannot use what comes after it
+  expect_error(quietly(setupProject(name = nm, paths = c(pp, list(modulePath = mp)), packages = NULL,
+                                    modules = "vegMod", studyAreaReporting = sar, myBuf = 30000,
+                                    params = list(vegMod = list(.studyAreaExpectsBuffer = myBuf)))),
+               "params cannot use myBuf")
+  expect_error(quietly(setupProject(name = nm, paths = c(pp, list(modulePath = mp)), packages = NULL,
+                                    modules = "vegMod",
+                                    params = list(vegMod = list(a = terra::ext(studyArea))),
+                                    studyAreaReporting = sar)),
+               "params cannot use studyArea")
+
+  ## (6) a studyAreaReporting that cannot be evaluated says studyArea was not made
+  expect_message(
+    out <- suppressWarnings(setupProject(name = nm, paths = c(pp, list(modulePath = mp)), packages = NULL,
+                                         modules = "vegMod", studyAreaReporting = noSuchObject)),
+    "studyAreaReporting could not be evaluated, so studyArea was not made")
+  expect_null(out[["studyArea"]])
 })
