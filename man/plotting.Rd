@@ -185,13 +185,15 @@ if (requireNamespace("terra", quietly = TRUE) &&
 
   m1 <- plotTimeSeriesLeaflet(ts)  # one map, a slider over the years
   m2 <- plotChangeOverTime(ts)     # last year minus first year
-
+  # print m1 or m2 to see the map
+}
+\donttest{
+if (requireNamespace("terra", quietly = TRUE) &&
+    requireNamespace("leaflet", quietly = TRUE)) {
   # a study area and template raster, as setupProject() returns them
   sa <- terra::as.polygons(terra::ext(r), crs = "EPSG:4326")
   m3 <- plotSAsLeaflet(list(studyArea = sa, rasterToMatch = ts[[1]]))
-  # print m1, m2 or m3 to see the map
 }
-\donttest{
 # plotSAs() draws them with ggplot2, over a country's boundaries, which it
 # downloads from GADM (here the small Liechtenstein)
 if (requireNamespace("ggplot2", quietly = TRUE) &&
