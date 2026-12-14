@@ -18,3 +18,4 @@
 ^tests/testthat/testthat-problems\.rds$
 ^inst/options\.R$
 ^inst/sideEffects\.R$
+^cran-comments\.md$
