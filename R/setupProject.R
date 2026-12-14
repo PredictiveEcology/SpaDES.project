@@ -3320,7 +3320,7 @@ messageWarnStop <- function(..., type = getOption("SpaDES.project.messageWarnSto
   type %in% c("message", "warning", "stop")
   msg <- paste0(...)
 
-  typeFun <- utils::getFromNamespace(type, "base")
+  typeFun <- switch(type, message = message, warning = warning, stop = stop)
   typeFunArgs <- list(
     msg,
     call. = FALSE

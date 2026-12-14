@@ -6,31 +6,15 @@ utils::globalVariables(c(
 
 #' non-exported objects and functions from other packages
 #'
+#' Require's internals that SpaDES.project still needs. Both packages have the same
+#' maintainer; Require will export these in a later release.
+#'
 #' @importFrom utils getFromNamespace
+#' @importFrom Require tempfile2 .downloadFileMasterMainAuth
+#' @importFrom Require trimRedundancies messageVerbose messageDF compareVersion2 setdiffNamed
 #' @keywords internal
 #' @rdname imports
-messageDF <- utils::getFromNamespace("messageDF", "Require")
-
-#' @rdname imports
-yellow <- utils::getFromNamespace("yellow", "Require")
-
-#' @rdname imports
-red <- utils::getFromNamespace("red", "Require")
-
-#' @rdname imports
-blue <- utils::getFromNamespace("blue", "Require")
-
-#' @rdname imports
-green <- utils::getFromNamespace("green", "Require")
-
-#' @rdname imports
 whereInStack <- utils::getFromNamespace("whereInStack", "Require")
-
-#' @rdname imports
-messageVerbose <- utils::getFromNamespace("messageVerbose", "Require")
-
-#' @rdname imports
-compareVersion2 <- utils::getFromNamespace("compareVersion2", "Require")
 
 #' @rdname imports
 downloadRepo <- utils::getFromNamespace("downloadRepo", "Require")
@@ -42,65 +26,48 @@ splitGitRepo <- utils::getFromNamespace("splitGitRepo", "Require")
 isGitHub <- utils::getFromNamespace("isGitHub", "Require")
 
 #' @rdname imports
-fileRenameOrMove <- utils::getFromNamespace("fileRenameOrMove", "Require")
-
-#' @rdname imports
 linkOrCopy <- getFromNamespace("linkOrCopy", ns = "Require")
 
 #' @rdname imports
 copyPackageFilesInner <- getFromNamespace("copyPackageFilesInner", ns = "Require")
 
 #' @rdname imports
-.basePkgs <- getFromNamespace(".basePkgs", ns = "Require")
-
-#' @rdname imports
-getVersionOnRepos <- getFromNamespace("getVersionOnRepos", ns = "Require")
-
-#' @rdname imports
 substitutePackages <- getFromNamespace("substitutePackages", ns = "Require")
-
-#' @rdname imports
-toPkgDTFull <- getFromNamespace("toPkgDTFull", ns = "Require")
-
-#' @rdname imports
-#' @importFrom Require tempfile2 .downloadFileMasterMainAuth
-#' @importFrom Require trimRedundancies messageVerbose
-trimRedundancies <- getFromNamespace("trimRedundancies", ns = "Require")
 
 #' @rdname imports
 DESCRIPTIONFileVersionV <- getFromNamespace("DESCRIPTIONFileVersionV", ns = "Require")
 
 #' @rdname imports
-.rndstr <- getFromNamespace(".rndstr", ns = "Require")
-
-#' @rdname imports
-singularPlural <- utils::getFromNamespace("singularPlural", "Require")
-
-#' @rdname imports
 getInStack <- utils::getFromNamespace("getInStack", "Require")
 
-#' @rdname imports
-setdiffNamed <- utils::getFromNamespace("setdiffNamed", "Require")
+## Small helpers, the same as Require's own
+colr <- function(..., digit = 32) paste0("\033[", digit, "m", paste0(...), "\033[39m")
+yellow <- function(...) colr(..., digit = 33)
+red <- function(...) colr(..., digit = 31)
+blue <- function(...) colr(..., digit = 34)
+green <- function(...) colr(..., digit = 32)
 
+singularPlural <- function(singPlur, l, v) {
+  singPlur[(if (!missing(v)) v > 1 else length(l) > 1) + 1]
+}
 
+.rndstr <- function(n = 1, len = 8) {
+  unlist(lapply(character(n), function(x) {
+    a <- c(0:9, letters, LETTERS)
+    paste0(sample(a, size = len, replace = TRUE), collapse = "")
+  }))
+}
 
-#' @rdname imports
-googledriveIDtoHumanURL <- tryCatch(
-  utils::getFromNamespace("googledriveIDtoHumanURL", "reproducible"),
-  error = function(e) function(id) paste0("https://drive.google.com/file/d/", id)
-)
+.basePkgs <- c("base", "boot", "class", "cluster", "codetools", "compiler",
+               "datasets", "foreign", "graphics", "grDevices", "grid", "KernSmooth",
+               "lattice", "MASS", "Matrix", "methods", "mgcv", "nlme", "nnet",
+               "parallel", "rpart", "spatial", "splines", "stats", "stats4",
+               "survival", "tcltk", "tools", "translations", "utils")
 
-#' @rdname imports
-isGoogleDriveDirectory <- tryCatch(
-  utils::getFromNamespace("isGoogleDriveDirectory", "reproducible"),
-  error = function(e) function(url) grepl("folders", url)
-)
+## reproducible's googledriveIDtoHumanURL() and isGoogleDriveDirectory()
+googledriveIDtoHumanURL <- function(id) paste0("https://drive.google.com/file/d/", id)
+isGoogleDriveDirectory <- function(url) grepl("folders", url)
 
-#' @rdname imports
-.spatialPkgs <- tryCatch({
-  .spatialPkgs <- utils::getFromNamespace(".spatialPkgs", "Require")
-}, error = function(e) {
-  c("lwgeom", "raster", "rgdal", "rgeos", "s2", "sf", "sp", "terra",
-    "units")
-}) ## in case using older version of Require w/o .spatialPkgs defined
+## Spatial packages (Require's .spatialPkgs, which Require 2.2.0 does not have)
+.spatialPkgs <- c("lwgeom", "raster", "rgdal", "rgeos", "s2", "sf", "sp", "terra", "units")
 .spatialPkgs[-which(.spatialPkgs %in% c("units"))]
