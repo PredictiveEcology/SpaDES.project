@@ -177,7 +177,7 @@ test_that("tarIndex offsets and sizes match the members, long paths included", {
   saveRDS(1:10, files[[1]]); saveRDS(letters, files[[2]])
   file.create(files[[3]]); writeBin(as.raw(rep(1:255, 40)), files[[4]])
   tarball <- file.path(td, "myrun.tar.gz")             # uncompressed, as outTar() makes it
-  suppressWarnings(suppressMessages(utils::tar(tarball, files = files, extra_flags = "")))
+  suppressWarnings(suppressMessages(utils::tar(tarball, files = files, tar = "internal")))
 
   idxFile <- tarIndex(tarball)
   expect_identical(normalizePath(idxFile), normalizePath(file.path(td, "myrun_index.rds")))
