@@ -16,7 +16,9 @@
 
 # reUntar uses GNU tar's --absolute-names / --transform; BSD tar (macOS)
 # rejects those flags, so the tarball-extraction tests are GNU-tar only.
+# Not on Windows: Rtools' GNU tar cannot open Windows paths (D:\...).
 .skip_if_no_gnu_tar <- function() {
+  testthat::skip_on_os("windows")
   tar_bin <- Sys.getenv("TAR", unset = "tar")
   v <- tryCatch(suppressWarnings(system2(tar_bin, "--version", stdout = TRUE,
                                          stderr = FALSE)),

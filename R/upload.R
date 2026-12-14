@@ -90,7 +90,9 @@ outTar <- function(simFilename, outputFiles = character(0), runName,
   ## simFilename first, so a reader can stop at the first member.
   allFiles  <- unique(c(simFilename, lazyFiles, outputFiles))
   tarball     <- file.path(tarDir, paste0(runName, ".tar.gz"))
-  tar(tarball, files = allFiles,
+  ## R's own tar, as on Linux, where the `tar` env var is unset. On Windows it
+  ## can name Rtools' tar, which cannot open Windows paths (D:\...).
+  tar(tarball, files = allFiles, tar = "internal",
       extra_flags = if (isTRUE(verbose)) "-v" else "")
   message("Created tarball: ", tarball)
   tarIndex(tarball)

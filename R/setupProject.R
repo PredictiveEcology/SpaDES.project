@@ -1218,8 +1218,14 @@ setupPaths <- function(name, paths, inProject, standAlone = TRUE, libPaths = NUL
   toMakeAbsolute <- vapply(paths, function(p) !any(isAbsolutePath(p)), logical(1)) &
     names(paths) != "projectPath"
   if (isTRUE(any(toMakeAbsolute))) {
-    firstPart <- paste0("^", paths[["projectPath"]], "(/|\\\\)")
-    paths[toMakeAbsolute] <- lapply(paths[toMakeAbsolute], gsub, pattern = firstPart, replacement = "")
+    ## Strip a leading "<projectPath>/" as plain text: as a regex, a Windows path
+    ## such as D:\temp\2026_... has "\2", a back reference, and errors.
+    pp <- paths[["projectPath"]]
+    paths[toMakeAbsolute] <- lapply(paths[toMakeAbsolute], function(x) {
+      hit <- startsWith(x, paste0(pp, "/")) | startsWith(x, paste0(pp, "\\"))
+      x[hit] <- substring(x[hit], nchar(pp) + 2L)
+      x
+    })
   }
   if (inProject) {
     paths[["projectPath"]] <- normPath(".") # checkPaths will make an absolute

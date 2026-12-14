@@ -45,10 +45,10 @@ Users can certainly attempt to address these issues individually, but we've deve
 
 The [package website](https://spades-project.predictiveecology.org) is the best place to start. We would suggest these vignettes, roughly in this order:
 
-1. [Getting started](articles/i-getting-started.html)
-2. [Using `git` and GitHub](articles/iii-using-git-github.html)
-3. [Installing R](articles/iv-Installing-R.html)
-4. [Finding other SpaDES modules](articles/v-finding-other-modules.html)
+1. [Getting started](https://spades-project.predictiveecology.org/articles/i-getting-started.html)
+2. [Using `git` and GitHub](https://spades-project.predictiveecology.org/articles/iii-using-git-github.html)
+3. [Installing R](https://spades-project.predictiveecology.org/articles/iv-Installing-R.html)
+4. [Finding other SpaDES modules](https://spades-project.predictiveecology.org/articles/v-finding-other-modules.html)
 
 **Package website:** [https://spades-project.predictiveecology.org](https://spades-project.predictiveecology.org)
 
@@ -132,8 +132,8 @@ out <- SpaDES.project::setupProject(
 snippsim <- do.call(SpaDES.core::simInitAndSpades, out)
 
 ```
-See [Getting Started Vignette](articles/i-getting-started.html)
+See [Getting Started Vignette](https://spades-project.predictiveecology.org/articles/i-getting-started.html)
 
 ## Contributions
 
-Please see [CONTRIBUTING.md](CONTRIBUTING.md) for information on how to contribute to this project.
+Please see [CONTRIBUTING.md](https://github.com/PredictiveEcology/SpaDES.project/blob/development/CONTRIBUTING.md) for information on how to contribute to this project.
