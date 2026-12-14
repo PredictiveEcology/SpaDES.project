@@ -4,21 +4,189 @@
 \name{SpaDES.project-package}
 \alias{SpaDES.project}
 \alias{SpaDES.project-package}
-\title{Project templates using \code{SpaDES}}
+\title{Categorized overview of the \code{SpaDES.project} package}
 \description{
+\code{SpaDES.project} sets up and runs 'SpaDES' projects. One call to
+\code{\link[=setupProject]{setupProject()}} creates the project folders, downloads the modules,
+installs the packages they need, and returns the arguments that
+\code{\link[SpaDES.core:simInit]{SpaDES.core::simInit()}} takes. Further functions run many simulations
+(an "experiment") locally, in \code{tmux} panes, in background processes or on a
+Slurm cluster, and save, upload and reload their outputs.
+
+Below is a categorized list of the functions you will use most often.
+Each entry is a short, plain-language description; click through for full
+details.
+
+Bug reports: \url{https://github.com/PredictiveEcology/SpaDES.project/issues}
+
+Website: \url{https://spades-project.predictiveecology.org/}
+}
+\details{
 \if{html}{\figure{SpaDES.png}{options: width=100 alt="SpaDES logo" style="float: right;"}}
 \if{latex}{\figure{SpaDES.png}{options: width=0.5in}}
-
-Quickly setup 'SpaDES' project directories and add modules using templates.
 }
+\section{1 Set up a project}{
+
+
+\tabular{ll}{
+\code{\link[=setupProject]{setupProject()}} \tab Set up a new or existing project in one call; returns the arguments for \code{simInit()}.\cr
+\code{\link[=preRunSetupProject]{preRunSetupProject()}} \tab Run part of \code{setupProject()}, for example only the paths and packages.\cr
+\code{\link[=checkProject]{checkProject()}} \tab Check a project set up by \code{setupProject()} before running it.\cr
+\code{\link[=teardownProject]{teardownProject()}} \tab Remove a project created by \code{setupProject()}.\cr
+\code{\link[=findProjectPath]{findProjectPath()}}, \code{\link[=findProjectName]{findProjectName()}} \tab Find the project's root folder and its name.\cr
+}
+}
+
+\section{2 The steps of \code{setupProject()}}{
+
+
+Each step can also be called on its own.
+
+\tabular{ll}{
+\code{\link[=setupPaths]{setupPaths()}} \tab Set the project, module, package and scratch folders.\cr
+\code{\link[=setupFunctions]{setupFunctions()}} \tab Source user-supplied helper functions.\cr
+\code{\link[=setupSideEffects]{setupSideEffects()}} \tab Run side-effect scripts, such as authentication.\cr
+\code{\link[=setupOptions]{setupOptions()}} \tab Set R options for the project.\cr
+\code{\link[=setupModules]{setupModules()}} \tab Download or clone modules into the module folder.\cr
+\code{\link[=setupPackages]{setupPackages()}} \tab Install the packages the modules need.\cr
+\code{\link[=setupParams]{setupParams()}} \tab Prepare module parameters for \code{simInit()}.\cr
+\code{\link[=setupStudyArea]{setupStudyArea()}} \tab Build a study area from a short specification.\cr
+\code{\link[=setupGitIgnore]{setupGitIgnore()}} \tab Add the package and module folders to \code{.gitignore}.\cr
+}
+}
+
+\section{3 Modules}{
+
+
+\tabular{ll}{
+\code{\link[=getModule]{getModule()}} \tab Download a module from GitHub.\cr
+\code{\link[=listModules]{listModules()}} \tab List modules in known repositories.\cr
+\code{\link[=moduleDependencies]{moduleDependencies()}}, \code{\link[=moduleDependenciesToGraph]{moduleDependenciesToGraph()}}, \code{\link[=PlotModuleGraph]{PlotModuleGraph()}} \tab Which modules depend on which, as a table or graph.\cr
+\code{\link[=metadataInModules]{metadataInModules()}}, \code{\link[=packagesInModules]{packagesInModules()}} \tab Read an element of the modules' metadata, such as their packages.\cr
+\code{\link[=dataInventory]{dataInventory()}} \tab List the external data a set of modules reads.\cr
+\code{\link[=getGithubFile]{getGithubFile()}} \tab Download one file from GitHub, with authentication.\cr
+}
+}
+
+\section{4 Package libraries}{
+
+
+\tabular{ll}{
+\code{\link[=.libPathDefault]{.libPathDefault()}} \tab The default project library folder.\cr
+\code{\link[=snapshotLibrary]{snapshotLibrary()}}, \code{\link[=releaseLibrarySnapshot]{releaseLibrarySnapshot()}}, \code{\link[=sweepLibrarySnapshots]{sweepLibrarySnapshots()}}, \code{\link[=syncProjectLibrary]{syncProjectLibrary()}}, \code{\link[=libraryInUse]{libraryInUse()}} \tab Keep a shared project library safe while workers use it.\cr
+\code{\link[=newDevLibrary]{newDevLibrary()}}, \code{\link[=currentDevLibrary]{currentDevLibrary()}}, \code{\link[=sweepDevLibraries]{sweepDevLibraries()}} \tab Per-job package libraries that installs never touch.\cr
+\code{\link[=makeDESCRIPTION]{makeDESCRIPTION()}}, \code{\link[=makeDESCRIPTIONproject]{makeDESCRIPTIONproject()}} \tab Write a DESCRIPTION file from module metadata.\cr
+}
+}
+
+\section{5 Experiments on a \code{simList}}{
+
+
+Run many simulations in the current R session, from a \code{simList}.
+
+\tabular{ll}{
+\code{\link[=experiment]{experiment()}}, \code{\link[=experiment2]{experiment2()}} \tab Run replicates or combinations of parameters, modules and inputs.\cr
+\code{\link[=simInitAndExperiment]{simInitAndExperiment()}} \tab \code{simInit()} then \code{experiment()} in one call.\cr
+\code{\link[=factorialDesign]{factorialDesign()}} \tab Build a factorial design of parameter values.\cr
+}
+}
+
+\section{6 Experiments from a project}{
+
+
+Run many \code{setupProject()}-based jobs from a queue, in parallel.
+
+\tabular{ll}{
+\code{\link[=experimentTmux]{experimentTmux()}} \tab Run jobs in \code{tmux} panes, on this machine or remote ones.\cr
+\code{\link[=experimentFuture]{experimentFuture()}} \tab Run jobs in background R processes.\cr
+\code{\link[=experimentSBATCH]{experimentSBATCH()}} \tab Run jobs on a Slurm cluster.\cr
+\code{\link[=experimentMonitor]{experimentMonitor()}} \tab Watch the workers of any of these.\cr
+\code{\link[=awaitExperimentFuture]{awaitExperimentFuture()}}, \code{\link[=awaitExperimentSBATCH]{awaitExperimentSBATCH()}} \tab Wait for the workers to finish.\cr
+\code{\link[=killExperimentFuture]{killExperimentFuture()}}, \code{\link[=killExperimentSBATCH]{killExperimentSBATCH()}}, \code{\link[=experimentFutureList]{experimentFutureList()}} \tab Find and stop workers.\cr
+\code{\link[=lastTraceback]{lastTraceback()}} \tab The call stack of the most recent worker error.\cr
+\link{experimentGroups} \tab Run a whole campaign of grouped jobs in one call.\cr
+\code{\link[=statusCalculate_LandR]{statusCalculate_LandR()}}, \code{\link[=statusCalculate_FireSenseFit]{statusCalculate_FireSenseFit()}} \tab Ready-made progress expressions for the queue's status column.\cr
+}
+}
+
+\section{7 \code{tmux} workers and queues}{
+
+
+\tabular{ll}{
+\code{\link[=tmuxPrepareQueueFromDF]{tmuxPrepareQueueFromDF()}}, \code{\link[=tmuxReconcileQueueWithDF]{tmuxReconcileQueueWithDF()}}, \code{\link[=tmuxRefreshQueueStatus]{tmuxRefreshQueueStatus()}} \tab Create, update and refresh a file-backed job queue.\cr
+\code{\link[=tmuxRunWorkerLoop]{tmuxRunWorkerLoop()}}, \code{\link[=tmuxRunNextWorker]{tmuxRunNextWorker()}} \tab Run queued jobs in the current R session.\cr
+\code{\link[=tmuxListPanes]{tmuxListPanes()}}, \code{\link[=tmuxKillPanes]{tmuxKillPanes()}}, \code{\link[=tmuxFindDuplicates]{tmuxFindDuplicates()}} \tab List, stop and de-duplicate worker panes.\cr
+\code{\link[=tmuxSetMouse]{tmuxSetMouse()}}, \code{\link[=tmuxSetPaneTitle]{tmuxSetPaneTitle()}}, \code{\link[=tmuxActiveRunningPath]{tmuxActiveRunningPath()}} \tab Pane settings and the worker status log.\cr
+\code{\link[=queueRead]{queueRead()}}, \code{\link[=queueRows]{queueRows()}}, \code{\link[=queueStatus]{queueStatus()}}, \code{\link[=queueWaitWhile]{queueWaitWhile()}}, \code{\link[=queueSkipForFits]{queueSkipForFits()}} \tab Read a running queue without claiming jobs.\cr
+\code{\link[=queueUploadMissing]{queueUploadMissing()}} \tab Queue rows whose archive is not uploaded yet.\cr
+}
+}
+
+\section{8 Scenarios}{
+
+
+A scenario names one run, and its output folder and archive name.
+
+\tabular{ll}{
+\code{\link[=scenario]{scenario()}}, \code{\link[=as_scenario]{as_scenario()}} \tab Make a scenario record.\cr
+\code{\link[=as_path]{as_path()}}, \code{\link[=as_tarname]{as_tarname()}}, \code{\link[=pathBuild]{pathBuild()}}, \code{\link[=pathParse]{pathParse()}} \tab Turn a scenario into an output path or archive name, and back.\cr
+\code{\link[=scenarioFields]{scenarioFields()}}, \code{\link[=scenarioFieldsSet]{scenarioFieldsSet()}}, \code{\link[=register_scenario_format]{register_scenario_format()}} \tab Set the fields and format a project uses.\cr
+}
+}
+
+\section{9 Saving and uploading outputs}{
+
+
+\tabular{ll}{
+\code{\link[=outSave]{outSave()}}, \code{\link[=outTar]{outTar()}}, \code{\link[=outUpload]{outUpload()}} \tab Save a \code{simList}, bundle it with its output files, and upload it.\cr
+\code{\link[=outSaveTarUpload]{outSaveTarUpload()}} \tab All three in one call.\cr
+\code{\link[=outList]{outList()}}, \code{\link[=outScenarios]{outScenarios()}}, \code{\link[=outLedgerRow]{outLedgerRow()}}, \code{\link[=archiveLocation]{archiveLocation()}} \tab What has been uploaded, and where.\cr
+\code{\link[=stageFilesForHPC]{stageFilesForHPC()}} \tab Copy the files a run used to an HPC system.\cr
+}
+}
+
+\section{10 Reading outputs back}{
+
+
+\tabular{ll}{
+\code{\link[=reGetUntarLoad]{reGetUntarLoad()}} \tab Download, extract and load archived simulations in one call.\cr
+\code{\link[=reGet]{reGet()}}, \code{\link[=reUntar]{reUntar()}}, \code{\link[=reLoad]{reLoad()}} \tab The three steps separately.\cr
+\code{\link[=reIndex]{reIndex()}}, \code{\link[=reGetMember]{reGetMember()}}, \code{\link[=tarIndex]{tarIndex()}} \tab Read one file from an archive without downloading all of it.\cr
+}
+}
+
+\section{11 Plotting}{
+
+
+\tabular{ll}{
+\code{\link[=plotSAs]{plotSAs()}}, \code{\link[=plotSAsLeaflet]{plotSAsLeaflet()}} \tab Plot study areas and the template raster.\cr
+\code{\link[=plotTimeSeriesLeaflet]{plotTimeSeriesLeaflet()}}, \code{\link[=plotChangeOverTime]{plotChangeOverTime()}} \tab Interactive maps of raster time series and their change.\cr
+}
+}
+
+\section{12 Other helpers}{
+
+
+\tabular{ll}{
+\code{\link[=user]{user()}}, \code{\link[=machine]{machine()}}, \code{\link[=node]{node()}} \tab Test which user or machine the code runs on.\cr
+\code{\link[=localHostLabel]{localHostLabel()}} \tab A short name for this machine.\cr
+\code{\link[=get_sim_year_heartbeat]{get_sim_year_heartbeat()}} \tab Progress of a running simulation, from its checkpoints.\cr
+\code{\link[=openFds]{openFds()}}, \code{\link[=openFdsReport]{openFdsReport()}}, \code{\link[=fdSelectLimit]{fdSelectLimit()}} \tab Inspect open file connections.\cr
+\code{\link[=pkgload2]{pkgload2()}} \tab \code{pkgload::load_all()}, with caching.\cr
+}
+}
+
+\section{13 Package options}{
+
+
+\tabular{ll}{
+\code{\link[=spadesProjectOptions]{spadesProjectOptions()}} \tab The options that change how this package behaves.\cr
+\code{\link[=optionsFast]{optionsFast()}}, \code{\link[=optionsCache]{optionsCache()}}, \code{\link[=optionsBatch]{optionsBatch()}} \tab Ready-made sets of options for \code{setupProject()}.\cr
+}
+}
+
 \seealso{
-Useful links:
-\itemize{
-  \item \url{https://spades-project.predictiveecology.org/}
-  \item \url{https://github.com/PredictiveEcology/SpaDES.project}
-  \item Report bugs at \url{https://github.com/PredictiveEcology/SpaDES.project/issues}
-}
-
+\code{\link[=spadesProjectOptions]{spadesProjectOptions()}}
 }
 \author{
 \strong{Maintainer}: Eliot J B McIntire \email{eliot.mcintire@nrcan-rncan.gc.ca} (\href{https://orcid.org/0000-0002-6914-8316}{ORCID})
