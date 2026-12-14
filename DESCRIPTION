@@ -11,8 +11,8 @@ Description: Sets up a project for 'SpaDES' simulations with one function call:
 URL:
     https://spades-project.predictiveecology.org/,
     https://github.com/PredictiveEcology/SpaDES.project
-Date: 2026-10-15
-Version: 1.2.0.9065
+Date: 2026-12-15
+Version: 1.3.0
 Authors@R: c(
     person("Eliot J B", "McIntire", email = "eliot.mcintire@nrcan-rncan.gc.ca",
            role = c("aut", "cre"), comment = c(ORCID = "0000-0002-6914-8316")),
