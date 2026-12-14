@@ -3,10 +3,6 @@
 #' Parses module code, looking for the `metadataItem` (default = `"reqdPkgs"`)
 #' element in the `defineModule` function.
 #'
-#' @param modules character vector of module names
-#'
-#' @param modulePath path to directory containing the module(s) named in `modules`
-#'
 #' @return A character vector of sorted, unique packages that are identified in all named
 #' modules, or if `modules` is omitted, then all modules in `modulePath`.
 #'
@@ -26,6 +22,8 @@
 #'
 #' @export
 #' @rdname metadata
+#' @inheritParams setupProject
+#' @inheritParams getModule
 packagesInModules <- function(modules, modulePath = getOption("spades.modulePath")) {
   metadataInModules(modulePath = modulePath, modules = modules, metadataItem = "reqdPkgs")
 }
@@ -37,6 +35,8 @@ packagesInModules <- function(modules, modulePath = getOption("spades.modulePath
 #' @inheritParams Require::Require
 #' @export
 #' @rdname metadata
+#' @inheritParams setupProject
+#' @inheritParams getModule
 metadataInModules <- function(modules, metadataItem = "reqdPkgs",
                               modulePath = getOption("spades.modulePath"), needUnlist,
                               verbose = getOption("Require.verbose", 1L)) {

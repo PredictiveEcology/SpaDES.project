@@ -16,9 +16,22 @@ metadataInModules(
 )
 }
 \arguments{
-\item{modules}{character vector of module names}
+\item{modules}{Character vector of modules. A module is given by its name
+(\code{"Biomass_core"}), which is also the name of its folder in \code{modulePath}.
+Functions that download modules (\code{\link[=setupProject]{setupProject()}}, \code{\link[=setupModules]{setupModules()}},
+\code{\link[=getModule]{getModule()}}) also take a GitHub repository with an optional branch,
+\code{"account/repository@branch"} (e.g.
+\code{"PredictiveEcology/Biomass_core@development"}; the account defaults to
+\code{PredictiveEcology}), a \verb{https://github.com/.../<repo>.git@branch} clone
+URL, or a \code{raw.githubusercontent.com} URL of the module's main file or
+folder; the other functions use only the module name. If the whole project
+is a git repository, \code{setupProject()} does not download modules again and
+leaves their git state to the user.}
 
-\item{modulePath}{path to directory containing the module(s) named in \code{modules}}
+\item{modulePath}{Path to the folder that holds the modules, each in a
+subfolder named after the module (\verb{file.path(modulePath, <module name>)}).
+Default \code{getOption("spades.modulePath")}, which \code{\link[=setupProject]{setupProject()}} sets;
+\code{\link[=getModule]{getModule()}} uses \code{"."} if that option is not set.}
 
 \item{metadataItem}{character identifying the metadata field to extract}
 

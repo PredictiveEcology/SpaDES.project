@@ -70,22 +70,17 @@ NULL
 #'   Each of these has a sensible default, which will be overridden but any user
 #'   supplied values.
 #'   See [setup].
-#' @param modules a character vector of modules to pass to `getModule`. These
-#'   should be one of: simple name (e.g., `fireSense`) which will be searched for locally
-#'   in the `paths[["modulePath"]]`; or a GitHub repo with branch (`GitHubAccount/Repo@branch` e.g.,
-#'   `"PredictiveEcology/Biomass_core@development"`); or a character vector that identifies
-#'   one or more module folders (local or GitHub) (not the module .R script).
-#'   If the entire project is a git repository,
-#'   then it will not try to re-get these modules; instead it will rely on the user
-#'   managing their git status outside of this function.
-#'   For convenience, these can also be 2 other url formats:
-#'
-#'   1. the raw.githubusercontent.com url that points to the main module file or the folder e.g.,
-#'   `"https://raw.githubusercontent.com/PredictiveEcology/Biomass_core/refs/heads/main/Biomass_core.R"`
-#'
-#'   2. The github.com url used for cloning a git repository, with optional "@branch" specified:
-#'   `"https://github.com/PredictiveEcology/Biomass_speciesParameters.git@development"`
-#'   See [setup].
+#' @param modules Character vector of modules. A module is given by its name
+#'   (`"Biomass_core"`), which is also the name of its folder in `modulePath`.
+#'   Functions that download modules ([setupProject()], [setupModules()],
+#'   [getModule()]) also take a GitHub repository with an optional branch,
+#'   `"account/repository@branch"` (e.g.
+#'   `"PredictiveEcology/Biomass_core@development"`; the account defaults to
+#'   `PredictiveEcology`), a `https://github.com/.../<repo>.git@branch` clone
+#'   URL, or a `raw.githubusercontent.com` URL of the module's main file or
+#'   folder; the other functions use only the module name. If the whole project
+#'   is a git repository, `setupProject()` does not download modules again and
+#'   leaves their git state to the user.
 #' @param times Optional. This will be returned if supplied; if supplied, the values
 #'   can be used in e.g., `params`, e.g., `params = list(mod = list(startTime = times$start))`.
 #'   Default (when not supplied) is `list(start = 0, end = 1)`.

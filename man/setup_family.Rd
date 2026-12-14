@@ -238,22 +238,17 @@ be read upon restart. Default is \code{getOption("SpaDES.project.updateRprofile"
 i.e., \code{TRUE} in an interactive session and \code{FALSE} under \code{Rscript} or a batch job,
 unless that option is set.}
 
-\item{modules}{a character vector of modules to pass to \code{getModule}. These
-should be one of: simple name (e.g., \code{fireSense}) which will be searched for locally
-in the \code{paths[["modulePath"]]}; or a GitHub repo with branch (\code{GitHubAccount/Repo@branch} e.g.,
-\code{"PredictiveEcology/Biomass_core@development"}); or a character vector that identifies
-one or more module folders (local or GitHub) (not the module .R script).
-If the entire project is a git repository,
-then it will not try to re-get these modules; instead it will rely on the user
-managing their git status outside of this function.
-For convenience, these can also be 2 other url formats:
-\enumerate{
-\item the raw.githubusercontent.com url that points to the main module file or the folder e.g.,
-\code{"https://raw.githubusercontent.com/PredictiveEcology/Biomass_core/refs/heads/main/Biomass_core.R"}
-\item The github.com url used for cloning a git repository, with optional "@branch" specified:
-\code{"https://github.com/PredictiveEcology/Biomass_speciesParameters.git@development"}
-See \link{setup}.
-}}
+\item{modules}{Character vector of modules. A module is given by its name
+(\code{"Biomass_core"}), which is also the name of its folder in \code{modulePath}.
+Functions that download modules (\code{\link[=setupProject]{setupProject()}}, \code{\link[=setupModules]{setupModules()}},
+\code{\link[=getModule]{getModule()}}) also take a GitHub repository with an optional branch,
+\code{"account/repository@branch"} (e.g.
+\code{"PredictiveEcology/Biomass_core@development"}; the account defaults to
+\code{PredictiveEcology}), a \verb{https://github.com/.../<repo>.git@branch} clone
+URL, or a \code{raw.githubusercontent.com} URL of the module's main file or
+folder; the other functions use only the module name. If the whole project
+is a git repository, \code{setupProject()} does not download modules again and
+leaves their git state to the user.}
 
 \item{inProject}{A logical. If \code{TRUE}, then the current directory is
 inside the \code{paths[["projectPath"]]}.}
