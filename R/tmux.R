@@ -665,8 +665,8 @@ tmuxSetMouse <- function(on = TRUE) {
 #' `~/.tmux.conf`.
 #'
 #' @param df data.frame with one row per job. Its column names become objects in
-#'   the worker, assigned before `global_path` is sourced. Needed only when
-#'   `queue_path` does not exist yet; an existing queue is resumed (in
+#'   the worker, assigned before `global_path` is sourced. In the launchers
+#'   (`experimentTmux()` and the others), needed only when `queue_path` does not exist yet; an existing queue is resumed (in
 #'   `experimentTmux()`, see `onExistingQueue`). Optional columns `.group`,
 #'   `.after` and `.afterType` split the jobs into groups that run one after
 #'   another (see [experimentGroups]); a `status` column sets rows' starting
@@ -713,8 +713,9 @@ tmuxSetMouse <- function(on = TRUE) {
 #' @param continue Logical. Reserved for future single-shot mode; currently ignored.
 #' @param queue_path Path to the queue `.rds` file, which is created if it does
 #'   not exist. An absolute path is safest; for remote or cluster workers it
-#'   must be on shared storage. Default: a `tmux_queue.rds`, `future_queue.rds`
-#'   or `sbatch_queue.rds` beside `global_path`.
+#'   must be on shared storage. In the launchers, the default is a `tmux_queue.rds`,
+#'   `future_queue.rds` or `sbatch_queue.rds` beside `global_path`; the `tmux*`
+#'   queue functions have no default.
 #' @param on_interrupt `"requeue"` (default) or `"fail"`: what happens to a job
 #'   that is interrupted (Ctrl-C). `"requeue"` puts it back as `PENDING` for
 #'   another worker; `"fail"` marks it `INTERRUPTED` and stops this worker. A

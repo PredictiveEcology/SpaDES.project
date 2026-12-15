@@ -168,11 +168,11 @@ to set this}
 evaluate the arguments. Defaults to \code{parent.frame()}; \code{setupProject()} passes
 its own frame.}
 
-\item{verbose}{Numeric or logical indicating how verbose the function should be.
-At \code{verbose >= 2}, the combined \code{reqdPkgs} are printed grouped by module. At
-\code{verbose >= 3}, additionally the \code{dput()} of the exact package vector passed to
-\code{Require::Require} is printed, which can be copy-pasted to reproduce the install
-call. If not supplied, defaults to \code{getOption("Require.verbose")}.}
+\item{verbose}{Numeric. \code{-1} prints nothing, \code{0} only each step's
+"setting up ..." line, \code{1} the normal messages. In \code{setupPackages()}, \code{2} also
+prints the combined \code{reqdPkgs} grouped by module, and \code{3} the \code{dput()} of the
+package vector passed to \code{Require::Require}, which can be copy-pasted to
+reproduce the install call. Defaults to \code{getOption("Require.verbose")}.}
 
 \item{dots}{Any other named objects passed as a list a user might want for other elements.}
 
@@ -238,7 +238,8 @@ be read upon restart. Default is \code{getOption("SpaDES.project.updateRprofile"
 i.e., \code{TRUE} in an interactive session and \code{FALSE} under \code{Rscript} or a batch job,
 unless that option is set.}
 
-\item{modules}{Character vector of modules. A module is given by its name
+\item{modules}{Character vector of modules (\code{moduleDependencies()} also takes
+a named list of them). A module is given by its name
 (\code{"Biomass_core"}), which is also the name of its folder in \code{modulePath}.
 Functions that download modules (\code{\link[=setupProject]{setupProject()}}, \code{\link[=setupModules]{setupModules()}},
 \code{\link[=getModule]{getModule()}}) also take a GitHub repository with an optional branch,

@@ -115,7 +115,8 @@ NULL
 #'   Each of these has a sensible default, which will be overridden but any user
 #'   supplied values.
 #'   See [setup].
-#' @param modules Character vector of modules. A module is given by its name
+#' @param modules Character vector of modules (`moduleDependencies()` also takes
+#'   a named list of them). A module is given by its name
 #'   (`"Biomass_core"`), which is also the name of its folder in `modulePath`.
 #'   Functions that download modules ([setupProject()], [setupModules()],
 #'   [getModule()]) also take a GitHub repository with an optional branch,
@@ -1031,8 +1032,10 @@ setupProject <- function(name, paths, modules, packages,
     }
   }
   , message = function(m) {
-
+    # verbose = 0 shows only the key steps: each step's "setting up ..." line
+    level <- 1
     if (isTRUE(grepl(.txtSettingUp, m$message))) {
+      if (!grepl("done", m$message)) level <- 0
       if (grepl("done", m$message)) {
         m$message <- gsub("(done setting up)(.+)",
                           paste0("\\1", blue("\\2")), m$message)
@@ -1041,7 +1044,7 @@ setupProject <- function(name, paths, modules, packages,
                           paste0("\\1", blue("\\2"), yellow("\\3")), m$message)
       }
     }
-    messageVerbose(yellow(m$message), verbose = verbose, appendLF = FALSE)
+    messageVerbose(yellow(m$message), verbose = verbose, verboseLevel = level, appendLF = FALSE)
     invokeRestart("muffleMessage")
   }, warning = function(w) {
 
@@ -2252,11 +2255,11 @@ setupModules <- function(name, paths, modules, inProject, useGit = getOption("Sp
 #' @inheritParams setupPaths
 #' @param modulePackages A named list, where names are the module names, and the elements
 #'   of the list are packages in a form that `Require::Require` accepts.
-#' @param verbose Numeric or logical indicating how verbose the function should be.
-#'   At `verbose >= 2`, the combined `reqdPkgs` are printed grouped by module. At
-#'   `verbose >= 3`, additionally the `dput()` of the exact package vector passed to
-#'   `Require::Require` is printed, which can be copy-pasted to reproduce the install
-#'   call. If not supplied, defaults to `getOption("Require.verbose")`.
+#' @param verbose Numeric. `-1` prints nothing, `0` only each step's
+#'   "setting up ..." line, `1` the normal messages. In `setupPackages()`, `2` also
+#'   prints the combined `reqdPkgs` grouped by module, and `3` the `dput()` of the
+#'   package vector passed to `Require::Require`, which can be copy-pasted to
+#'   reproduce the install call. Defaults to `getOption("Require.verbose")`.
 #'
 #' @section Skipping `Require`:
 #' When a call asks for the same package specs as an earlier successful call, and

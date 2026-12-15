@@ -16,7 +16,8 @@ metadataInModules(
 )
 }
 \arguments{
-\item{modules}{Character vector of modules. A module is given by its name
+\item{modules}{Character vector of modules (\code{moduleDependencies()} also takes
+a named list of them). A module is given by its name
 (\code{"Biomass_core"}), which is also the name of its folder in \code{modulePath}.
 Functions that download modules (\code{\link[=setupProject]{setupProject()}}, \code{\link[=setupModules]{setupModules()}},
 \code{\link[=getModule]{getModule()}}) also take a GitHub repository with an optional branch,

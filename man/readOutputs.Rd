@@ -143,7 +143,7 @@ suitable for \code{\link[=reLoad]{reLoad()}}.
 \code{reGetUntarLoad()}: A named list of \code{simList} objects, one per row of \code{gFiles},
 named by the archive's \code{name} (sans \code{.tar.gz}).
 
-\code{reIndex()}: \code{reIndex()}: a \code{data.frame} with \code{name}, \code{offset} and \code{size}, one row
+\code{reIndex()}: a \code{data.frame} with \code{name}, \code{offset} and \code{size}, one row
 per archive member.
 
 \code{reGetMember()}: the deserialized object, or the path written when

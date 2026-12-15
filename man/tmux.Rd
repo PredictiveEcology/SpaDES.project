@@ -89,8 +89,8 @@ tmuxActiveRunningPath(
 }
 \arguments{
 \item{df}{data.frame with one row per job. Its column names become objects in
-the worker, assigned before \code{global_path} is sourced. Needed only when
-\code{queue_path} does not exist yet; an existing queue is resumed (in
+the worker, assigned before \code{global_path} is sourced. In the launchers
+(\code{experimentTmux()} and the others), needed only when \code{queue_path} does not exist yet; an existing queue is resumed (in
 \code{experimentTmux()}, see \code{onExistingQueue}). Optional columns \code{.group},
 \code{.after} and \code{.afterType} split the jobs into groups that run one after
 another (see \link{experimentGroups}); a \code{status} column sets rows' starting
@@ -98,8 +98,9 @@ status (see \link{experimentStatus}).}
 
 \item{queue_path}{Path to the queue \code{.rds} file, which is created if it does
 not exist. An absolute path is safest; for remote or cluster workers it
-must be on shared storage. Default: a \code{tmux_queue.rds}, \code{future_queue.rds}
-or \code{sbatch_queue.rds} beside \code{global_path}.}
+must be on shared storage. In the launchers, the default is a \code{tmux_queue.rds},
+\code{future_queue.rds} or \code{sbatch_queue.rds} beside \code{global_path}; the \verb{tmux*}
+queue functions have no default.}
 
 \item{onExistingQueue}{What to do when \code{queue_path} already exists and \code{df}
 is given. \code{"resume"} (default) keeps the existing queue, with its \code{DONE}

@@ -20,7 +20,7 @@
 #'   replaced by `<runName>_index.rds`.
 #' @param destDir Directory for the downloaded index. Default [tempdir()].
 #'
-#' @return `reIndex()`: `reIndex()`: a `data.frame` with `name`, `offset` and `size`, one row
+#' @return `reIndex()`: a `data.frame` with `name`, `offset` and `size`, one row
 #'   per archive member.
 #' @seealso [reGetMember()], [outTar()], [reGetUntarLoad()]
 #' @export

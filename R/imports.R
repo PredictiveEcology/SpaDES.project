@@ -66,7 +66,13 @@ singularPlural <- function(singPlur, l, v) {
 
 ## reproducible's googledriveIDtoHumanURL() and isGoogleDriveDirectory()
 googledriveIDtoHumanURL <- function(id) paste0("https://drive.google.com/file/d/", id)
-isGoogleDriveDirectory <- function(url) grepl("folders", url)
+isGoogleDriveDirectory <- function(url) {
+  isFold <- grepl("folders", url)
+  # a bare googledrive::as_id() has no "folders" in it: ask Drive
+  if (isFold %in% FALSE && is(url, "drive_id"))
+    isFold <- googledrive::is_folder(googledrive::drive_get(url))
+  isFold
+}
 
 ## Spatial packages (Require's .spatialPkgs, which Require 2.2.0 does not have)
 .spatialPkgs <- c("lwgeom", "raster", "rgdal", "rgeos", "s2", "sf", "sp", "terra", "units")

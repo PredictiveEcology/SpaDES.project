@@ -201,7 +201,10 @@ if (requireNamespace("ggplot2", quietly = TRUE) &&
                        paths = list(inputPath = tempdir()))
   r <- terra::rast(sa, nrows = 20, ncols = 20)
   r[] <- runif(terra::ncell(r))
+  # plotSAs() downloads the country's boundaries into spades.inputPath
+  old <- options(spades.inputPath = tempdir())
   g <- plotSAs(list(studyArea = sa, rasterToMatch = r), country = "LIE")
+  options(old)
 }
 }
 }
