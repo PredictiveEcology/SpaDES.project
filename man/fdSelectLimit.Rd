@@ -14,3 +14,4 @@ Hard-coded to 1024 -- the value compiled into glibc and used by R's socket
 layer on Linux, macOS, and most BSDs. Not user-configurable without
 rebuilding R.
 }
+\keyword{internal}

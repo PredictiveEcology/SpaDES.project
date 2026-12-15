@@ -180,3 +180,25 @@ test_that("exitOnError = TRUE does not exit when no row errored", {
 
   expect_true(res)
 })
+
+test_that("exitOnError = TRUE returns exitStatus 1 when a row errored, and does not quit", {
+  td <- withr::local_tempdir()
+  results <- c("error", "empty")
+  i <- 0L
+  testthat::local_mocked_bindings(
+    tmuxRunNextWorker = function(...) { i <<- i + 1L; results[[i]] })
+  res <- suppressMessages(
+    tmuxRunWorkerLoop(queue_path = file.path(td, "q.rds"), global_path = mkGlobal(td),
+                      on_error = "continue", exitOnError = TRUE))
+  expect_identical(attr(res, "exitStatus"), 1L)
+})
+
+test_that("the generated worker code quits with the loop's exitStatus", {
+  expr <- SpaDES.project:::.build_worker_r_expr(
+    queue_path = "q.rds", global_path = "global.R", on_interrupt = "fail", on_error = "continue",
+    runNameLabel = "x", activeRunningPath = tempdir(), ss_id = NULL, pane_mode = "killAndNewPane",
+    email = NULL, cache_path = NULL, dots_path = NULL, lib_path = .libPaths())
+  expect_match(expr, ".spades_st <- attr(SpaDES.project::tmuxRunWorkerLoop(", fixed = TRUE)
+  expect_match(expr, "if (!is.null(.spades_st)) quit(save = \"no\", status = .spades_st)", fixed = TRUE)
+  expect_silent(parse(text = expr))
+})

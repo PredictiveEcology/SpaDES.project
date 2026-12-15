@@ -1,6 +1,6 @@
-#' Read one member out of a remote tar archive, without downloading it
+#' @section `reIndex()`:
+#' Read one member out of a remote tar archive, without downloading it.
 #'
-#' @description
 #' [outTar()] writes an *uncompressed* tar (R's [utils::tar()] defaults to
 #' `compression = "none"`), so every member sits at a known byte offset. Google
 #' Drive answers HTTP `Range` requests with `206 Partial Content`, so a single
@@ -22,9 +22,9 @@
 #'
 #' @return `reIndex()`: a `data.frame` with `name`, `offset` and `size`, one row
 #'   per archive member.
-#'
 #' @seealso [reGetMember()], [outTar()], [reGetUntarLoad()]
 #' @export
+#' @rdname readOutputs
 reIndex <- function(gFile, destDir = tempdir()) {
   if (.isPublicUrl(gFile)) {
     reproducible::.requireNamespace("httr", stopOnFALSE = TRUE)
@@ -62,8 +62,8 @@ reIndex <- function(gFile, destDir = tempdir()) {
 #' @return `reGetMember()`: the deserialized object, or the path written when
 #'   `file` is supplied.
 #'
-#' @rdname reIndex
 #' @export
+#' @rdname readOutputs
 reGetMember <- function(gFile, member, index = NULL, file = NULL, progress = NULL) {
   reproducible::.requireNamespace("httr", stopOnFALSE = TRUE)
   isUrl <- .isPublicUrl(gFile)

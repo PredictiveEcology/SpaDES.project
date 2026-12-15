@@ -63,9 +63,6 @@
 #' no module attached, and `reproducible::urlLog(sim)` is the per-run record;
 #' `dataInventory()` adds the static view, which exists before anything has run.
 #'
-#' @param modules Character vector of module names, as returned by [setupProject()]
-#'   (`"owner/repo@ref"` is reduced to the module name). The children of a parent module
-#'   (its `childModules`) are included.
 #' @param paths The `paths` list returned by [setupProject()] (its `modulePath` is used),
 #'   or the module path itself as a character vector.
 #' @param sim An optional `simList` from a finished run, for layer 3.
@@ -103,6 +100,7 @@
 #'   dataInventory("demo", list(modulePath = mp))
 #' }
 #' }
+#' @inheritParams setupProject
 dataInventory <- function(modules, paths, sim = NULL,
                           sources = c("metadata", "code", "run"),
                           verbose = getOption("Require.verbose", 1L)) {

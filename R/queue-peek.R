@@ -27,6 +27,21 @@
 #'   invisibly. `queueSkipForFits()`: `NULL` (do not skip) or a string saying why
 #'   the job should be skipped.
 #' @seealso [queueRead()] for a full snapshot of a queue in a Drive folder.
+#' @examples
+#' qf <- file.path(tempdir(), "queue_peek.rds")
+#' tmuxPrepareQueueFromDF(data.frame(.ELFind = c("elf1", "elf2")), qf)
+#' queueRead(qf)              # the whole queue, as a data.table
+#' queueRows(qf)              # just each row's key and status
+#' queueStatus(qf, "elf1")
+#' queueSkipForFits(NA, "elf1")   # no companion queue: NULL, do not skip
+#' unlink(qf)
+#'
+#' \dontrun{
+#' # needs a Google Drive sign-in: the queue's sheet and the upload folder
+#' queueUploadMissing(folder = "https://drive.google.com/drive/folders/<queue folder>",
+#'                    name = "longRuns",
+#'                    uploadFolder = "https://drive.google.com/drive/folders/<upload folder>")
+#' }
 #' @rdname queue-peek
 #' @export
 queueRows <- function(queueFile, key = ".ELFind") {

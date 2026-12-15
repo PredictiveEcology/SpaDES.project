@@ -2,7 +2,8 @@
 #'
 #' @param modules A character vector of module names
 #' @param modulePath Character. The path with modules, usually `modulePath()` or `paths$modulePath`
-#' @param projectPath Character. Only used if `singleDESCRIPTION = TRUE`
+#' @param projectPath Character. Only used if `singleDESCRIPTION = TRUE`. Defaults to
+#'   `getOption("spades.projectPath")`, or `tempdir()` if that is not set.
 #' @param singleDESCRIPTION Logical. If `TRUE`, there be only one DESCRIPTION file written
 #'   for all modules, i.e., all reqdPkgs will be trimmed for redundancies and put into the
 #'   single project-level DESCRIPTION file.
@@ -16,9 +17,10 @@
 #'   (if `singleDESCRIPTION = TRUE`)
 #' @inheritParams Require::Require
 #' @return Invisibly, the path(s) of the DESCRIPTION file(s) written.
-#' @export
+#' @keywords internal
 #' @rdname makeDESCRIPTION
-makeDESCRIPTIONproject <- function(modules, modulePath, projectPath = ".", singleDESCRIPTION = TRUE,
+makeDESCRIPTIONproject <- function(modules, modulePath,
+                                   projectPath = getOption("spades.projectPath", tempdir()), singleDESCRIPTION = TRUE,
                                    package = "Project",
                                    title = "Project", description = "Project",
                                    version = "1.0.0", authors = Sys.info()["user"], write = TRUE,
@@ -33,8 +35,8 @@ makeDESCRIPTIONproject <- function(modules, modulePath, projectPath = ".", singl
 #' @param metadataList The parsed source code from a module. Must include `defineModule` metadata.
 #' @param date Date to enter into DESCRIPTION file. Defaults to `Sys.Date()`
 #' @param ... Currently not used.
-#' @export
-makeDESCRIPTION <- function(modules, modulePath, projectPath = ".", singleDESCRIPTION = FALSE,
+makeDESCRIPTION <- function(modules, modulePath,
+                            projectPath = getOption("spades.projectPath", tempdir()), singleDESCRIPTION = FALSE,
                             package, title, date, description,
                             version, authors, write = TRUE, verbose, metadataList, ...) {
   # This translation used to be implemented here as well as in SpaDES.core, and

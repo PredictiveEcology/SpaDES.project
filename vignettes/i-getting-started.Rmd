@@ -433,12 +433,18 @@ Require::setLibPaths(origLibPath, updateRprofile = FALSE)
 
 There are several ways to specifying an argument, as we have seen. We can also mix and match these ways:
 
+```{r example8-file, echo=FALSE}
+# a local options file, e.g., with personal settings
+myOptionsFile <- file.path(tempdir(), "myOptions.R")
+writeLines('list(gargle_oauth_email = "your.name@example.com")', myOptionsFile)
+```
+
 ```{r example8}
 out <- setupProject(
   options = list(
     reproducible.useTerra = TRUE,                                 # direct argument # sets one option
     "PredictiveEcology/SpaDES.project@development/inst/options.R", # remote file -- sets many options
-    system.file("authentication.R", package = "SpaDES.project")   # local file -- sets gargle options
+    myOptionsFile                                                 # local file -- sets gargle options
   )
 )
 ```

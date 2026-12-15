@@ -81,7 +81,7 @@ setMethod("initialize",
           definition = function(.Object, ...) {
 
             .Object@paths <- if (requireNamespace("SpaDES.core", quietly = TRUE)) {
-              getFromNamespace(".paths", "SpaDES.core")()
+              SpaDES.core::.paths()
             } else {
               list()
             }

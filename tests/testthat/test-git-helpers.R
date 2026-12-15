@@ -94,6 +94,7 @@ test_that("gitEvalWithGitConfigOnError sets git config when user.name is missing
     },
     .package = "usethis"
   )
+  testthat::local_mocked_bindings(isInteractive = function() TRUE) # readline() then gives ""
 
   suppressMessages(capture.output(
     SpaDES.project:::gitEvalWithGitConfigOnError(
@@ -104,4 +105,12 @@ test_that("gitEvalWithGitConfigOnError sets git config when user.name is missing
   expect_false(is.null(seen$args))
   expect_identical(seen$args$scope, "project")
   expect_true(all(c("user.name", "user.email") %in% names(seen$args)))
+})
+
+test_that("gitEvalWithGitConfigOnError stops, without prompting, when not interactive", {
+  skip_if_not_installed("usethis")
+  testthat::local_mocked_bindings(isInteractive = function() FALSE)
+  expect_error(suppressMessages(
+    SpaDES.project:::gitEvalWithGitConfigOnError(quote(stop("Error: user.name is not set")))),
+    "Set user.name and user.email in your git config")
 })

@@ -3,13 +3,13 @@ utils::globalVariables(c(
 ))
 
 
-#' Plot studyArea** and rasterToMatch** with ggplot2 or leaflet
+#' @section `plotSAs()`:
+#' Plot studyArea** and rasterToMatch** with ggplot2 or leaflet.
 #'
 #' Plot all studyArea** and rasterToMatch** objects within a list-like object.
 #'
-#' @return Run primarily for side effects. `plotSAs` plots (and returns) a `ggplot2` object.
+#' @return `plotSAs()`: Run primarily for side effects. `plotSAs` plots (and returns) a `ggplot2` object.
 #'   `plotSAsLeaflet` creates a leaflet page in a viewer (if using Rstudio).
-#'
 #' @export
 #' @param ll Any list-like object with named elements. Names must include at least
 #'   one that starts with `studyArea` or `rasterToMatch`. Thus any of the permutations
@@ -45,6 +45,7 @@ utils::globalVariables(c(
 #'   small then the legislative boundaries may not appear. The area covered by the plot
 #'   will the maximum of the studyArea** or rasterToMatch** and this `minArea` value.
 #' @importFrom grDevices colorRampPalette
+#' @rdname plotting
 plotSAs <- function(ll, ..., include = TRUE, exclude, saCols = c("purple", "blue", "green", "red"),
                     title,
                     rasterToMatchLabel = "Stand Age", rasterToMatchPalette = c("Set1", "Set2", "Set3"),
@@ -247,8 +248,8 @@ plotSAs <- function(ll, ..., include = TRUE, exclude, saCols = c("purple", "blue
   labs
 }
 
-#' @rdname plotSAs
 #' @export
+#' @rdname plotting
 plotSAsLeaflet <- function(ll, ..., include = TRUE, exclude, saCols = c("purple", "blue", "green", "red"),
                            title = "Study Areas",
                            rasterToMatchLabel = "Stand Age",
@@ -578,7 +579,8 @@ hasNames <- function(rasterToMatchPalette) {
   hasName <- nzchar(namsRTMP)
 }
 
-#' Time-series of `SpatRaster` layers as an interactive leaflet map with a slider
+#' @section `plotTimeSeriesLeaflet()`:
+#' Time-series of `SpatRaster` layers as an interactive leaflet map with a slider.
 #'
 #' Takes a multi-layer `SpatRaster` (or a list of single-layer `SpatRaster`s)
 #' and produces a self-contained leaflet htmlwidget. Each layer becomes a
@@ -589,33 +591,15 @@ hasNames <- function(rasterToMatchPalette) {
 #' `.leafletGeoTiffPath()` internally so the per-layer GeoTIFFs are written
 #' into the qmd's `_files/figure-html/` folder rather than `tempfile()`.
 #'
-#' @param x   One of:
-#'   * a multi-layer `SpatRaster` -- becomes one "object" named `"raster"`
-#'   * a list of single-layer `SpatRaster`s -- same
-#'   * a `simList` -- reads ALL `<obj>*.tif` time-series from
-#'     `SpaDES.core::outputPath(x)`
-#'   * a length-1 character path to a directory of GeoTIFFs -- same scan
-#'
-#'   For the disk-scan cases, files are grouped by base name (last regex
-#'   match = time tag) into separate "objects". Each object becomes a
-#'   radio-selectable layer in the UI.
-#' @param palette   Palette name. Default `"viridis"`. Tried first with
-#'   [terra::map.pal()], falling back to [grDevices::hcl.colors()].
-#' @param rev   Reverse the palette? Default `FALSE`.
-#' @param layerName   Short prefix used for each per-layer GeoTIFF filename
-#'   (avoids collisions when multiple time-series sit on the same page).
 #' @param sliderPosition   Leaflet control position for the object-radio +
 #'   year-slider UI: `"bottomleft"` (default), `"bottomright"`,
 #'   `"topleft"`, `"topright"`.
-#' @param legendPosition   Leaflet control position for the per-object
-#'   colour legend. Default `"bottomright"`.
-#'
-#' @return A `leaflet` htmlwidget with the slider injected via
+#' @return `plotTimeSeriesLeaflet()`: A `leaflet` htmlwidget with the slider injected via
 #'   `htmlwidgets::onRender()`. Ships as static HTML -- no Shiny server needed.
-#'
 #' @seealso [plotSAsLeaflet()] for the single-snapshot case.
 #'
 #' @export
+#' @rdname plotting
 plotTimeSeriesLeaflet <- function(x,
                                   palette = "viridis",
                                   rev = FALSE,
@@ -832,37 +816,35 @@ plotTimeSeriesLeaflet <- function(x,
   htmlwidgets::onRender(m, uiJS)
 }
 
-#' Difference between two layers of a time-series, as a leaflet map
+#' @section `plotChangeOverTime()`:
+#' Difference between two layers of a time-series, as a leaflet map.
 #'
 #' Subtracts the `from` layer from the `to` layer and plots the result on a
 #' single-layer leaflet map with a diverging palette centred on zero. The
 #' "change from start to finish" view that pairs with [plotTimeSeriesLeaflet()].
 #'
-#' @param x   One of: a multi-layer `SpatRaster`, a list of single-layer
-#'   `SpatRaster`s, a `simList` (reads `<name>*.tif` from
-#'   `SpaDES.core::outputPath(x)`), or a length-1 character directory path.
+#' @param x The layers to plot. One of:
+#'   * a multi-layer `SpatRaster`, which becomes one object named `"raster"`;
+#'   * a list of single-layer `SpatRaster`s, the same;
+#'   * a `simList`: its `<name>*.tif` files in `SpaDES.core::outputPath(x)` are read;
+#'   * a length-1 character path to a folder of GeoTIFFs, read the same way.
+#'
+#'   Files read from disk are grouped by base name (the last regex match is the
+#'   time tag) into separate objects; `plotTimeSeriesLeaflet()` shows each as a
+#'   layer the user can select.
 #' @param from,to   Names (or, if missing, first/last) of the layers to subtract.
 #'   `result = x[[to]] - x[[from]]`.
-#' @param palette   Palette name. Default `"differences"` -- the dedicated
-#'   blue->white->red diverging palette from [terra::map.pal()], purpose-built
-#'   for difference maps. Any other [terra::map.pal()] name (e.g. `"viridis"`)
-#'   is also accepted; if `terra::map.pal()` doesn't recognise the name, we
-#'   fall back to [grDevices::hcl.colors()] (e.g. `"RdBu"`, `"Spectral"`).
-#' @param rev   Reverse the palette? Default `TRUE` -- with the `"differences"`
-#'   palette this gives red = negative, blue = positive. Set `FALSE` to flip
-#'   (the `terra::map.pal("differences")` native orientation: red = positive,
-#'   blue = negative).
-#' @param layerName   Short prefix for the per-layer GeoTIFF filename.
-#' @param legendPosition   Where to place the legend on the map.
-#'   One of `"bottomright"` (default), `"bottomleft"`, `"topright"`, `"topleft"`.
-#'
-#' @return A `leaflet` htmlwidget showing the difference layer with a
+#' @param palette Palette name, tried first with [terra::map.pal()], then [grDevices::hcl.colors()]. Default `"viridis"` for `plotTimeSeriesLeaflet()` and `"differences"` (blue-white-red) for `plotChangeOverTime()`.
+#' @param rev Reverse the palette? Default `FALSE` for `plotTimeSeriesLeaflet()`; `TRUE` for `plotChangeOverTime()`, which with the `"differences"` palette gives red for decreases and blue for increases.
+#' @param layerName Short prefix for each layer's GeoTIFF file name, so that several maps on one page do not collide.
+#' @param legendPosition Where to put the legend: `"bottomright"` (default), `"bottomleft"`, `"topright"` or `"topleft"`.
+#' @return `plotChangeOverTime()`: A `leaflet` htmlwidget showing the difference layer with a
 #'   symmetric (zero-centred) colour scale. Static-safe.
-#'
 #' @seealso [plotTimeSeriesLeaflet()] for the time-step viewer that
 #'   complements this difference view.
 #'
 #' @export
+#' @rdname plotting
 plotChangeOverTime <- function(x,
                                from = NULL,
                                to = NULL,

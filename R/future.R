@@ -22,52 +22,14 @@
 #' \code{stderr} arguments, logs appear in real time and can be followed with
 #' \code{tail -f}.
 #'
-#' @param df data.frame of parameter combinations.  Each row is one job.
-#' @param global_path Path to the R script each worker sources per job.
-#'   Defaults to \code{"global.R"} in the current directory.
-#' @param cores \code{NULL} for local parallel workers, or a character vector
-#'   of SSH hostnames for remote workers.  When \code{cores} is provided,
-#'   \code{.setup_remote_machine} is called for each unique host before
-#'   workers are launched, replicating the full SpaDES environment (packages,
-#'   GitHub PAT, gargle OAuth cache) on each remote machine. This rewrites the
-#'   remote `~/.Rprofile`; see "Cross-machine propagation" in [experiment_family].
-#' @param n_workers Number of parallel workers.  Defaults to
-#'   \code{length(cores)} for remote workers, or \code{4L} for local.  With
-#'   \code{.group} in the queue, a named vector dedicates workers to groups
-#'   (\code{c(fit = 1, 2)}: one for \code{fit}, two for any group); see
-#'   \code{\link{experimentGroups}}.
-#' @param queue_path Path to the local RDS queue file.  Created automatically
-#'   if it does not yet exist.  Defaults to
-#'   \code{<dirname(global_path)>/future_queue.rds}.
-#' @param on_interrupt \code{"requeue"} (default) re-queues interrupted jobs
-#'   as PENDING; \code{"fail"} marks them INTERRUPTED (still claimable) and stops the
-#'   worker. A job that errors is marked ERROR, which no worker claims until the next
-#'   launch on this queue (see [experimentStatus]).
-#' @param on_error \code{"stop"} (default) leaves a worker stopped after a job errors, with
-#'   the error visible in its log; \code{"continue"} goes on to the next claimable job. The
-#'   errored row is marked ERROR either way (see \code{on_interrupt}).
-#' @param ss_id Google Sheets ID (or Drive folder ID) for the shared queue.
-#'   When provided workers use the GS backend instead of the local RDS file.
-#' @param forceLocalQueueToGS If \code{TRUE}, overwrite the GS sheet with the
-#'   local \code{df} even if the sheet already contains rows.
-#' @param email Gargle OAuth e-mail for Google Sheets auth.
-#' @param cache_path Gargle OAuth cache directory.
-#' @param runNameLabel Quoted expression evaluated in the job environment to
-#'   derive a human-readable run name (used in log messages and queue
-#'   metadata).
-#' @param log_dir Directory for per-worker log files.  Created if needed.
-#'   Defaults to \code{"logs"} relative to the current working directory.
-#' @param activeRunningPath Directory for \code{Running_*.rds} marker files
-#'   (file-based backend only).
+#' @param log_dir Folder for the workers' log files (and, for Slurm, the
+#'   generated job scripts and stop files), created if needed. Default `"logs"`
+#'   in the working directory. For Slurm it must be on storage the compute nodes
+#'   share.
 #' @param sp_dev_path Local path to SpaDES.project source tree to sync to
 #'   remote workers (optional; uses installed binary if \code{NULL}).
 #' @param local_pat_file Path to a file containing a GitHub PAT to copy to
 #'   remote workers.
-#' @param copyModules Logical. If \code{TRUE} and remote hosts are present,
-#'   rsyncs the directory given by \code{getOption("spades.modulePath")} to the
-#'   same absolute path on each remote host after \code{.setup_remote_machine()}
-#'   completes.  Issues a warning and skips if the option is unset.
-#'   Default \code{FALSE}.
 #' @param ... Additional named arguments stored in \code{.future_dots.rds} and
 #'   loaded into each worker's \code{.GlobalEnv} before sourcing
 #'   \code{global_path}.
@@ -172,11 +134,8 @@
 #'   specifications for `Require::Install()`. If given, [syncProjectLibrary()] runs
 #'   once, now, in a fresh process and only while no worker is alive, before any
 #'   worker starts. Never sync per job.
-#' @param snapshot_library Logical (default `TRUE`). Each worker session takes a
-#'   private copy of the project library before loading anything from it,
-#'   so an install into the shared library cannot corrupt a running job. See
-#'   [librarySnapshot].
 #' @inheritParams .workerDevLibrary
+#' @inheritParams experimentTmux
 experimentFuture <- function(
   df,
   global_path       = "global.R",
@@ -562,7 +521,7 @@ experimentFuture <- function(
 #'   output goes to the current connection.
 #'
 #' @return Invisibly returns the worker identifier string.
-#' @export
+#' @keywords internal
 #' @param snapshot_library Logical (default `TRUE`). Each worker session takes a
 #'   private copy of the project library before loading anything from it,
 #'   so an install into the shared library cannot corrupt a running job. See
@@ -710,19 +669,16 @@ print.experimentFuture <- function(x, ...) {
 
 # -- awaitExperimentFuture ---------------------------------------------------
 
-#' Wait for all workers in an experimentFuture to finish
+#' @section `awaitExperimentFuture()`:
+#' Wait for all workers in an experimentFuture to finish.
 #'
-#' @description
 #' Blocks the calling R session until every worker has completed.
 #' Optionally prints a summary of final queue statuses.
 #'
-#' @param ef An \code{"experimentFuture"} object returned by
-#'   \code{\link{experimentFuture}}.
-#' @param verbose If \code{TRUE} (default), print a \code{table()} of final
-#'   queue statuses after all workers finish.
-#'
-#' @return The \code{ef} object, invisibly.
+#' @param verbose If `TRUE` (default), print a `table()` of the final queue statuses once all workers finish.
+#' @return `awaitExperimentFuture()`: The \code{ef} object, invisibly.
 #' @export
+#' @rdname experimentHelpers
 awaitExperimentFuture <- function(ef, verbose = TRUE) {
   stopifnot(inherits(ef, "experimentFuture"))
   n <- length(ef$procs)
@@ -746,9 +702,9 @@ awaitExperimentFuture <- function(ef, verbose = TRUE) {
 
 # -- killExperimentFuture -----------------------------------------------------
 
-#' Stop workers launched by experimentFuture
+#' @section `killExperimentFuture()`:
+#' Stop workers launched by experimentFuture.
 #'
-#' @description
 #' Two modes are available:
 #'
 #' \strong{Graceful} (\code{force = FALSE}, default): creates a per-worker
@@ -768,15 +724,11 @@ awaitExperimentFuture <- function(ef, verbose = TRUE) {
 #' \code{RUNNING} entries back in the queue as \code{INTERRUPTED}; the next launch
 #' and every worker's claim do the same.
 #'
-#' @param ef An \code{"experimentFuture"} object returned by
-#'   \code{\link{experimentFuture}}.
-#' @param force If \code{FALSE} (default), signal workers via stop files so
-#'   they exit after their current job completes.  If \code{TRUE}, send
-#'   \code{SIGINT} to each live worker for an immediate but clean stop.
-#'
-#' @return \code{ef}, invisibly.
+#' @param force If `FALSE` (default), stop workers gracefully: they exit after their current job. If `TRUE`, stop them now (`SIGINT` for `experimentFuture()` workers, `scancel` for Slurm jobs).
+#' @return `killExperimentFuture()`: \code{ef}, invisibly.
 #' @seealso \code{\link{experimentFuture}}, \code{\link{awaitExperimentFuture}}
 #' @export
+#' @rdname experimentHelpers
 killExperimentFuture <- function(ef, force = FALSE) {
   stopifnot(inherits(ef, "experimentFuture"))
 
@@ -823,9 +775,9 @@ killExperimentFuture <- function(ef, force = FALSE) {
 
 # -- experimentFutureList -----------------------------------------------------
 
-#' Find (and optionally kill) live experimentFuture workers
+#' @section `experimentFutureList()`:
+#' Find (and optionally kill) live experimentFuture workers.
 #'
-#' @description
 #' Cross-session worker discovery for \code{\link{experimentFuture}}.  Scans
 #' \code{/proc} for R processes whose redirected stdout points to a
 #' \verb{worker_<NN>.log} file (the convention written by
@@ -848,11 +800,7 @@ killExperimentFuture <- function(ef, force = FALSE) {
 #' worker is writing).  For other Unixes use \code{lsof -p <pid>} or
 #' \code{ps -ef | grep tmuxRunWorkerLoop} as a manual substitute.
 #'
-#' @param ef Optional shorthand: an \code{"experimentFuture"} object (or
-#'   list of them) whose \code{queue_path} will be added to the discovery
-#'   set.  Equivalent to passing \code{queue_paths = ef$queue_path} and
-#'   handy when the result of \code{experimentFuture()} is still in
-#'   scope.
+#' @param ef An `"experimentFuture"` object returned by [experimentFuture()], or a list of them. Optional for `experimentFutureList()` and `experimentMonitor()`, which then use its `queue_path` (and `cores`) to find the workers.
 #' @param kill   If \code{TRUE}, send \code{signal} to every worker found,
 #'   wait up to 10 s for the processes to exit, then call
 #'   \code{\link{tmuxRefreshQueueStatus}()} on each unique
@@ -860,20 +808,8 @@ killExperimentFuture <- function(ef, force = FALSE) {
 #'   back in the queue as \verb{INTERRUPTED}. Default \code{FALSE} (list-only).
 #' @param signal One of \code{"TERM"} (15, default; graceful), \code{"INT"}
 #'   (2; like Ctrl-C), or \code{"KILL"} (9; immediate).
-#' @param queue_paths Optional character vector of queue \code{.rds} paths to
-#'   inspect for workers.  Use this across R sessions when the
-#'   \code{ef} handle is no longer in scope (e.g. you restarted R but
-#'   the workers from a prior \code{experimentFuture()} call are still
-#'   alive on \code{mega} and \code{camas}).  Each queue's
-#'   \code{status == "RUNNING"} rows are verified for liveness via
-#'   \code{/proc} (local) or batched SSH (remote).  When \code{NULL}
-#'   (default) and \code{ef} is also \code{NULL}, the function uses
-#'   only queue files auto-discovered from local \code{/proc} -- which
-#'   in turn only finds \code{callr::r_bg} workers, not PSOCK cluster
-#'   workers, so on a node with no \code{r_bg} workers it sees nothing
-#'   unless \code{ef} or \code{queue_paths} is supplied.
-#'
-#' @return A \code{data.frame} (one row per live worker) with columns:
+#' @param queue_paths Optional character vector of queue `.rds` paths whose workers to find. Use it when the `ef` object is no longer in scope, e.g. after restarting R.
+#' @return `experimentFutureList()`: A \code{data.frame} (one row per live worker) with columns:
 #'   \describe{
 #'     \item{\code{pid}}{Worker process ID.}
 #'     \item{\code{started_at}}{Approximate process start time
@@ -889,30 +825,10 @@ killExperimentFuture <- function(ef, force = FALSE) {
 #'   }
 #'   When \code{kill = TRUE}, the same data.frame is returned (invisibly)
 #'   describing the workers that were signalled.
-#'
-#' @examples
-#' \dontrun{
-#' # Just list everything that's running (auto-discovery via /proc only)
-#' experimentFutureList()
-#'
-#' # Pass the ef handle to also pick up PSOCK cluster workers and remote
-#' # workers (anything in the queue, on any machine in `cores`).
-#' ef <- experimentFuture(df = df, global_path = "global.R",
-#'                        cores = c("localhost", "camas"), ...)
-#' experimentFutureList(ef)
-#' experimentFutureList(ef, kill = TRUE)
-#'
-#' # Across R sessions, when ef is gone, drive discovery off the queue path:
-#' experimentFutureList(queue_paths = "/mnt/shared_cache/.../future_queue.rds")
-#'
-#' # Hard kill (SIGKILL, no chance to update queue meta on the worker side --
-#' # but the post-kill tmuxRefreshQueueStatus() still demotes the rows).
-#' experimentFutureList(ef, kill = TRUE, signal = "KILL")
-#' }
-#'
 #' @seealso \code{\link{experimentFuture}}, \code{\link{killExperimentFuture}},
 #'   \code{\link{tmuxRefreshQueueStatus}}
 #' @export
+#' @rdname experimentHelpers
 experimentFutureList <- function(ef = NULL,
                                   kill = FALSE,
                                   signal = c("TERM", "INT", "KILL"),

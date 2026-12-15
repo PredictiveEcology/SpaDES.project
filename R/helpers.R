@@ -109,7 +109,8 @@ machine <- function(machinename = NULL) {
 #' `node` is an alias for `machine`
 node <- machine
 
-#' Tear down a project created by `setupProject()`
+#' @section `teardownProject()`:
+#' Tear down a project created by `setupProject()`.
 #'
 #' Reverse the side-effects of [setupProject()]:
 #'
@@ -130,8 +131,7 @@ node <- machine
 #'   `x$paths$.previousLibPaths` when `x` is a `setupProject()` output, so
 #'   most callers will not need to supply this.
 #'
-#' @return `NULL`, invisibly. Called for its side effects.
-#'
+#' @return `teardownProject()`: `NULL`, invisibly. Called for its side effects.
 #' @seealso [setupProject()] for what is being torn down.
 #'
 #' @export
@@ -139,6 +139,7 @@ node <- machine
 #' @importFrom Require normPath
 #' @importFrom tools R_user_dir
 #' @importFrom utils head
+#' @rdname setup_family
 teardownProject <- function(x, origLibPaths) {
   if (is.list(x) && !is.null(x[["paths"]])) {
     prjPaths <- x[["paths"]]
@@ -185,7 +186,7 @@ teardownProject <- function(x, origLibPaths) {
   invisible(NULL)
 }
 
-#' @rdname teardownProject
+#' @rdname setup_family
 #' @usage NULL
 #' @export
 .teardownProject <- teardownProject

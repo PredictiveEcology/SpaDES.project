@@ -14,12 +14,9 @@
 httr::set_config(httr::config(http_version = 0))
 
 if (requireNamespace("googledrive", quietly = TRUE)) {
-  if (!googledrive::drive_has_token())
-    if (user("achubaty")) {
-      googledrive::drive_auth(email = "alex.chubaty@gmail.com")
-    } else if (user("emcintir")) {
-      googledrive::drive_auth(email = "eliotmcintire@gmail.com", cache = "~/.secret")
-    }
+  ## uses getOption("gargle_oauth_email"), e.g. set it in `options` of `setupProject()`
+  if (!googledrive::drive_has_token() && interactive())
+    googledrive::drive_auth()
 
   if (requireNamespace("crayon"))
     message(crayon::silver("Authenticating as: "), crayon::green(googledrive::drive_user()$emailAddress))

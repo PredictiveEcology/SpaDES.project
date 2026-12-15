@@ -99,3 +99,12 @@ test_that("moduleDependenciesToGraph builds an igraph from the table", {
   # every module named in the table becomes a vertex
   expect_true(all(unique(c(d$from, d$to)) %in% igraph::V(g)$name))
 })
+
+test_that("moduleDependencies() defaults modulePath to the spades.modulePath option", {
+  skip_if_not_installed("SpaDES.core")
+  mp <- sampleModulePathMD()
+  withr::local_options(spades.modulePath = mp, reproducible.modulePath = NULL)
+  d <- moduleDependencies(c("randomLandscapes", "fireSpread"))
+  expect_identical(d, moduleDependencies(c("randomLandscapes", "fireSpread"), modulePath = mp))
+  expect_gt(NROW(d), 0)
+})

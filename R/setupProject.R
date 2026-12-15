@@ -33,9 +33,53 @@ utils::globalVariables(c(
 #'   [setupSideEffects()], [setupOptions()], [setupModules()],
 #'   [setupPackages()], [setupParams()], [setupGitIgnore()],
 #'   [setupStudyArea()], [setupFiles()].
+#' @examples
+#' \dontshow{origDir <- getwd()
+#'           origLibPaths <- .libPaths()
+#'           origOpts <- options()}
+#' prj <- file.path(tempdir(), "setupStepsExample")
+#' paths <- setupPaths(paths = list(projectPath = prj,
+#'                                  packagePath = file.path(prj, "packages")),
+#'                     verbose = 0)
+#' times <- list(start = 0, end = 10)
+#'
+#' # options: a named list, or files to source
+#' opts <- setupOptions(options = list(reproducible.useMemoise = TRUE),
+#'                      paths = paths, times = times, verbose = 0)
+#'
+#' # params can use the other setup objects, here times
+#' params <- setupParams(params = list(.globals = list(.plotInitialTime = times$start)),
+#'                       paths = paths, modules = character(), times = times,
+#'                       verbose = 0)
+#'
+#' # side effects: code run for its effect, such as authentication
+#' setupSideEffects(sideEffects = quote(message("authenticate here")),
+#'                  paths = paths, times = times, verbose = 0)
+#'
+#' # a file of named lists, as a project's params.R would be
+#' f <- file.path(prj, "params.R")
+#' writeLines("list(fireSpread = list(nFires = 10))", f)
+#' setupFiles(f, paths = paths, verbose = 0)
+#'
+#' \donttest{
+#' # these download: modules from GitHub, packages from CRAN, and
+#' # study area boundaries from GADM
+#' mods <- try(setupModules(paths = paths, verbose = 0,
+#'                          modules = "PredictiveEcology/Biomass_speciesFactorial@main"))
+#' sa <- try(setupStudyArea(list(country = "LIE", level = 1), paths = paths,
+#'                          verbose = 0))
+#' # setupPackages(packages = "PredictiveEcology/reproducible", paths = paths)
+#' }
+#'
+#' # remove the project folder and restore .libPaths()
+#' teardownProject(prj, origLibPaths = origLibPaths)
+#' \dontshow{setwd(origDir)
+#'           .libPaths(origLibPaths)
+#'           newOpts <- setdiff(names(options()), names(origOpts))
+#'           options(origOpts)
+#'           options(setNames(vector("list", length(newOpts)), newOpts))}
 #' @name setup_family
 #' @aliases setup
-#' @keywords internal
 NULL
 
 #' Sets up a new or existing SpaDES project
@@ -71,22 +115,18 @@ NULL
 #'   Each of these has a sensible default, which will be overridden but any user
 #'   supplied values.
 #'   See [setup].
-#' @param modules a character vector of modules to pass to `getModule`. These
-#'   should be one of: simple name (e.g., `fireSense`) which will be searched for locally
-#'   in the `paths[["modulePath"]]`; or a GitHub repo with branch (`GitHubAccount/Repo@branch` e.g.,
-#'   `"PredictiveEcology/Biomass_core@development"`); or a character vector that identifies
-#'   one or more module folders (local or GitHub) (not the module .R script).
-#'   If the entire project is a git repository,
-#'   then it will not try to re-get these modules; instead it will rely on the user
-#'   managing their git status outside of this function.
-#'   For convenience, these can also be 2 other url formats:
-#'
-#'   1. the raw.githubusercontent.com url that points to the main module file or the folder e.g.,
-#'   `"https://raw.githubusercontent.com/PredictiveEcology/Biomass_core/refs/heads/main/Biomass_core.R"`
-#'
-#'   2. The github.com url used for cloning a git repository, with optional "@branch" specified:
-#'   `"https://github.com/PredictiveEcology/Biomass_speciesParameters.git@development"`
-#'   See [setup].
+#' @param modules Character vector of modules (`moduleDependencies()` also takes
+#'   a named list of them). A module is given by its name
+#'   (`"Biomass_core"`), which is also the name of its folder in `modulePath`.
+#'   Functions that download modules ([setupProject()], [setupModules()],
+#'   [getModule()]) also take a GitHub repository with an optional branch,
+#'   `"account/repository@branch"` (e.g.
+#'   `"PredictiveEcology/Biomass_core@development"`; the account defaults to
+#'   `PredictiveEcology`), a `https://github.com/.../<repo>.git@branch` clone
+#'   URL, or a `raw.githubusercontent.com` URL of the module's main file or
+#'   folder; the other functions use only the module name. If the whole project
+#'   is a git repository, `setupProject()` does not download modules again and
+#'   leaves their git state to the user.
 #' @param times Optional. This will be returned if supplied; if supplied, the values
 #'   can be used in e.g., `params`, e.g., `params = list(mod = list(startTime = times$start))`.
 #'   Default (when not supplied) is `list(start = 0, end = 1)`.
@@ -537,7 +577,8 @@ NULL
 #' \itemize{
 #'   \item the working directory is set to `paths$projectPath` (default: the current one);
 #'   \item `.libPaths()` is set to `paths$packagePath`, by default a folder under
-#'     `tools::R_user_dir(<project name>, "data")`, and the packages the project and its
+#'     `tools::R_user_dir(<project name>, "data")` (under `projectPath` when that is
+#'     inside `tempdir()`), and the packages the project and its
 #'     modules need are installed there;
 #'   \item the options given in `options`, and the `spades.*Path` options, are set;
 #'   \item the project folders (`modules`, `inputs`, `outputs`, `cache`, ...) are created
@@ -585,8 +626,7 @@ NULL
 #' @seealso `vignette("i-getting-started", package = "SpaDES.project")`
 #'
 #' @examples
-#' ## For more examples:
-#' vignette("i-getting-started", package = "SpaDES.project")
+#' ## For more examples, see the vignette listed in "See Also".
 #'
 #' library(SpaDES.project)
 #'
@@ -766,7 +806,7 @@ setupProject <- function(name, paths, modules, packages,
       # This needs to be set to default before running setupOptions as it will unset it there if needed
       base::options("spades.useRequireOverride" = FALSE)
       optsFirst <- setupOptions(name, optionsSUB, pathsSUB, times, overwrite = isTRUE(overwrite),
-                                envir = envir, useGit = useGit,
+                                envir = envir, callingEnv = envirCur, useGit = useGit,
                                 updateRprofile = updateRprofile,
                                 verbose = verbose - 1)
 
@@ -779,7 +819,7 @@ setupProject <- function(name, paths, modules, packages,
       paths <- setupPaths(name, pathsSUB, # inProject,
                           standAlone = standAlone, libPaths = libPaths,
                           Restart = Restart,
-                          useGit = useGit,
+                          useGit = useGit, callingEnv = envirCur,
                           updateRprofile = updateRprofile, verbose = verbose) # don't pass envir because paths aren't evaluated yet
       inProject <- isInProject(name, paths[["projectPath"]])
       assign("paths", paths, envir = envir)
@@ -799,7 +839,7 @@ setupProject <- function(name, paths, modules, packages,
 
       # this next puts them in this environment, returns NULL
       localsBefore <- ls(envirCur, all.names = TRUE)
-      functions <- setupFunctions(functionsSUB, paths = paths, envir = envirCur)
+      functions <- setupFunctions(functionsSUB, paths = paths, envir = envirCur, callingEnv = envirCur)
       # ... and into the scope, so dots written after `functions` can call them
       publishToScope(envir, envirCur, setdiff(ls(envirCur, all.names = TRUE), localsBefore))
 
@@ -814,7 +854,7 @@ setupProject <- function(name, paths, modules, packages,
       }
       modulePackages <- setupModules(name, paths, modulesSUB, inProject = inProject, useGit = useGit,
                                      gitUserName = gitUserName, updateRprofile = updateRprofile,
-                                     overwrite = overwrite, envir = envir, verbose = verbose,
+                                     overwrite = overwrite, envir = envir, callingEnv = envirCur, verbose = verbose,
                                      alreadyRun = if (!isTRUE(attr(alreadyRunInfo, "multi"))) alreadyRunInfo)
       modules <- extractModName(names(modulePackages))
       names(modules) <- names(modulePackages)
@@ -839,7 +879,7 @@ setupProject <- function(name, paths, modules, packages,
       setupPackages(packages, modulePackages, require = require, paths = paths,
                     setLinuxBinaryRepo = setLinuxBinaryRepo,
                     standAlone = standAlone,
-                    libPaths = paths[["packagePath"]], envir = envir, verbose = verbose)
+                    libPaths = paths[["packagePath"]], envir = envir, callingEnv = envirCur, verbose = verbose)
       # } else {
 
       # messageVerbose(yellow("skipping setupPackages because `options(spades.useRequire = FALSE)`"),
@@ -854,11 +894,11 @@ setupProject <- function(name, paths, modules, packages,
         terra::terraOptions(tempdir = paths$terraPath)
       }
       sideEffectsSUB <- setupSideEffects(name, sideEffectsSUB, paths, times, overwrite = isTRUE(overwrite),
-                                         envir = envir, verbose = verbose)
+                                         envir = envir, callingEnv = envirCur, verbose = verbose)
 
       # 2nd time
       opts <- setupOptions(name, optionsSUB, paths, times, overwrite = isTRUE(overwrite), envir = envir,
-                           useGit = useGit, updateRprofile = updateRprofile, verbose = verbose - 1)
+                           callingEnv = envirCur, useGit = useGit, updateRprofile = updateRprofile, verbose = verbose - 1)
       if (!is.null(opts$newOptions))
         opts <- mergeOpts(opts, optsFirst, verbose)
 
@@ -993,8 +1033,10 @@ setupProject <- function(name, paths, modules, packages,
     }
   }
   , message = function(m) {
-
+    # verbose = 0 shows only the key steps: each step's "setting up ..." line
+    level <- 1
     if (isTRUE(grepl(.txtSettingUp, m$message))) {
+      if (!grepl("done", m$message)) level <- 0
       if (grepl("done", m$message)) {
         m$message <- gsub("(done setting up)(.+)",
                           paste0("\\1", blue("\\2")), m$message)
@@ -1003,7 +1045,7 @@ setupProject <- function(name, paths, modules, packages,
                           paste0("\\1", blue("\\2"), yellow("\\3")), m$message)
       }
     }
-    messageVerbose(yellow(m$message), verbose = verbose, appendLF = FALSE)
+    messageVerbose(yellow(m$message), verbose = verbose, verboseLevel = level, appendLF = FALSE)
     invokeRestart("muffleMessage")
   }, warning = function(w) {
 
@@ -1072,7 +1114,9 @@ setupProject <- function(name, paths, modules, packages,
 #'                                                             `Restart = FALSE`\cr
 #' `packagePath`\tab `getOption("spades.packagePath",
 #'                                file.path(tools::R_user_dir("data"), name, "packages",
-#'                                          version$platform, substr(getRversion(), 1, 3)))`
+#'                                          version$platform, substr(getRversion(), 1, 3)))`;
+#'                            for a `projectPath` inside `tempdir()`, the same folders under
+#'                            `projectPath` instead
 #'                                                    \tab appends this path to `.libPaths(packagePath)`,
 #'                                                         unless `standAlone = TRUE`, in which case,
 #'                                                         it will set `.libPaths(packagePath,
@@ -1102,8 +1146,7 @@ setupProject <- function(name, paths, modules, packages,
 #' prj <- file.path(tempdir(), "setupPathsExample")
 #' # setupPaths() sets the working directory, .libPaths() and the path options
 #' paths <- setupPaths(paths = list(projectPath = prj,
-#'                                  packagePath = file.path(prj, "packages")),
-#'                     callingEnv = environment())
+#'                                  packagePath = file.path(prj, "packages")))
 #' paths$modulePath
 #' getOption("spades.outputPath")
 #' \dontshow{setwd(origDir)
@@ -1118,9 +1161,9 @@ setupProject <- function(name, paths, modules, packages,
 #' @inheritParams setupProject
 #' @param inProject A logical. If `TRUE`, then the current directory is
 #'  inside the `paths[["projectPath"]]`.
-#' @param callingEnv The environment from which the function was called. Defaults to `sys.frame(-2)`
-#'   which represents the case where the inner `setup*` functions are called inside
-#'   `setupProject`, which was called by a user.
+#' @param callingEnv The environment from which the function was called, used to
+#'   evaluate the arguments. Defaults to `parent.frame()`; `setupProject()` passes
+#'   its own frame.
 #' @param envir An environment within which to look for objects. If called alone,
 #' the function should use its own internal environment. If called from another
 #' function, e.g., `setupProject`, then the `envir` should be the internal
@@ -1130,7 +1173,7 @@ setupProject <- function(name, paths, modules, packages,
 setupPaths <- function(name, paths, inProject, standAlone = TRUE, libPaths = NULL,
                        updateRprofile = getOption("SpaDES.project.updateRprofile", interactive()),
                        Restart = getOption("SpaDES.project.Restart", FALSE),
-                       overwrite = FALSE, envir = parent.frame(), callingEnv = sys.frame(-2),
+                       overwrite = FALSE, envir = parent.frame(), callingEnv = parent.frame(),
                        useGit = getOption("SpaDES.project.useGit", FALSE),
                        verbose = getOption("Require.verbose", 1L), dots, defaultDots, ...) {
 
@@ -1167,7 +1210,14 @@ setupPaths <- function(name, paths, inProject, standAlone = TRUE, libPaths = NUL
   }
   #if (is.null(libPaths) || is.call(libPaths)) {
   if (is.null(paths[["packagePath"]])) {
-    paths[["packagePath"]] <- getOption("spades.packagePath", .libPathDefault(name))
+    # a throwaway project in tempdir() gets its library there too, so it goes with the
+    # session instead of staying in the user's R_user_dir()
+    projInTemp <- .inTempdir(paths[["projectPath"]])
+    paths[["packagePath"]] <- getOption(
+      "spades.packagePath",
+      if (projInTemp) file.path(paths[["projectPath"]], "packages", version$platform,
+                                substr(getRversion(), 1, 3))
+      else .libPathDefault(name))
   }
 
   defaultsSPO <- spadesProjectOptions() # uses projectPath
@@ -1313,7 +1363,7 @@ setupPaths <- function(name, paths, inProject, standAlone = TRUE, libPaths = NUL
   }
   do.call(setPaths, append(paths[spPaths], list(verbose = verbose)))
 
-  messageVerbose(yellow("  done setting up paths"), verbose = verbose, verboseLevel = 0)
+  messageVerbose(yellow("  done setting up paths"), verbose = verbose, verboseLevel = 1)
 
   paths <- paths[order(names(paths))]
   paths[[".previousLibPaths"]] <- prevLibPaths
@@ -1325,7 +1375,7 @@ setupPaths <- function(name, paths, inProject, standAlone = TRUE, libPaths = NUL
   if (needSetLibPaths) {
     if (!useGit %in% FALSE) {
       if (any(!loaded)) {
-        rlout <- readline("usethis package must be installed; install now? (y or n)")
+        rlout <- if (isInteractive()) readline("usethis package must be installed; install now? (y or n)") else "n"
         if (!identical(substr(tolower(rlout), start = 1, stop = 1), "n"))
           Require::Install("usethis")
         else
@@ -1397,7 +1447,7 @@ setupPaths <- function(name, paths, inProject, standAlone = TRUE, libPaths = NUL
 #'           options(setNames(vector("list", length(newOpts)), newOpts))
 #'           options(origOpts)}
 setupFunctions <- function(functions, name, sideEffects, paths, overwrite = FALSE,
-                           envir = parent.frame(), callingEnv = sys.frame(-2),
+                           envir = parent.frame(), callingEnv = parent.frame(),
                            verbose = getOption("Require.verbose", 1L),
                            dots, defaultDots, ...) {
 
@@ -1417,7 +1467,7 @@ setupFunctions <- function(functions, name, sideEffects, paths, overwrite = FALS
     isFuns <- vapply(functions, is.function, FUN.VALUE = logical(1))
     if (any(isFuns))
       list2env(functions[isFuns], envir = envir)
-    messageVerbose(yellow("  done setting up functions"), verbose = verbose, verboseLevel = 0)
+    messageVerbose(yellow("  done setting up functions"), verbose = verbose, verboseLevel = 1)
   }
 
 }
@@ -1429,12 +1479,12 @@ setupFunctions <- function(functions, name, sideEffects, paths, overwrite = FALS
 
 
 
-#' Run side-effect scripts (e.g., authentication, custom package options)
+#' @section `setupSideEffects()`:
+#' Run side-effect scripts (e.g., authentication, custom package options).
 #'
 #' Source the side-effect scripts or expressions supplied to [setupProject()];
 #' nothing is returned to the user.
 #'
-#' @details
 #' Most arguments in the family of `setup*` functions are run *sequentially*, even within
 #' the argument. Since most arguments take lists, the user can set values at a first
 #' value of a list, then use it in calculation of the 2nd value and so on. See
@@ -1447,19 +1497,18 @@ setupFunctions <- function(functions, name, sideEffects, paths, overwrite = FALS
 #'
 #' @inheritParams setupProject
 #' @inheritParams setupPaths
-#' @return
-#' `setupSideEffects` is run for its side effects (e.g., web authentication, custom package
+#' @return `setupSideEffects()`: `setupSideEffects` is run for its side effects (e.g., web authentication, custom package
 #' options that cannot use `base::options`), with deliberately nothing returned to user.
 #' This, like other parts of this function, attempts to prevent unwanted outcomes
 #' that occur when a user uses e.g., `source` without being very careful about
 #' what and where the objects are sourced to.
-#'
 #' @seealso [setupProject()] for the high-level wrapper, [setup_family] for an overview.
 #'
 #' @export
 #' @importFrom data.table data.table
+#' @rdname setup_family
 setupSideEffects <- function(name, sideEffects, paths, times, overwrite = FALSE,
-                             envir = parent.frame(), callingEnv = sys.frame(-2), verbose = getOption("Require.verbose", 1L),
+                             envir = parent.frame(), callingEnv = parent.frame(), verbose = getOption("Require.verbose", 1L),
                              dots, defaultDots, ...) {
   callerFrame <- parent.frame()
 
@@ -1485,23 +1534,23 @@ setupSideEffects <- function(name, sideEffects, paths, times, overwrite = FALSE,
     pathsSUB <- substitute(paths) # must do this in case the user passes e.g., `list(modulePath = paths$projectpath)`
     pathsSUB <- checkProjectPath(pathsSUB, name, envir = envirCur, envir2 = envir)
     paths <- setupPaths(paths = pathsSUB, # defaultDots = defaultDots,
-                        verbose = verbose - 2)
+                        callingEnv = callingEnv, verbose = verbose - 2)
 
     sideEffects <- parseFileLists(sideEffects, paths, namedList = FALSE,
                                   overwrite = isTRUE(overwrite), envir = envir, verbose = verbose - 1,
                                   rCodeFor = "sideEffects")
-    messageVerbose(yellow("  done setting up sideEffects"), verbose = verbose, verboseLevel = 0)
+    messageVerbose(yellow("  done setting up sideEffects"), verbose = verbose, verboseLevel = 1)
   }
 
 }
 
 
-#' Apply (and stage) project options
+#' @section `setupOptions()`:
+#' Apply (and stage) project options.
 #'
 #' Set the `options()` supplied to [setupProject()] and record the prior values
 #' so they can be restored.
 #'
-#' @details
 #' `setupOptions` can handle sequentially specified values, meaning a user can
 #' first create a list of default options, then a list of user-desired options that
 #' may or may not replace individual values. Thus final values will be based on the
@@ -1509,17 +1558,16 @@ setupSideEffects <- function(name, sideEffects, paths, times, overwrite = FALSE,
 #'
 #' @inheritParams setupProject
 #' @inheritParams setupPaths
-#' @return
-#' `setupOptions` is run for its side effects, namely, changes to the `options()`. The
+#' @return `setupOptions()`: `setupOptions` is run for its side effects, namely, changes to the `options()`. The
 #'   list of modified options will be added as an attribute (`attr(out, "projectOptions")`),
 #'   e.g., so they can be "unset" by user later.
-#'
 #' @seealso [setupProject()] for the high-level wrapper, [setup_family] for an overview.
 #'
 #' @export
 #' @importFrom data.table data.table
+#' @rdname setup_family
 setupOptions <- function(name, options, paths, times, overwrite = FALSE,
-                         envir = parent.frame(), callingEnv = sys.frame(-2),
+                         envir = parent.frame(), callingEnv = parent.frame(),
                          verbose = getOption("Require.verbose", 1L), dots, defaultDots,
                          useGit = getOption("SpaDES.project.useGit", FALSE),
                          updateRprofile = getOption("SpaDES.project.updateRprofile", interactive()),
@@ -1553,7 +1601,7 @@ setupOptions <- function(name, options, paths, times, overwrite = FALSE,
       pathsSUB <- checkProjectPath(pathsSUB, name, envir = envirCur, envir2 = envir)
       paths <- setupPaths(paths = pathsSUB, defaultDots = defaultDots,
                           updateRprofile = updateRprofile,
-                          useGit = useGit, verbose = verbose - 2)#, inProject = TRUE, standAlone = TRUE, libPaths,
+                          useGit = useGit, callingEnv = callingEnv, verbose = verbose - 2)#, inProject = TRUE, standAlone = TRUE, libPaths,
     }
 
     options <- parseFileLists(options, paths, overwrite = isTRUE(overwrite),
@@ -1582,7 +1630,7 @@ setupOptions <- function(name, options, paths, times, overwrite = FALSE,
         messageDF(updates, verbose = verbose)
       }
     }
-    messageVerbose(yellow("  done setting up options"), verbose = verbose, verboseLevel = 0)
+    messageVerbose(yellow("  done setting up options"), verbose = verbose, verboseLevel = 1)
   }
 
   if (isTRUE(getOption("spades.useRequireOverride"))) {
@@ -1759,12 +1807,12 @@ evalListElems <- function(l, envir, verbose = getOption("Require.verbose", 1L)) 
   l
 }
 
-#' Download (or git clone) SpaDES modules into the project's `modulePath`
+#' @section `setupModules()`:
+#' Download (or git clone) SpaDES modules into the project's `modulePath`.
 #'
 #' Materialise the modules requested in [setupProject()] beneath
 #' `paths[["modulePath"]]`, optionally as git submodules.
 #'
-#' @details
 #' `setupModules` will download all modules do not yet exist locally. The current
 #' test for "exists locally" is simply whether the directory exists. If a user
 #' wants to update the module, `overwrite = TRUE` must be set, or else the user can
@@ -1772,12 +1820,10 @@ evalListElems <- function(l, envir, verbose = getOption("Require.verbose", 1L)) 
 #'
 #' @inheritParams setupProject
 #' @inheritParams setupPaths
-#' @return
-#' `setupModules` is run for its side effects, i.e., downloads modules and puts them
+#' @return `setupModules()`: `setupModules` is run for its side effects, i.e., downloads modules and puts them
 #' into the `paths[["modulePath"]]`. It will return a named list, where the names are the
 #' full module names and the list elemen.ts are the R packages that the module
 #' depends on (`reqsPkgs`)
-#'
 #' @param gitUserName The GitHub account name. Used with git clone git@github.com:*gitHuserName*/name
 #' @param alreadyRun `NULL` (default), or the run already done that [setupProject()] read for
 #'   its own `alreadyRun` argument: `list(run = <ledger row>, modules = data.frame(module,
@@ -1792,8 +1838,9 @@ evalListElems <- function(l, envir, verbose = getOption("Require.verbose", 1L)) 
 #'
 #' @export
 #' @importFrom tools file_ext
+#' @rdname setup_family
 setupModules <- function(name, paths, modules, inProject, useGit = getOption("SpaDES.project.useGit", FALSE),
-                         overwrite = FALSE, envir = parent.frame(), callingEnv = sys.frame(-2),
+                         overwrite = FALSE, envir = parent.frame(), callingEnv = parent.frame(),
                          gitUserName,
                          verbose = getOption("Require.verbose", 1L), dots, defaultDots,
                          updateRprofile = getOption("SpaDES.project.updateRprofile", interactive()),
@@ -1815,7 +1862,7 @@ setupModules <- function(name, paths, modules, inProject, useGit = getOption("Sp
       pathsSUB <- substitute(paths) # must do this in case the user passes e.g., `list(modulePath = paths$projectpath)`
       pathsSUB <- checkProjectPath(pathsSUB, name, envir = envirCur, envir2 = envir)
       paths <- setupPaths(paths = pathsSUB, updateRprofile = updateRprofile, useGit = useGit,
-                          defaultDots = defaultDots)#, inProject = TRUE, standAlone = TRUE, libPaths,
+                          defaultDots = defaultDots, callingEnv = callingEnv)#, inProject = TRUE, standAlone = TRUE, libPaths,
     }
     if (missing(inProject))
       inProject <- isInProject(name, projectPath = paths[["projectPath"]])
@@ -1934,7 +1981,7 @@ setupModules <- function(name, paths, modules, inProject, useGit = getOption("Sp
             needsGitIdentity <- !any(nzchar(un)) || !any(nzchar(em))
           }
           if (needsGitIdentity) {
-            rl <- readline("Global git user.name/user.email not set. Edit ~/.gitconfig now ? (Y or N): ")
+            rl <- if (isInteractive()) readline("Global git user.name/user.email not set. Edit ~/.gitconfig now ? (Y or N): ") else "n"
             if (startsWith(tolower(rl), "y") ) {
               system(paste0("git config --global --edit "))
 
@@ -2194,7 +2241,7 @@ setupModules <- function(name, paths, modules, inProject, useGit = getOption("Sp
       stop("These modules could not be found: ", paste(modulesOrig[notFound], collapse = ", "),
            "\nDoes each one exist at that path on that branch?", call. = FALSE)
 
-    messageVerbose(yellow("  done setting up modules"), verbose = verbose, verboseLevel = 0)
+    messageVerbose(yellow("  done setting up modules"), verbose = verbose, verboseLevel = 1)
   }
   names(packages) <- modulesOrig
   if (!is.null(alreadyRun))
@@ -2204,12 +2251,12 @@ setupModules <- function(name, paths, modules, inProject, useGit = getOption("Sp
 }
 
 
-#' Install module + user-supplied R packages into the project library
+#' @section `setupPackages()`:
+#' Install module + user-supplied R packages into the project library.
 #'
 #' Combine the modules' `reqdPkgs` with the user-supplied `packages` and
 #' install all of them into `paths[["packagePath"]]` via `Require::Install()`.
 #'
-#' @details
 #' `setupPackages` will read the modules' metadata `reqdPkgs` element. It will combine
 #' these with any packages passed manually by the user to `packages`, and pass all
 #' these packages to `Require::Install(...)`.
@@ -2218,11 +2265,11 @@ setupModules <- function(name, paths, modules, inProject, useGit = getOption("Sp
 #' @inheritParams setupPaths
 #' @param modulePackages A named list, where names are the module names, and the elements
 #'   of the list are packages in a form that `Require::Require` accepts.
-#' @param verbose Numeric or logical indicating how verbose the function should be.
-#'   At `verbose >= 2`, the combined `reqdPkgs` are printed grouped by module. At
-#'   `verbose >= 3`, additionally the `dput()` of the exact package vector passed to
-#'   `Require::Require` is printed, which can be copy-pasted to reproduce the install
-#'   call. If not supplied, defaults to `getOption("Require.verbose")`.
+#' @param verbose Numeric. `-1` prints nothing, `0` only each step's
+#'   "setting up ..." line, `1` the normal messages. In `setupPackages()`, `2` also
+#'   prints the combined `reqdPkgs` grouped by module, and `3` the `dput()` of the
+#'   package vector passed to `Require::Require`, which can be copy-pasted to
+#'   reproduce the install call. Defaults to `getOption("Require.verbose")`.
 #'
 #' @section Skipping `Require`:
 #' When a call asks for the same package specs as an earlier successful call, and
@@ -2232,16 +2279,15 @@ setupModules <- function(name, paths, modules, inProject, useGit = getOption("Sp
 #' This needs `reproducible` and `qs2`. Turn it off with
 #' `options(SpaDES.project.skipIdenticalRequire = FALSE)`; the default is `TRUE`.
 #'
-#' @return
-#' `setupPackages` is run for its side effects, i.e., installing packages to
+#' @return `setupPackages()`: `setupPackages` is run for its side effects, i.e., installing packages to
 #' `paths[["packagePath"]]`.
-#'
 #' @seealso [setupProject()] for the high-level wrapper, [setup_family] for an overview.
 #'
 #' @export
+#' @rdname setup_family
 setupPackages <- function(packages, modulePackages = list(), require = list(), paths, libPaths,
                           setLinuxBinaryRepo = TRUE,
-                          standAlone, envir = parent.frame(), callingEnv = sys.frame(-2),
+                          standAlone, envir = parent.frame(), callingEnv = parent.frame(),
                           verbose = getOption("Require.verbose"),
                           dots, defaultDots, ...) {
 
@@ -2411,10 +2457,10 @@ setupPackages <- function(packages, modulePackages = list(), require = list(), p
           continue <- 0L
         }
       }
-      messageVerbose(yellow("  done setting up packages"), verbose = verbose, verboseLevel = 0)
+      messageVerbose(yellow("  done setting up packages"), verbose = verbose, verboseLevel = 1)
 
     } else {
-      messageVerbose(yellow("no packages to set up"), verbose = verbose, verboseLevel = 0)
+      messageVerbose(yellow("no packages to set up"), verbose = verbose, verboseLevel = 1)
     }
   } else {
     messageVerbose(yellow("skipping setupPackages because `options(spades.useRequire = FALSE)`"),
@@ -2442,7 +2488,8 @@ setupPackages <- function(packages, modulePackages = list(), require = list(), p
   invisible(NULL)
 }
 
-#' Prepare module parameter lists for `simInit()`
+#' @section `setupParams()`:
+#' Prepare module parameter lists for `simInit()`.
 #'
 #' Build the nested `params` list that [SpaDES.core::simInit()] consumes from
 #' the user-supplied `params` argument to [setupProject()].
@@ -2453,16 +2500,15 @@ setupPackages <- function(packages, modulePackages = list(), require = list(), p
 #'   argument or a `defaultDots` entry of [setupProject()], which sets it); then a
 #'   `.rep` the caller can see becomes `params$.globals$.rep` even when the default was
 #'   not bound. `FALSE` (default, for direct calls) only uses a `.rep` in `callingEnv`.
-#' @return
-#' `setupParams` prepares a named list of named lists, suitable to be passed to
+#' @return `setupParams()`: `setupParams` prepares a named list of named lists, suitable to be passed to
 #' the `params` argument of `simInit`.
-#'
 #' @seealso [setupProject()] for the high-level wrapper, [setup_family] for an overview.
 #'
 #' @export
 #' @importFrom data.table data.table
+#' @rdname setup_family
 setupParams <- function(name, params, paths, modules, times, options, overwrite = FALSE,
-                        envir = parent.frame(), callingEnv = sys.frame(-2),
+                        envir = parent.frame(), callingEnv = parent.frame(),
                         verbose = getOption("Require.verbose", 1L), dots, defaultDots,
                         repDeclared = FALSE, ...) {
 
@@ -2548,7 +2594,7 @@ setupParams <- function(name, params, paths, modules, times, options, overwrite 
       messageVerbose(blue("The following params were created: "), verbose = verbose, verboseLevel = 2)
       oo <- capture.output(params)
       messageVerbose(blue(paste(oo, collapse = "\n")), verboseLevel = 2, verbose = verbose)
-      messageVerbose(yellow("  done setting up params"), verbose = verbose, verboseLevel = 0)
+      messageVerbose(yellow("  done setting up params"), verbose = verbose, verboseLevel = 1)
     }
   }
 
@@ -3321,7 +3367,7 @@ messageWarnStop <- function(..., type = getOption("SpaDES.project.messageWarnSto
   type %in% c("message", "warning", "stop")
   msg <- paste0(...)
 
-  typeFun <- utils::getFromNamespace(type, "base")
+  typeFun <- switch(type, message = message, warning = warning, stop = stop)
   typeFunArgs <- list(
     msg,
     call. = FALSE
@@ -3337,40 +3383,45 @@ messageWarnStop <- function(..., type = getOption("SpaDES.project.messageWarnSto
 }
 
 
-#' Resolve a study area from a `studyArea` spec via `geodata::gadm()`
+#' @section `setupStudyArea()`:
+#' Resolve a study area from a `studyArea` spec via `geodata::gadm()`.
 #'
 #' Convenience wrapper that returns an `sf` polygon for the requested
 #' country / subregion using `geodata::gadm()`.
 #'
-#' @inheritParams setupProject
-#' @inheritParams setupPaths
-#'
-#' @details
 #' `setupStudyArea` calls `[geodata::gadm()]` to get an `sf` polygon or set of polygons
 #' of a country or a subdivision of a country. The user can pass a named `list` of character elements
 #' that match entries in the columns "NAME_1" and "NAME_2" of the `sf` object. If passing
 #' `NAME_2`, the user must pass `level = 2`. If passing `NAME_1` and `level = 2` all subdivision polygons under
 #' `NAME_1` will be returned, which can be useful to explore subdivision names.
 #' `setupStudyArea` only uses `inputPath` within its `paths` argument, which will
-#' be passed to `path` argument of `gadm`.
+#' be passed to `path` argument of `gadm`. Without `paths`, the files go to
+#' `getOption("spades.inputPath")`, or else to `tools::R_user_dir("SpaDES.project", "cache")`,
+#' so they are reused after R restarts.
 #'
 #' ```
 #' setupStudyArea(list(NAME_1 = "Alberta", "NAME_2" = "Division No. 17", level = 2))
 #' ```
 #'
-#' @return
-#' `setupStudyArea` will return an `sf` class object coming from `geodata::gadm`,
-#' with subregion specification as described in the `studyArea` argument.
+#' @inheritParams setupProject
+#' @inheritParams setupPaths
 #'
+#' @return `setupStudyArea()`: `setupStudyArea` will return an `sf` class object coming from `geodata::gadm`,
+#' with subregion specification as described in the `studyArea` argument.
 #' @seealso [setupProject()] for the high-level wrapper, [setup_family] for an overview.
 #'
 #' @export
 #' @importFrom rstudioapi getActiveProject getSourceEditorContext
+#' @rdname setup_family
 setupStudyArea <- function(studyArea, paths, envir = parent.frame(),
-                           callingEnv = sys.frame(-2), verbose = getOption("Require.verbose", 1L)) {
+                           callingEnv = parent.frame(), verbose = getOption("Require.verbose", 1L)) {
 
-  if (missing(paths))
-    paths <- list(inputPaths = ".")
+  if (missing(paths)) {
+    # a user folder, not tempdir(), so a boundary is not downloaded again after a restart
+    paths <- list(inputPath = getOption("spades.inputPath",
+                                        tools::R_user_dir("SpaDES.project", "cache")))
+    dir.create(paths$inputPath, recursive = TRUE, showWarnings = FALSE)
+  }
   # evalSUB(val = studyArea, valObjName = "paths", envir = envirCur, envir2 = envir)
   studyArea <- evalSUB(studyArea, valObjName = "studyArea", envir2 = envir, envir = callingEnv)
   if (is.call(studyArea)) {
@@ -3524,7 +3575,7 @@ setupRestart <- function(updateRprofile, paths, name, inProject,
                 message("specify path to the 'global' script (the one that has this setupProject call).")
                 message("Please provide name here of that file (e.g., global.R )")
                 message("(If it isn't saved, please save it now):")
-                Restart <- readline("")
+                Restart <- if (isInteractive()) readline("") else ""
                 if (!file.exists(Restart))
                   stop("That file does not exist. Please rerun, specifying the global file. This",
                        " will be copied to the new project folder.")
@@ -4036,7 +4087,7 @@ mergeOpts <- function(opts, optsFirst, verbose = getOption("Require.verbose", 1L
     a <- b[a, on = "optionName"]
   if (!is.null(a)) {
     if (NROW(a)) {
-      messageVerbose(yellow("  options changed:"), verbose = verbose, verboseLevel = 0)
+      messageVerbose(yellow("  options changed:"), verbose = verbose, verboseLevel = 1)
       if (!is.null(b)) {
         anyNew <- which(unlist(lapply(a$newValue, is.null)))
         if (length(anyNew)) {
@@ -4048,7 +4099,7 @@ mergeOpts <- function(opts, optsFirst, verbose = getOption("Require.verbose", 1L
       messageDF(a, verbose = verbose)
     }
   } else {
-    messageVerbose(yellow("  no options changed"), verbose = verbose, verboseLevel = 0)
+    messageVerbose(yellow("  no options changed"), verbose = verbose, verboseLevel = 1)
   }
 
   opts$updates <- a
@@ -4339,9 +4390,18 @@ extractModName <- function(modules) {
 #' For a given `name`, this will return the default library for packages.
 #'
 #' @param name A text string. When used in `setupProject`, this is the `projectName`
-#' @export
+#' @keywords internal
 #' @return
 #' A path where the packages will be installed.
+## Whether `path` is inside tempdir(). Both are compared as given and resolved: a path
+## that does not exist yet is not resolved, so on macOS (/var -> /private/var) or with
+## Windows short names (RUNNER~1) only the raw forms match.
+.inTempdir <- function(path) {
+  td <- tempdir()
+  isTRUE(fs::path_has_parent(path, td)) ||
+    isTRUE(fs::path_has_parent(normPath(path), normPath(td)))
+}
+
 .libPathDefault <- function(name) {
   pkgPth <- tools::R_user_dir(package = basename(name), which = "data")
   normalizePath(
@@ -4376,17 +4436,13 @@ simplifyModuleName <- function(modules) {
   modulesSimple
 }
 
-#' Parse a list of (possibly remote) R / config files
+#' @section `setupFiles()`:
+#' Parse a list of (possibly remote) R / config files.
 #'
 #' Convenience helper, intended primarily for interactive use, that parses
 #' each file (local path or `github.com` URL with `@branch` notation) into a
 #' named list.
 #'
-#' @inheritParams setupProject
-#' @inheritParams setupPaths
-#' @param files A vector or list of files to parse. These can be remote github.com files.
-#'
-#' @details
 #' `setupFiles` is a convenience function intended for interactive use to verify the files being parsed.
 #' This is similar to `parse`, but each element must be a named list or a named object, such as a function.
 #' It uses the same specification for \url{https://github.com}
@@ -4396,12 +4452,15 @@ simplifyModuleName <- function(modules) {
 #' setupFiles("PredictiveEcology/PredictiveEcology.org@main/tutos/castorExample/params.R")
 #' ```
 #'
-#' @return
-#' `setupFiles` a named list with each element that was parsed.
+#' @inheritParams setupProject
+#' @inheritParams setupPaths
+#' @param files A vector or list of files to parse. These can be remote github.com files.
 #'
+#' @return `setupFiles()`: `setupFiles` a named list with each element that was parsed.
 #' @seealso [setupProject()] for the high-level wrapper, [setup_family] for an overview.
 #'
 #' @export
+#' @rdname setup_family
 setupFiles <- function(files, paths, envir = parent.frame(), verbose = getOption("Require.verbose", 1L)) {
   messageVerbose(yellow(paste0(.txtSettingUp, " and parsing files ...")), verbose = verbose, verboseLevel = 0)
   envirCur = environment()
@@ -4811,7 +4870,7 @@ setupGitHub <- function(useGit, name, paths, verbose) {
     if (length(moduleFiles)) {
       messageVerbose("It seems there are already module files; to clone these from github, ",
                      "these need to be removed first. Would you like to remove these now? Y or N ")
-      removeModules <- readline()
+      removeModules <- if (isInteractive()) readline() else "n"
       if (startsWith(tolower(removeModules), "y"))
         unlink(paths$modulePath, recursive = TRUE)
       else
@@ -5156,6 +5215,7 @@ messageDirExistsButNotAGitFolder <- function(localPath) {
 }
 
 readLineYoNDelFolder <- function() {
+  if (!isInteractive()) return("n")
   substr(tolower(readline("Y(es) or N(o)? ")), start = 1, stop = 1)
 }
 
@@ -5234,6 +5294,8 @@ gitEvalWithGitConfigOnError <- function(expr, tryError, envir = parent.frame()) 
         message("Your git account is missing information; either quit",
                 "and set username and email in the git global config, or specify here:",
                 "What is your git username: ")
+        if (!isInteractive())
+          stop("Set user.name and user.email in your git config, then run this again.", call. = FALSE)
         un <- readline()
         em <- readline("What is your git email for github.com: ")
         usethis::use_git_config(user.name = un, user.email = em, scope = "project")

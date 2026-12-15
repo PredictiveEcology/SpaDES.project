@@ -197,3 +197,48 @@ test_that("setupGitHub init points HEAD at refs/heads/main (regression: default 
   expect_true(file.exists(head_file))
   expect_match(readLines(head_file), "refs/heads/main")
 })
+
+test_that("setup steps called directly default callingEnv to the caller's frame", {
+  # the old default, sys.frame(-2), pointed two frames up: never the caller, and
+  # an error at top level, where there is no such frame
+  seen <- NULL
+  local_mocked_bindings(evalDots = function(dots, dotsSUB, defaultDots, envir, callingEnv, ...) {
+    seen <<- callingEnv
+    stop("captured")
+  })
+  steps <- list(
+    setupPaths       = function() try(setupPaths(paths = list(), verbose = 0), silent = TRUE),
+    setupOptions     = function() try(setupOptions(options = list(), verbose = 0), silent = TRUE),
+    setupParams      = function() try(setupParams(params = list(), verbose = 0), silent = TRUE),
+    setupSideEffects = function() try(setupSideEffects(sideEffects = NULL, verbose = 0), silent = TRUE),
+    setupFunctions   = function() try(setupFunctions(functions = NULL, verbose = 0), silent = TRUE),
+    setupModules     = function() try(setupModules(modules = character(), verbose = 0), silent = TRUE),
+    setupPackages    = function() try(setupPackages(packages = character(), verbose = 0), silent = TRUE)
+  )
+  for (nm in names(steps)) {
+    seen <- NULL
+    caller <- steps[[nm]]
+    body(caller) <- call("{", body(caller), quote(environment()))
+    callerEnv <- caller()
+    expect_identical(seen, callerEnv, info = nm)
+  }
+})
+
+test_that("setup steps: verbose = -1 prints nothing, 0 only the step's header", {
+  times <- list(start = 0, end = 1)
+  withr::local_options(spades.testVerbose = NULL)
+  runParams <- function(v)
+    setupParams(params = list(.globals = list(.plotInitialTime = 0)), paths = list(),
+                modules = character(), times = times, verbose = v)
+  runOptions <- function(v)
+    setupOptions(options = list(spades.testVerbose = 1), paths = list(), times = times,
+                 verbose = v)
+  expect_no_message(runParams(-1))
+  expect_no_message(runOptions(-1))
+  mess <- capture_messages(runParams(0))
+  expect_length(mess, 1)
+  expect_match(mess, "setting up params")
+  mess <- capture_messages(runOptions(0))
+  expect_length(mess, 1)
+  expect_match(mess, "setting up options")
+})

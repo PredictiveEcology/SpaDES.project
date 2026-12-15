@@ -8,19 +8,14 @@ utils::globalVariables(c(
 
 #' Simple function to download a SpaDES module as GitHub repository
 #'
-#' @param modules Character vector of one or more github repositories as character strings that contain
-#'   SpaDES modules. These should be presented in the standard R way, with
-#'   `account/repository@branch`. If `account` is omitted, then `"PredictiveEcology` will
-#'   be assumed.
 #' @param overwrite A logical vector of same length (or length 1) \code{gitRepo}.
 #'   If \code{TRUE}, then the download will delete any
 #'   existing folder with the same name as the \code{repository}
 #'   provided in \code{gitRepo}
-#' @param modulePath A local path in which to place the full module, within
-#'   a subfolder ... i.e., the source code will be downloaded to here:
-#'   \code{file.path(modulePath, repository)}. If omitted, and `options(spades.modulePath)` is
-#'   set, it will use `getOption("spades.modulePath")`, otherwise it will use `"."`.
-#'
+#' @param modulePath Path to the folder that holds the modules, each in a
+#'   subfolder named after the module (`file.path(modulePath, <module name>)`).
+#'   Default `getOption("spades.modulePath")`, which [setupProject()] sets;
+#'   [getModule()] uses `"."` if that option is not set.
 #' @details
 #' A spec may end in `(HEAD)` (the latest of the branch) or `(>= x.y.z)`, as for packages in
 #' `Require`. A module already in `modulePath` is replaced only when `overwrite` says so: with
@@ -48,6 +43,15 @@ utils::globalVariables(c(
 #'   that are, or are not, available locally, and `notInRepository`, those in `failed` whose
 #'   GitHub repository downloaded without them.
 #'
+#' @examples
+#' \donttest{
+#' # downloads from GitHub
+#' modulePath <- file.path(tempdir(), "getModuleExample")
+#' got <- try(getModule("PredictiveEcology/Biomass_speciesFactorial@main",
+#'                      modulePath = modulePath, verbose = 0))
+#' dir(modulePath)
+#' unlink(modulePath, recursive = TRUE)
+#' }
 #' @export
 #' @seealso [getGithubFile]
 #' @include imports.R
@@ -56,6 +60,7 @@ utils::globalVariables(c(
 #' @importFrom Require checkPath extractPkgGitHub extractInequality extractVersionNumber
 #' @importFrom Require normPath trimVersionNumber
 #' @importFrom utils capture.output
+#' @inheritParams setupProject
 getModule <- function(modules, modulePath, overwrite = FALSE,
                       verbose = getOption("Require.verbose", 1L)) {
   out <- .getModuleNoChildren(modules, modulePath, overwrite = overwrite, verbose = verbose)
@@ -237,7 +242,8 @@ getModule <- function(modules, modulePath, overwrite = FALSE,
 #' @param gitRepoFile Character string that follows the convention
 #'   *GitAccount/GitRepo@Branch/File*, if @Branch is omitted, then it will be
 #'   assumed to be `master` or `main`.
-#' @param destDir A directory to put the file that is to be downloaded.
+#' @param destDir A directory to put the file that is to be downloaded. Defaults to
+#'   `getOption("spades.projectPath")`, or `tempdir()` if that is not set.
 #' @inheritParams getModule
 #' @seealso [getModule]
 #' @return The path of the downloaded (or already present) file, as a
@@ -248,7 +254,8 @@ getModule <- function(modules, modulePath, overwrite = FALSE,
 #' filename <- getGithubFile("PredictiveEcology/LandWeb@development/01b-options.R",
 #'                           destDir = Require::tempdir2())
 #' }
-getGithubFile <- function(gitRepoFile, overwrite = FALSE, destDir = ".",
+getGithubFile <- function(gitRepoFile, overwrite = FALSE,
+                          destDir = getOption("spades.projectPath", tempdir()),
                           verbose = getOption("Require.verbose")) {
   gitRepoFile <- .escapeSlashBranches(gitRepoFile, isFile = TRUE) # `@feature/x/file.R` -> `@feature%2Fx/file.R`
   gitRepo <- extractGitHubRepoFromFile(gitRepoFile)

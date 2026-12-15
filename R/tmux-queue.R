@@ -1,25 +1,6 @@
-#' Initialize a file-backed queue from a data.frame
-#' @description Mirrors `df` into a queue RDS and adds status columns:
-#' `status`, `claimed_by`, `started_at`, `finished_at`.
-#' @param df data.frame
-#' @param queue_path character path to `.rds`
-#' @return Invisibly returns `queue_path`.
-#' @export
-tmuxPrepareQueueFromDF <- function(df, queue_path) {
-  stopifnot(is.data.frame(df), is.character(queue_path), length(queue_path) == 1)
-  q <- cbind(
-    df,
-    status      = "PENDING",
-    claimed_by  = NA_character_,
-    started_at  = as.character(NA),
-    finished_at = as.character(NA)
-  )
-  .queue_write(q, queue_path)
-   invisible(queue_path)
-}
-#' Reconcile an existing file-backed queue with a freshly built `df`
+#' @section `tmuxReconcileQueueWithDF()`:
+#' Reconcile an existing file-backed queue with a freshly built `df`.
 #'
-#' @description
 #' [experimentTmux()] materialises the queue from `df` only when `queue_path`
 #' does not yet exist; an existing queue is authoritative, so a resumed run keeps
 #' its `DONE`/`RUNNING` state instead of restarting finished work. That rule is
@@ -34,19 +15,10 @@ tmuxPrepareQueueFromDF <- function(df, queue_path) {
 #' Rows are compared on the non-`meta_cols`, non-list columns -- the scenario
 #' fields. List columns (`.modules`, `.times`) are payload, not identity.
 #'
-#' @param df data.frame of runs, as passed to [experimentTmux()]. Its `status` column, if
-#'   any, is applied to the existing queue's matching rows, except `RUNNING` and `DONE` ones;
-#'   an empty value there sets a status of yours (e.g. `SKIP`) back to `PENDING`. See
-#'   [experimentStatus].
-#' @param queue_path Character path to the queue `.rds`.
-#' @param onExistingQueue What to do when `queue_path` already exists:
-#'   * `"resume"` (default) -- keep the existing queue; warn if `df` holds rows it
-#'     does not, naming them and saying how to act on them;
-#'   * `"append"` -- add those rows as `PENDING`, leaving existing rows and their
-#'     status untouched;
-#'   * `"rebuild"` -- discard the existing queue and start again from `df`.
-#' @return Invisibly, `queue_path`.
+#' @return `tmuxReconcileQueueWithDF()`: Invisibly, `queue_path`.
 #' @export
+#' @rdname tmux
+#' @inheritParams experimentTmux
 tmuxReconcileQueueWithDF <- function(df, queue_path,
                                      onExistingQueue = c("resume", "append", "rebuild")) {
   onExistingQueue <- match.arg(onExistingQueue)
