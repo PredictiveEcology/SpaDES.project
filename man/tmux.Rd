@@ -2,7 +2,6 @@
 % Please edit documentation in R/help-groups.R, R/tmux-queue.R, R/tmux.R
 \name{tmux}
 \alias{tmux}
-\alias{tmuxPrepareQueueFromDF}
 \alias{tmuxReconcileQueueWithDF}
 \alias{tmuxSetMouse}
 \alias{tmuxRunNextWorker}
@@ -11,12 +10,11 @@
 \alias{tmuxSetPaneTitle}
 \alias{tmuxListPanes}
 \alias{tmuxFindDuplicates}
+\alias{tmuxPrepareQueueFromDF}
 \alias{tmuxRefreshQueueStatus}
 \alias{tmuxActiveRunningPath}
 \title{Run experiment workers in tmux}
 \usage{
-tmuxPrepareQueueFromDF(df, queue_path)
-
 tmuxReconcileQueueWithDF(
   df,
   queue_path,
@@ -224,8 +222,6 @@ runName prefix; pass \code{NULL} to disable the filter.}
 \item{suffix}{Character. Suffix used in the path. Defaults to \code{queue_path}.}
 }
 \value{
-\code{tmuxPrepareQueueFromDF()}: Invisibly returns \code{queue_path}.
-
 \code{tmuxReconcileQueueWithDF()}: Invisibly, \code{queue_path}.
 
 \code{tmuxSetMouse()}: Invisibly returns \code{on}.
@@ -266,31 +262,6 @@ row per job; \code{\link[=tmuxPrepareQueueFromDF]{tmuxPrepareQueueFromDF()}} cre
 run them; \code{experimentTmux()} starts one such loop in each \code{tmux} pane. The
 other functions list, label and stop panes.
 }
-\section{\code{tmuxPrepareQueueFromDF()}}{
-
-Initialize a file-backed queue from a data.frame.
-
-Mirrors \code{df} into a queue RDS and adds status columns:
-\code{status}, \code{claimed_by}, \code{started_at}, \code{finished_at}.
-
-
-Initialize a file-backed queue from a data.frame (extended schema).
-
-Adds metadata columns used by workers:
-\itemize{
-\item status:       PENDING | RUNNING | DONE | FAILED
-\item claimed_by:   tmux pane id that claimed the row
-\item started_at:   "YYYY-MM-DD HH:MM:SS"
-\item finished_at:  "YYYY-MM-DD HH:MM:SS"
-\item DEoptimElapsedTime: numeric seconds (\verb{sum(diff(allIterations[allIterations < 20 minutes]))})
-\item machine_name: \code{Sys.info()[["nodename"]]}
-\item process_id:   Sys.getpid()
-\item pid_ns:       the worker's PID namespace (\code{.pidNs()}); a pid is only valid inside it
-\item heartbeat_at: latest timestamp (as character) detected by heartbeat
-\item heartbeat_iter: latest iteration number (integer) detected by heartbeat
-}
-}
-
 \section{\code{tmuxReconcileQueueWithDF()}}{
 
 Reconcile an existing file-backed queue with a freshly built \code{df}.
@@ -372,6 +343,25 @@ and \verb{<node>-<pid>-<runName>} title formats.  Old-style titles lacking
 this prefix are kept verbatim; a title is considered a duplicate only if
 its stripped form appears on 2+ panes, so two differently-formatted titles
 with the same tail still collapse correctly.
+}
+
+\section{\code{tmuxPrepareQueueFromDF()}}{
+
+Initialize a file-backed queue from a data.frame (extended schema).
+
+Adds metadata columns used by workers:
+\itemize{
+\item status:       PENDING | RUNNING | DONE | FAILED
+\item claimed_by:   tmux pane id that claimed the row
+\item started_at:   "YYYY-MM-DD HH:MM:SS"
+\item finished_at:  "YYYY-MM-DD HH:MM:SS"
+\item DEoptimElapsedTime: numeric seconds (\verb{sum(diff(allIterations[allIterations < 20 minutes]))})
+\item machine_name: \code{Sys.info()[["nodename"]]}
+\item process_id:   Sys.getpid()
+\item pid_ns:       the worker's PID namespace (\code{.pidNs()}); a pid is only valid inside it
+\item heartbeat_at: latest timestamp (as character) detected by heartbeat
+\item heartbeat_iter: latest iteration number (integer) detected by heartbeat
+}
 }
 
 \section{\code{tmuxRefreshQueueStatus()}}{

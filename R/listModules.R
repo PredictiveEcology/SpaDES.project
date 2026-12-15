@@ -178,7 +178,7 @@ listModules <- function(keywords, accounts, includeForks = FALSE,
 #' @export
 #' @inheritParams setupProject
 #' @inheritParams getModule
-moduleDependencies <- function(modules, modulePath = getOption("reproducible.modulePath", ".")) {
+moduleDependencies <- function(modules, modulePath = getOption("spades.modulePath", ".")) {
   if (is.list(modules))
     modsFlat <- unlist(modules)
   else

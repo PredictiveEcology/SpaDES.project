@@ -1,25 +1,3 @@
-#' @section `tmuxPrepareQueueFromDF()`:
-#' Initialize a file-backed queue from a data.frame.
-#'
-#' Mirrors `df` into a queue RDS and adds status columns:
-#' `status`, `claimed_by`, `started_at`, `finished_at`.
-#'
-#' @return `tmuxPrepareQueueFromDF()`: Invisibly returns `queue_path`.
-#' @export
-#' @rdname tmux
-#' @inheritParams experimentTmux
-tmuxPrepareQueueFromDF <- function(df, queue_path) {
-  stopifnot(is.data.frame(df), is.character(queue_path), length(queue_path) == 1)
-  q <- cbind(
-    df,
-    status      = "PENDING",
-    claimed_by  = NA_character_,
-    started_at  = as.character(NA),
-    finished_at = as.character(NA)
-  )
-  .queue_write(q, queue_path)
-   invisible(queue_path)
-}
 #' @section `tmuxReconcileQueueWithDF()`:
 #' Reconcile an existing file-backed queue with a freshly built `df`.
 #'

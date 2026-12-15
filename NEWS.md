@@ -1,6 +1,11 @@
 # SpaDES.project (development version)
 
 - `?SpaDES.project` is now a categorized overview of the exported functions, like `?SpaDES.core`.
+- `setupStudyArea()` without `paths` (so `plotSAs()`) downloads into `getOption("spades.inputPath")` or `tools::R_user_dir("SpaDES.project", "cache")`, not a `gadm` folder in the working directory (its default had a typo, `inputPaths`).
+- `setupPaths()`, `setupOptions()` and the other setup steps no longer error when called at top level; their `callingEnv` defaults to `parent.frame()` (was `sys.frame(-2)`).
+- The setup steps follow `verbose`: `-1` prints nothing, `0` only each step's "setting up ..." line, `1` also the "done" lines and the options changed.
+- `moduleDependencies()` defaults `modulePath` to `getOption("spades.modulePath")`, like the other module tools (was `reproducible.modulePath`).
+- `pkgload2()`, `setProjPkgDir()` and other internal helpers are no longer exported.
 - Setting up a remote worker machine (`experimentTmux(cores = )`, `experimentFuture()`) writes to `~/.Rprofile`, `~/.Renviron` and git's credential store there only with consent: `options(SpaDES.project.remoteHomeWrites = TRUE)`, or "y" when an interactive session asks.
 - `getGithubFile(destDir = )`, `makeDESCRIPTION(projectPath = )` and `makeDESCRIPTIONproject(projectPath = )` default to `getOption("spades.projectPath")`, or `tempdir()` if that is not set, instead of the working directory.
 - `setupPaths()` (so `setupProject()`) no longer errors with "invalid regular expression ... Invalid back reference" on Windows when a folder in the project path starts with a digit (`D:\temp\2026_...`). `outTar()` uses R's own tar on every platform, as it already did on Linux; on Windows, Rtools' tar could not open Windows paths, so the archive was empty.

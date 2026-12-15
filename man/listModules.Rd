@@ -19,10 +19,7 @@ listModules(
   verbose = getOption("Require.verbose", 1L)
 )
 
-moduleDependencies(
-  modules,
-  modulePath = getOption("reproducible.modulePath", ".")
-)
+moduleDependencies(modules, modulePath = getOption("spades.modulePath", "."))
 
 moduleDependenciesToGraph(md)
 

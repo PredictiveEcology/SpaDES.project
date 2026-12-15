@@ -23,7 +23,7 @@ setupSideEffects(
   times,
   overwrite = FALSE,
   envir = parent.frame(),
-  callingEnv = sys.frame(-2),
+  callingEnv = parent.frame(),
   verbose = getOption("Require.verbose", 1L),
   dots,
   defaultDots,
@@ -37,7 +37,7 @@ setupOptions(
   times,
   overwrite = FALSE,
   envir = parent.frame(),
-  callingEnv = sys.frame(-2),
+  callingEnv = parent.frame(),
   verbose = getOption("Require.verbose", 1L),
   dots,
   defaultDots,
@@ -54,7 +54,7 @@ setupModules(
   useGit = getOption("SpaDES.project.useGit", FALSE),
   overwrite = FALSE,
   envir = parent.frame(),
-  callingEnv = sys.frame(-2),
+  callingEnv = parent.frame(),
   gitUserName,
   verbose = getOption("Require.verbose", 1L),
   dots,
@@ -73,7 +73,7 @@ setupPackages(
   setLinuxBinaryRepo = TRUE,
   standAlone,
   envir = parent.frame(),
-  callingEnv = sys.frame(-2),
+  callingEnv = parent.frame(),
   verbose = getOption("Require.verbose"),
   dots,
   defaultDots,
@@ -89,7 +89,7 @@ setupParams(
   options,
   overwrite = FALSE,
   envir = parent.frame(),
-  callingEnv = sys.frame(-2),
+  callingEnv = parent.frame(),
   verbose = getOption("Require.verbose", 1L),
   dots,
   defaultDots,
@@ -101,7 +101,7 @@ setupStudyArea(
   studyArea,
   paths,
   envir = parent.frame(),
-  callingEnv = sys.frame(-2),
+  callingEnv = parent.frame(),
   verbose = getOption("Require.verbose", 1L)
 )
 
@@ -164,9 +164,9 @@ a user can just manually delete a file, then rerun. Default is
 \code{parent.frame()} which should be fine in most cases and user shouldn't need
 to set this}
 
-\item{callingEnv}{The environment from which the function was called. Defaults to \code{sys.frame(-2)}
-which represents the case where the inner \verb{setup*} functions are called inside
-\code{setupProject}, which was called by a user.}
+\item{callingEnv}{The environment from which the function was called, used to
+evaluate the arguments. Defaults to \code{parent.frame()}; \code{setupProject()} passes
+its own frame.}
 
 \item{verbose}{Numeric or logical indicating how verbose the function should be.
 At \code{verbose >= 2}, the combined \code{reqdPkgs} are printed grouped by module. At
@@ -487,7 +487,9 @@ that match entries in the columns "NAME_1" and "NAME_2" of the \code{sf} object.
 \code{NAME_2}, the user must pass \code{level = 2}. If passing \code{NAME_1} and \code{level = 2} all subdivision polygons under
 \code{NAME_1} will be returned, which can be useful to explore subdivision names.
 \code{setupStudyArea} only uses \code{inputPath} within its \code{paths} argument, which will
-be passed to \code{path} argument of \code{gadm}.
+be passed to \code{path} argument of \code{gadm}. Without \code{paths}, the files go to
+\code{getOption("spades.inputPath")}, or else to \code{tools::R_user_dir("SpaDES.project", "cache")},
+so they are reused after R restarts.
 
 \if{html}{\out{<div class="sourceCode">}}\preformatted{setupStudyArea(list(NAME_1 = "Alberta", "NAME_2" = "Division No. 17", level = 2))
 }\if{html}{\out{</div>}}
@@ -517,23 +519,21 @@ files as \code{setupProject}, i.e., using \code{@} for branch.
 prj <- file.path(tempdir(), "setupStepsExample")
 paths <- setupPaths(paths = list(projectPath = prj,
                                  packagePath = file.path(prj, "packages")),
-                    callingEnv = environment(), verbose = 0)
+                    verbose = 0)
 times <- list(start = 0, end = 10)
 
 # options: a named list, or files to source
 opts <- setupOptions(options = list(reproducible.useMemoise = TRUE),
-                     paths = paths, times = times, verbose = 0,
-                     callingEnv = environment())
+                     paths = paths, times = times, verbose = 0)
 
 # params can use the other setup objects, here times
 params <- setupParams(params = list(.globals = list(.plotInitialTime = times$start)),
                       paths = paths, modules = character(), times = times,
-                      verbose = 0, callingEnv = environment())
+                      verbose = 0)
 
 # side effects: code run for its effect, such as authentication
 setupSideEffects(sideEffects = quote(message("authenticate here")),
-                 paths = paths, times = times, verbose = 0,
-                 callingEnv = environment())
+                 paths = paths, times = times, verbose = 0)
 
 # a file of named lists, as a project's params.R would be
 f <- file.path(prj, "params.R")
@@ -543,10 +543,10 @@ setupFiles(f, paths = paths, verbose = 0)
 \donttest{
 # these download: modules from GitHub, packages from CRAN, and
 # study area boundaries from GADM
-mods <- try(setupModules(paths = paths, verbose = 0, callingEnv = environment(),
+mods <- try(setupModules(paths = paths, verbose = 0,
                          modules = "PredictiveEcology/Biomass_speciesFactorial@main"))
 sa <- try(setupStudyArea(list(country = "LIE", level = 1), paths = paths,
-                         verbose = 0, callingEnv = environment()))
+                         verbose = 0))
 # setupPackages(packages = "PredictiveEcology/reproducible", paths = paths)
 }
 

@@ -21,3 +21,20 @@ test_that("updateRprofile defaults to interactive(): no .Rprofile is written und
   withr::local_options(SpaDES.project.updateRprofile = TRUE)
   expect_true(eval(formals(setupProject)$updateRprofile))
 })
+
+test_that("setupStudyArea() without paths downloads into spades.inputPath or the user cache, not the working directory", {
+  seen <- NULL
+  local_mocked_bindings(getStudyArea = function(studyArea, paths, verbose) {
+    seen <<- paths
+    NULL
+  })
+  withr::local_envvar(R_USER_CACHE_DIR = withr::local_tempdir())
+  withr::local_options(reproducible.useCache = FALSE, spades.inputPath = NULL)
+  setupStudyArea(list(country = "LIE"), verbose = 0)
+  expect_identical(seen$inputPath, tools::R_user_dir("SpaDES.project", "cache"))
+  expect_true(dir.exists(seen$inputPath))
+  ip <- file.path(tempdir(), "saInputs")
+  withr::local_options(spades.inputPath = ip)
+  setupStudyArea(list(country = "LIE"), verbose = 0)
+  expect_identical(seen$inputPath, ip)
+})
