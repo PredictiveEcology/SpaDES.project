@@ -115,6 +115,7 @@
 #'   [outSave()], [outTar()], [outUpload()] \tab Save a `simList`, bundle it with its output files, and upload it.\cr
 #'   [outSaveTarUpload()] \tab All three in one call.\cr
 #'   [outList()], [outScenarios()], [outLedgerRow()] \tab What has been uploaded, and where.\cr
+#'   [queueUploadMissing()] \tab Queue rows whose output archive was never uploaded.\cr
 #'   [stageFilesForHPC()] \tab Copy the files a run used to an HPC system.\cr
 #' }
 #'

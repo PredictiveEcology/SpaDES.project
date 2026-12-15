@@ -35,6 +35,13 @@
 #' queueStatus(qf, "elf1")
 #' queueSkipForFits(NA, "elf1")   # no companion queue: NULL, do not skip
 #' unlink(qf)
+#'
+#' \dontrun{
+#' # needs a Google Drive sign-in: the queue's sheet and the upload folder
+#' queueUploadMissing(folder = "https://drive.google.com/drive/folders/<queue folder>",
+#'                    name = "longRuns",
+#'                    uploadFolder = "https://drive.google.com/drive/folders/<upload folder>")
+#' }
 #' @rdname queue-peek
 #' @export
 queueRows <- function(queueFile, key = ".ELFind") {

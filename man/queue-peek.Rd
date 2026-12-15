@@ -6,6 +6,7 @@
 \alias{queueWaitWhile}
 \alias{queueSkipForFits}
 \alias{queueRead}
+\alias{queueUploadMissing}
 \title{Read a running queue without claiming from it}
 \usage{
 queueRows(queueFile, key = ".ELFind")
@@ -17,6 +18,8 @@ queueWaitWhile(queueFile, id, status = "RUNNING", every = 300, key = ".ELFind")
 queueSkipForFits(fitQueue, id, key = ".ELFind")
 
 queueRead(folder, name, sheet = NULL, col_types = "c")
+
+queueUploadMissing(folder, name, uploadFolder, ...)
 }
 \arguments{
 \item{queueFile}{Path to the queue \code{.rds}.}
@@ -44,6 +47,11 @@ Ignored for local-RDS reads.}
 
 \item{col_types}{Column-types spec for \code{read_sheet()} (default \code{"c"}).
 Ignored for local-RDS reads.}
+
+\item{uploadFolder}{Google Drive folder URL or \code{dribble} of the uploaded
+output archives, as given to \code{\link[=outUpload]{outUpload()}}.}
+
+\item{...}{Passed to \code{\link[=queueRead]{queueRead()}} (\code{sheet}, \code{col_types}).}
 }
 \value{
 \code{queueRows()}: a \code{data.frame} with character columns \code{id} and \code{status},
@@ -54,6 +62,9 @@ invisibly. \code{queueSkipForFits()}: \code{NULL} (do not skip) or a string sayi
 the job should be skipped.
 
 \code{queueRead()}: A \code{data.table}. Pipe through \code{\link[=as_scenario]{as_scenario()}} for scenario records.
+
+\code{queueUploadMissing()}: the queue rows, as a \code{data.table}, whose
+archive is not in \code{uploadFolder}.
 }
 \description{
 Helpers for a job that looks at \emph{another} queue (or its own) while workers
@@ -108,6 +119,15 @@ effect, the non-meta column names are cached as the active scenario
 field set (see \code{\link[=scenarioFields]{scenarioFields()}}).
 }
 
+\section{\code{queueUploadMissing()}}{
+
+Queue rows whose output archive is not in the upload folder: the queue (read
+with \code{\link[=queueRead]{queueRead()}}) against the upload folder's \code{.tar.gz} files, matched on
+the archive name each row should have (see \code{\link[=as_tarname]{as_tarname()}}). The queue's
+\code{status} column is not used, so a row marked \code{DONE} whose upload failed is
+listed too.
+}
+
 \examples{
 qf <- file.path(tempdir(), "queue_peek.rds")
 tmuxPrepareQueueFromDF(data.frame(.ELFind = c("elf1", "elf2")), qf)
@@ -116,10 +136,19 @@ queueRows(qf)              # just each row's key and status
 queueStatus(qf, "elf1")
 queueSkipForFits(NA, "elf1")   # no companion queue: NULL, do not skip
 unlink(qf)
+
+\dontrun{
+# needs a Google Drive sign-in: the queue's sheet and the upload folder
+queueUploadMissing(folder = "https://drive.google.com/drive/folders/<queue folder>",
+                   name = "longRuns",
+                   uploadFolder = "https://drive.google.com/drive/folders/<upload folder>")
+}
 }
 \seealso{
 \code{\link[=queueRead]{queueRead()}} for a full snapshot of a queue in a Drive folder.
 
 \code{\link[=queueUploadMissing]{queueUploadMissing()}}, \code{\link[=outList]{outList()}}, \code{\link[=outScenarios]{outScenarios()}},
 \code{\link[=experimentFuture]{experimentFuture()}}, \code{\link[=experimentTmux]{experimentTmux()}}, \code{\link[=experimentSBATCH]{experimentSBATCH()}}
+
+\code{\link[=queueRead]{queueRead()}}, \code{\link[=outList]{outList()}}
 }

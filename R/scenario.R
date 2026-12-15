@@ -194,20 +194,21 @@ queueRead <- function(folder, name, sheet = NULL, col_types = "c") {
   q
 }
 
-#' Queue rows whose tarball is missing from the upload folder.
+#' @section `queueUploadMissing()`:
+#' Queue rows whose output archive is not in the upload folder: the queue (read
+#' with [queueRead()]) against the upload folder's `.tar.gz` files, matched on
+#' the archive name each row should have (see [as_tarname()]). The queue's
+#' `status` column is not used, so a row marked `DONE` whose upload failed is
+#' listed too.
 #'
-#' Anti-join of the driver queue against the upload folder's `.tar.gz`
-#' listing, keyed on rendered tarname (see [as_tarname()]). Independent
-#' of the queue's `status` column.
-#'
-#' @param folder       Folder URL of the *queue* (driver) Drive folder.
-#' @param name         Queue spreadsheet name within `folder`.
-#' @param uploadFolder Folder URL of the *upload* Drive folder.
-#' @param ...          Extra args forwarded to [queueRead()].
-#' @return Subset of the queue data.table for rows whose expected tarball
-#'   is not present in `uploadFolder`.
+#' @param uploadFolder Google Drive folder URL or `dribble` of the uploaded
+#'   output archives, as given to [outUpload()].
+#' @param ... Passed to [queueRead()] (`sheet`, `col_types`).
+#' @return `queueUploadMissing()`: the queue rows, as a `data.table`, whose
+#'   archive is not in `uploadFolder`.
 #' @seealso [queueRead()], [outList()]
-#' @keywords internal
+#' @export
+#' @rdname queue-peek
 queueUploadMissing <- function(folder, name, uploadFolder, ...) {
   q        <- queueRead(folder, name, ...)
   uploaded <- outList(uploadFolder)

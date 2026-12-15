@@ -138,6 +138,7 @@ A scenario names one run, and its output folder and archive name.
 \code{\link[=outSave]{outSave()}}, \code{\link[=outTar]{outTar()}}, \code{\link[=outUpload]{outUpload()}} \tab Save a \code{simList}, bundle it with its output files, and upload it.\cr
 \code{\link[=outSaveTarUpload]{outSaveTarUpload()}} \tab All three in one call.\cr
 \code{\link[=outList]{outList()}}, \code{\link[=outScenarios]{outScenarios()}}, \code{\link[=outLedgerRow]{outLedgerRow()}} \tab What has been uploaded, and where.\cr
+\code{\link[=queueUploadMissing]{queueUploadMissing()}} \tab Queue rows whose output archive was never uploaded.\cr
 \code{\link[=stageFilesForHPC]{stageFilesForHPC()}} \tab Copy the files a run used to an HPC system.\cr
 }
 }
