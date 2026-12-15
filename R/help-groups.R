@@ -111,6 +111,8 @@ NULL
 #' [plotChangeOverTime()] shows the change between two of its layers.
 #'
 #' @examples
+#' \donttest{
+#' # in \donttest because loading terra, leaflet and raster takes over 5 s
 #' if (requireNamespace("terra", quietly = TRUE) &&
 #'     requireNamespace("leaflet", quietly = TRUE)) {
 #'   # a small raster time series: three years of a 10 x 10 landscape
@@ -120,13 +122,10 @@ NULL
 #'   ts[] <- ts[] * runif(terra::ncell(ts))
 #'   names(ts) <- paste0("biomass_year", 2021:2023)
 #'
-#'   m1 <- plotTimeSeriesLeaflet(ts)  # one map, a slider over the years
 #'   m2 <- plotChangeOverTime(ts)     # last year minus first year
+#'   m1 <- plotTimeSeriesLeaflet(ts)  # one map, a slider over the years
 #'   # print m1 or m2 to see the map
-#' }
-#' \donttest{
-#' if (requireNamespace("terra", quietly = TRUE) &&
-#'     requireNamespace("leaflet", quietly = TRUE)) {
+#'
 #'   # a study area and template raster, as setupProject() returns them
 #'   sa <- terra::as.polygons(terra::ext(r), crs = "EPSG:4326")
 #'   m3 <- plotSAsLeaflet(list(studyArea = sa, rasterToMatch = ts[[1]]))
