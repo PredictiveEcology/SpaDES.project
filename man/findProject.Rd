@@ -5,17 +5,20 @@
 \alias{findProjectName}
 \title{Find the project root directory}
 \usage{
-findProjectPath()
+findProjectPath(path = getwd())
 
 findProjectName()
+}
+\arguments{
+\item{path}{The directory to search upward from. Defaults to \code{\link[=getwd]{getwd()}}.}
 }
 \value{
 \code{findProjectPath} returns an absolute path;
 \code{findProjectName} returns the basename of the path.
 }
 \description{
-Searches from current working directory for and Rstudio project file
-or git repository, falling back on using the current working directory.
+Searches upward from \code{path} for an Rstudio project file
+or git repository, falling back on \code{path} itself.
 }
 \examples{
 # the folder with an .Rproj file or .git above the working directory, else the working directory

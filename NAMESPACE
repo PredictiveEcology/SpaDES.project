@@ -165,7 +165,6 @@ importFrom(grDevices,colorRampPalette)
 importFrom(magick,image_read)
 importFrom(rprojroot,
   find_root,
-  from_wd,
   is_git_root,
   is_rstudio_project
 )

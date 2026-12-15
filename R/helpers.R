@@ -1,7 +1,9 @@
 #' Find the project root directory
 #'
-#' Searches from current working directory for and Rstudio project file
-#' or git repository, falling back on using the current working directory.
+#' Searches upward from `path` for an Rstudio project file
+#' or git repository, falling back on `path` itself.
+#'
+#' @param path The directory to search upward from. Defaults to [getwd()].
 #'
 #' @return `findProjectPath` returns an absolute path;
 #'         `findProjectName` returns the basename of the path.
@@ -12,10 +14,13 @@
 #' findProjectName()
 #'
 #' @export
-#' @importFrom rprojroot find_root from_wd is_git_root is_rstudio_project
+#' @importFrom rprojroot find_root is_git_root is_rstudio_project
 #' @rdname findProject
-findProjectPath <- function() {
-  find_root(is_rstudio_project | is_git_root | from_wd, path = getwd())
+findProjectPath <- function(path = getwd()) {
+  ## `from_wd` must not be one of the criteria: it matches the starting
+  ## directory, so the search would stop there. The fallback is the tryCatch.
+  tryCatch(find_root(is_rstudio_project | is_git_root, path = path),
+           error = function(e) path)
 }
 
 #' @export
