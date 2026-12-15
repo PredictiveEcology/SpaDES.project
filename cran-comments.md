@@ -34,15 +34,16 @@ working directory, options) are the purpose of the function, are listed in
   `.libPaths()`, options and the working directory.
 * Examples that need the internet are in `\donttest{}`; tests that need it use
   `skip_on_cran()`. The plotting example (`?plotting`) is all in `\donttest{}`;
-  most of its time is loading 'terra', 'leaflet' and 'raster', plus a small
-  boundary download.
-* `\dontrun{}` is kept on 9 pages whose code cannot run on a check machine: it
-  needs a 'tmux' server (`experimentTmux()`, `?tmux`, `?statusCalculate_family`),
+  its time is mostly loading 'terra', 'leaflet' and 'raster'.
+* `\dontrun{}` is kept on 10 pages whose code cannot run on a check machine, or
+  not in reasonable time: it needs a 'tmux' server (`experimentTmux()`, `?tmux`, `?statusCalculate_family`),
   a 'Slurm' cluster (`experimentSBATCH()`, `experimentGroups`), long-running
   background R workers, optionally on other machines over 'ssh'
   (`experimentFuture()`, `?experimentHelpers`), or a Google sign-in to read a
-  job queue or upload to Drive (`scenario_family`, `?queue-peek`). Every other
-  example runs, some in `\donttest{}`.
+  job queue or upload to Drive (`scenario_family`, `?queue-peek`), or a
+  download from the GADM server, which took up to 10 minutes to send a 241 KB
+  file in our checks (`plotSAs()`, on `?plotting`). Every other example runs,
+  some in `\donttest{}`.
 * 8 exported pages have no example: the package overview, the `simLists` class
   and its methods, two overview pages (`experiment_family`, `experimentStatus`)
   that link to pages with examples, and `tmuxMirrorQueueToSheets()`, which needs
