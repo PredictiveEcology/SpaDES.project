@@ -22,26 +22,39 @@ the options the modules need. These changes to the session (`.libPaths()`,
 working directory, options) are the purpose of the function, are listed in
 `?setupProject` under "Side effects", and `teardownProject()` reverses them.
 
-* The project library defaults to `tools::R_user_dir(<project>, "data")`.
+* `projectPath` defaults to the working directory, because a project script is
+  normally run from its project folder; this is the standard use of the package.
+  Examples, vignettes and tests pass a folder under `tempdir()`.
+* The project library defaults to `tools::R_user_dir(<project>, "data")`, or to a
+  folder under `projectPath` when the project is inside `tempdir()`. Two caches
+  use `tools::R_user_dir("SpaDES.project", "cache")` so they survive a restart:
+  study-area boundaries downloaded by `setupStudyArea()`, and module lists from
+  `listModules()`.
 * Examples, vignettes and tests write only under `tempdir()` and restore
   `.libPaths()`, options and the working directory.
 * Examples that need the internet are in `\donttest{}`; tests that need it use
-  `skip_on_cran()`.
-* `\dontrun{}` is kept on 7 pages whose code cannot run on a check machine:
-  `experimentTmux()` (needs a 'tmux' server), `experimentSBATCH()` and
-  `experimentGroups` (submit jobs to a 'Slurm' cluster), `experimentFuture()` and
-  `experimentFutureList()` (start long-running background R workers, optionally on
-  other machines over 'ssh'), `tmuxRefreshQueueStatus()` (inspects live 'tmux'
-  panes), and `scenario_family` (reads a job queue from a Google Sheet, which
-  needs sign-in). Every other example runs, some in `\donttest{}`.
-* About 60 exported pages have no example. They are the parts of the job-queue
-  system above (launching, monitoring and killing workers; uploading, indexing
-  and downloading run archives on Google Drive) and the inner `setup*()` steps
-  that `setupProject()` calls. An example for these would need a cluster, 'tmux'
-  or a Google account. `setupProject()`, `setupFunctions()`, `setupPaths()` and
-  the path, scenario and metadata helpers have runnable examples.
+  `skip_on_cran()`. The plotting example (`?plotting`) is all in `\donttest{}`;
+  most of its time is loading 'terra', 'leaflet' and 'raster', plus a small
+  boundary download.
+* `\dontrun{}` is kept on 9 pages whose code cannot run on a check machine: it
+  needs a 'tmux' server (`experimentTmux()`, `?tmux`, `?statusCalculate_family`),
+  a 'Slurm' cluster (`experimentSBATCH()`, `experimentGroups`), long-running
+  background R workers, optionally on other machines over 'ssh'
+  (`experimentFuture()`, `?experimentHelpers`), or a Google sign-in to read a
+  job queue or upload to Drive (`scenario_family`, `?queue-peek`). Every other
+  example runs, some in `\donttest{}`.
+* 8 exported pages have no example: the package overview, the `simLists` class
+  and its methods, two overview pages (`experiment_family`, `experimentStatus`)
+  that link to pages with examples, and `tmuxMirrorQueueToSheets()`, which needs
+  a Google sign-in.
+* `utils::getFromNamespace()` is used for 10 internal functions of 'Require' and
+  one of 'SpaDES.core' (`.fillInSimInit`). Both packages have the same
+  maintainer as SpaDES.project, and these functions are kept in step with it.
 * No code runs `sudo`. For a remote worker host, the package checks which system
   libraries are missing and prints the `apt-get` command for the user to run.
+  It writes to `~/.Rprofile`, `~/.Renviron` or git's credential store on that
+  host only with consent: `options(SpaDES.project.remoteHomeWrites = TRUE)`, or
+  "y" when an interactive session asks.
 * `utils::installed.packages()` is used twice, each time restricted to the
   project's own libraries (`lib.loc`), because the full dependency database is
   needed: `tools::package_dependencies(db = )` to close a package set under its
