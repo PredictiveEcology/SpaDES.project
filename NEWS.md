@@ -4,6 +4,8 @@
 - `setupStudyArea()` without `paths` (so `plotSAs()`) downloads into `getOption("spades.inputPath")` or `tools::R_user_dir("SpaDES.project", "cache")`, not a `gadm` folder in the working directory (its default had a typo, `inputPaths`).
 - `setupPaths()`, `setupOptions()` and the other setup steps no longer error when called at top level; their `callingEnv` defaults to `parent.frame()` (was `sys.frame(-2)`).
 - The setup steps follow `verbose`: `-1` prints nothing, `0` only each step's "setting up ..." line, `1` also the "done" lines and the options changed.
+- `experimentTmux()` outside tmux runs all the queue's jobs one after another in the calling R session and returns; it used to quit that session after the first job (`pane_mode = "killAndNewPane"`), and changed its working directory and `.libPaths()`.
+- `setupProject()` and `setupPaths()` with a `projectPath` inside `tempdir()` and no `packagePath` put the package library under `projectPath`, not in `tools::R_user_dir(<name>, "data")`, so a throwaway project leaves no library behind.
 - `moduleDependencies()` defaults `modulePath` to `getOption("spades.modulePath")`, like the other module tools (was `reproducible.modulePath`).
 - `pkgload2()`, `setProjPkgDir()` and 10 other internal helpers are no longer exported. `queueUploadMissing()` stays exported and now has a help page.
 - Setting up a remote worker machine (`experimentTmux(cores = )`, `experimentFuture()`) writes to `~/.Rprofile`, `~/.Renviron` and git's credential store there only with consent: `options(SpaDES.project.remoteHomeWrites = TRUE)`, or "y" when an interactive session asks.

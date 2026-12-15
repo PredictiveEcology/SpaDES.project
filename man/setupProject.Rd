@@ -568,7 +568,8 @@ session and writes files, and it does not undo these on exit:
 \itemize{
 \item the working directory is set to \code{paths$projectPath} (default: the current one);
 \item \code{.libPaths()} is set to \code{paths$packagePath}, by default a folder under
-\verb{tools::R_user_dir(<project name>, "data")}, and the packages the project and its
+\verb{tools::R_user_dir(<project name>, "data")} (under \code{projectPath} when that is
+inside \code{tempdir()}), and the packages the project and its
 modules need are installed there;
 \item the options given in \code{options}, and the \code{spades.*Path} options, are set;
 \item the project folders (\code{modules}, \code{inputs}, \code{outputs}, \code{cache}, ...) are created

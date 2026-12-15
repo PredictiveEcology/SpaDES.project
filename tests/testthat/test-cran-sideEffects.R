@@ -38,3 +38,19 @@ test_that("setupStudyArea() without paths downloads into spades.inputPath or the
   setupStudyArea(list(country = "LIE"), verbose = 0)
   expect_identical(seen$inputPath, ip)
 })
+
+test_that("a project in tempdir() gets its package library there, not in the user's R_user_dir()", {
+  setupTest()
+  nm <- "spadesProjectTempLibTest"
+  userLib <- tools::R_user_dir(nm, "data")
+  if (!dir.exists(userLib)) withr::defer(unlink(userLib, recursive = TRUE))
+  prj <- file.path(withr::local_tempdir(), nm)
+  withr::local_dir(tempdir())
+  withr::local_libpaths(.libPaths())
+  withr::local_options(spades.packagePath = NULL, spades.useRequire = FALSE)
+  local_mocked_bindings(setupSpaDES.ProjectDeps = function(...) invisible(NULL))
+  paths <- suppressWarnings(setupPaths(paths = list(projectPath = prj), Restart = FALSE,
+                                       updateRprofile = FALSE, verbose = -2))
+  expect_true(fs::path_has_parent(normPath(paths$packagePath), normPath(prj)))
+  expect_false(dir.exists(userLib))
+})

@@ -738,7 +738,9 @@ tmuxSetMouse <- function(on = TRUE) {
 #'   the same R session. `"killAndNewPane"` runs one job, opens a fresh pane to
 #'   take over, and closes its own, so no memory carries over between jobs.
 #'   Default `"killAndNewPane"` in `experimentTmux()` and `"reuse"` in
-#'   `tmuxRunWorkerLoop()`.
+#'   `tmuxRunWorkerLoop()`. Outside tmux, `experimentTmux()` runs the jobs one
+#'   after another in the calling R session, as `"reuse"`, and returns when the
+#'   queue is empty.
 #' @param cores `NULL` (default) for workers on this machine, or a character
 #'   vector of machine names reachable by passwordless SSH (`"localhost"` for
 #'   this one), recycled to `n_workers`. Each remote machine is first set up to
@@ -1595,24 +1597,23 @@ experimentTmux <- function(df,
       stop(sprintf("Expected %d new worker panes, found %d.", n_workers, length(worker_ids)))
 
   } else {
-    # Not inside tmux: run first job inline in this R session.
+    # Not inside tmux: run the queue's jobs one after another in this R session. Call the
+    # loop itself, not the worker script: that script is written for a fresh R, and would
+    # quit() this session (killAndNewPane) and change its working directory, .libPaths()
+    # and R_PROFILE_USER.
     worker_ids <- NA_character_
-    message("Not inside a tmux session; running first job sequentially in this R session.",
-             call. = FALSE)
-    pre_sleep <- 0
-    payload <- .build_worker_r_expr(
-      queue_path = queue_path, global_path = global_path,
-      on_interrupt = on_interrupt, on_error = on_error, runNameLabel = runNameLabel,
-      activeRunningPath = activeRunningPath, ss_id = ss_id,
-      pane_mode = pane_mode, email = email,
-      cache_path = .normalizeCachePath(cache_path),
-      dots_path = if (file.exists(dots_path)) dots_path else NULL,
-      lib_path = .libPaths(), dev_library = dev_library, n_workers_on_host = workersOnHost[1L]
-    )
-    code <- sprintf("Sys.sleep(%s); %s", pre_sleep, payload)
-    message("running:\n")
-    message(code)
-    eval(parse(text = code))
+    message("Not inside a tmux session; running the queue's jobs one after another ",
+            "in this R session.")
+    # as the worker script does: the extra objects go where global.R is sourced
+    if (file.exists(dots_path)) list2env(readRDS(dots_path), envir = .GlobalEnv)
+    owd <- setwd(dirname(normalizePath(queue_path, mustWork = FALSE)))
+    on.exit(setwd(owd), add = TRUE)
+    tmuxRunWorkerLoop(queue_path = queue_path, global_path = global_path,
+                      on_interrupt = on_interrupt, on_error = on_error,
+                      runNameLabel = runNameLabel, activeRunningPath = activeRunningPath,
+                      ss_id = ss_id, pane_mode = "reuse", email = email,
+                      cache_path = .normalizeCachePath(cache_path),
+                      snapshot_library = FALSE, n_workers_on_host = workersOnHost[1L])
   }
 
   invisible(worker_ids)

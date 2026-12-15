@@ -577,7 +577,8 @@ NULL
 #' \itemize{
 #'   \item the working directory is set to `paths$projectPath` (default: the current one);
 #'   \item `.libPaths()` is set to `paths$packagePath`, by default a folder under
-#'     `tools::R_user_dir(<project name>, "data")`, and the packages the project and its
+#'     `tools::R_user_dir(<project name>, "data")` (under `projectPath` when that is
+#'     inside `tempdir()`), and the packages the project and its
 #'     modules need are installed there;
 #'   \item the options given in `options`, and the `spades.*Path` options, are set;
 #'   \item the project folders (`modules`, `inputs`, `outputs`, `cache`, ...) are created
@@ -1113,7 +1114,9 @@ setupProject <- function(name, paths, modules, packages,
 #'                                                             `Restart = FALSE`\cr
 #' `packagePath`\tab `getOption("spades.packagePath",
 #'                                file.path(tools::R_user_dir("data"), name, "packages",
-#'                                          version$platform, substr(getRversion(), 1, 3)))`
+#'                                          version$platform, substr(getRversion(), 1, 3)))`;
+#'                            for a `projectPath` inside `tempdir()`, the same folders under
+#'                            `projectPath` instead
 #'                                                    \tab appends this path to `.libPaths(packagePath)`,
 #'                                                         unless `standAlone = TRUE`, in which case,
 #'                                                         it will set `.libPaths(packagePath,
@@ -1207,7 +1210,14 @@ setupPaths <- function(name, paths, inProject, standAlone = TRUE, libPaths = NUL
   }
   #if (is.null(libPaths) || is.call(libPaths)) {
   if (is.null(paths[["packagePath"]])) {
-    paths[["packagePath"]] <- getOption("spades.packagePath", .libPathDefault(name))
+    # a throwaway project in tempdir() gets its library there too, so it goes with the
+    # session instead of staying in the user's R_user_dir()
+    projInTemp <- isTRUE(fs::path_has_parent(normPath(paths[["projectPath"]]), normPath(tempdir())))
+    paths[["packagePath"]] <- getOption(
+      "spades.packagePath",
+      if (projInTemp) file.path(paths[["projectPath"]], "packages", version$platform,
+                                substr(getRversion(), 1, 3))
+      else .libPathDefault(name))
   }
 
   defaultsSPO <- spadesProjectOptions() # uses projectPath

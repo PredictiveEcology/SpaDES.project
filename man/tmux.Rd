@@ -166,7 +166,9 @@ except \code{"continue"} in \code{experimentSBATCH()}, where no one is at a prom
 the same R session. \code{"killAndNewPane"} runs one job, opens a fresh pane to
 take over, and closes its own, so no memory carries over between jobs.
 Default \code{"killAndNewPane"} in \code{experimentTmux()} and \code{"reuse"} in
-\code{tmuxRunWorkerLoop()}.}
+\code{tmuxRunWorkerLoop()}. Outside tmux, \code{experimentTmux()} runs the jobs one
+after another in the calling R session, as \code{"reuse"}, and returns when the
+queue is empty.}
 
 \item{email}{Optional e-mail address of the Google account for gargle OAuth,
 used with \code{ss_id}. It is passed on to the workers.}

@@ -117,7 +117,9 @@ except \code{"continue"} in \code{experimentSBATCH()}, where no one is at a prom
 the same R session. \code{"killAndNewPane"} runs one job, opens a fresh pane to
 take over, and closes its own, so no memory carries over between jobs.
 Default \code{"killAndNewPane"} in \code{experimentTmux()} and \code{"reuse"} in
-\code{tmuxRunWorkerLoop()}.}
+\code{tmuxRunWorkerLoop()}. Outside tmux, \code{experimentTmux()} runs the jobs one
+after another in the calling R session, as \code{"reuse"}, and returns when the
+queue is empty.}
 
 \item{ss_id}{Optional Google Sheet (or Drive folder) ID. When given, the
 queue is kept in sync with that sheet, so its status can be watched there
