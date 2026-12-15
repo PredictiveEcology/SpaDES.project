@@ -84,5 +84,5 @@ test_that("every launcher's worker path passes the per-host worker count to tmux
     src <- paste(deparse(getFromNamespace(fn, "SpaDES.project")), collapse = "\n")
     expect_match(src, "n_workers_on_host", fixed = TRUE, info = fn)
   }
-  expect_true("n_workers_on_host" %in% names(formals(SpaDES.project::runWorkerLoopFuture)))
+  expect_true("n_workers_on_host" %in% names(formals(runWorkerLoopFuture)))
 })

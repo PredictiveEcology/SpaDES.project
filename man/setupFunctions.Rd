@@ -11,7 +11,7 @@ setupFunctions(
   paths,
   overwrite = FALSE,
   envir = parent.frame(),
-  callingEnv = sys.frame(-2),
+  callingEnv = parent.frame(),
   verbose = getOption("Require.verbose", 1L),
   dots,
   defaultDots,
@@ -63,9 +63,9 @@ a user can just manually delete a file, then rerun. Default is
 \code{parent.frame()} which should be fine in most cases and user shouldn't need
 to set this}
 
-\item{callingEnv}{The environment from which the function was called. Defaults to \code{sys.frame(-2)}
-which represents the case where the inner \verb{setup*} functions are called inside
-\code{setupProject}, which was called by a user.}
+\item{callingEnv}{The environment from which the function was called, used to
+evaluate the arguments. Defaults to \code{parent.frame()}; \code{setupProject()} passes
+its own frame.}
 
 \item{verbose}{Numeric or logical indicating how verbose should the function
 be. If -1 or -2, then as little verbosity as possible. If 0 or FALSE,

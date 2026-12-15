@@ -10,11 +10,12 @@ pathBuild(..., pre = "outputs", withFieldLabel = .scenario_env$withFieldLabel)
 \item{...}{Either a single named-list / scenario, or named/positional
 field/value pairs.}
 
-\item{pre}{Path prefix (default \code{"outputs"}).}
+\item{pre}{Path prefix: the first folder of every scenario path, which
+\code{pathParse()} strips. Default \code{"outputs"}.}
 
-\item{withFieldLabel}{Character vector of field names whose segment
-should carry a \code{paste0(label, value)} prefix. Defaults to the
-registered value (see \code{\link[=register_scenario_format]{register_scenario_format()}}).}
+\item{withFieldLabel}{Character vector of field names whose path segment
+carries the field's label before its value (\code{paste0(label, value)}, e.g.
+\code{.rep5}). Default: the value set with \code{\link[=register_scenario_format]{register_scenario_format()}}.}
 }
 \value{
 Character scalar.

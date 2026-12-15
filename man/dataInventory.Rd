@@ -13,9 +13,18 @@ dataInventory(
 )
 }
 \arguments{
-\item{modules}{Character vector of module names, as returned by \code{\link[=setupProject]{setupProject()}}
-(\code{"owner/repo@ref"} is reduced to the module name). The children of a parent module
-(its \code{childModules}) are included.}
+\item{modules}{Character vector of modules (\code{moduleDependencies()} also takes
+a named list of them). A module is given by its name
+(\code{"Biomass_core"}), which is also the name of its folder in \code{modulePath}.
+Functions that download modules (\code{\link[=setupProject]{setupProject()}}, \code{\link[=setupModules]{setupModules()}},
+\code{\link[=getModule]{getModule()}}) also take a GitHub repository with an optional branch,
+\code{"account/repository@branch"} (e.g.
+\code{"PredictiveEcology/Biomass_core@development"}; the account defaults to
+\code{PredictiveEcology}), a \verb{https://github.com/.../<repo>.git@branch} clone
+URL, or a \code{raw.githubusercontent.com} URL of the module's main file or
+folder; the other functions use only the module name. If the whole project
+is a git repository, \code{setupProject()} does not download modules again and
+leaves their git state to the user.}
 
 \item{paths}{The \code{paths} list returned by \code{\link[=setupProject]{setupProject()}} (its \code{modulePath} is used),
 or the module path itself as a character vector.}

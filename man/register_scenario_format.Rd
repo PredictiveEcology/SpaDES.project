@@ -40,3 +40,14 @@ Override signature contract:
 \code{...} args (one per field) plus \code{pre}; returns a path string.
 \code{parse(path, pre = "outputs")} --- returns a named list of fields.
 }
+\examples{
+old <- register_scenario_format()       # see what is registered now
+# put ".rep" and ".SSP" values after their names in paths: .rep5, .SSP370
+register_scenario_format(withFieldLabel = c(".rep", ".SSP"))
+as_path(scenario(.ELF = "6.5", .SSP = 370, .rep = 5))
+# a project's own path builder
+register_scenario_format(build = function(..., pre = "outputs")
+  file.path(pre, paste(unlist(list(...)), collapse = "_")))
+as_path(scenario(.ELF = "6.5", .SSP = 370, .rep = 5))
+do.call(register_scenario_format, old) # back to what it was
+}

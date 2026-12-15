@@ -63,7 +63,7 @@ as.data.table.simLists <- function(x, keep.rownames = FALSE, ...,
   envir <- SpaDES.core::envir
   outputs <- SpaDES.core::outputs
   end <- SpaDES.core::end
-  .fileExtensions <- getFromNamespace(".fileExtensions", "SpaDES.core")
+  .fileExtensions <- SpaDES.core::.fileExtensions
 
   objs <- ls(x)
   names(objs) <- objs

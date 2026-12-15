@@ -31,3 +31,4 @@ A is a dependency of B which is a dependency of C.
 If a change happens in C, then pkgload::load_all will only be called on C.
 If a change happens in A, then pkgload::load_all will be called on A, then B, then C.
 }
+\keyword{internal}

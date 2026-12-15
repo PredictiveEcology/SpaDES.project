@@ -12,15 +12,23 @@ getModule(
 )
 }
 \arguments{
-\item{modules}{Character vector of one or more github repositories as character strings that contain
-SpaDES modules. These should be presented in the standard R way, with
-\code{account/repository@branch}. If \code{account} is omitted, then \verb{"PredictiveEcology} will
-be assumed.}
+\item{modules}{Character vector of modules (\code{moduleDependencies()} also takes
+a named list of them). A module is given by its name
+(\code{"Biomass_core"}), which is also the name of its folder in \code{modulePath}.
+Functions that download modules (\code{\link[=setupProject]{setupProject()}}, \code{\link[=setupModules]{setupModules()}},
+\code{\link[=getModule]{getModule()}}) also take a GitHub repository with an optional branch,
+\code{"account/repository@branch"} (e.g.
+\code{"PredictiveEcology/Biomass_core@development"}; the account defaults to
+\code{PredictiveEcology}), a \verb{https://github.com/.../<repo>.git@branch} clone
+URL, or a \code{raw.githubusercontent.com} URL of the module's main file or
+folder; the other functions use only the module name. If the whole project
+is a git repository, \code{setupProject()} does not download modules again and
+leaves their git state to the user.}
 
-\item{modulePath}{A local path in which to place the full module, within
-a subfolder ... i.e., the source code will be downloaded to here:
-\code{file.path(modulePath, repository)}. If omitted, and \code{options(spades.modulePath)} is
-set, it will use \code{getOption("spades.modulePath")}, otherwise it will use \code{"."}.}
+\item{modulePath}{Path to the folder that holds the modules, each in a
+subfolder named after the module (\verb{file.path(modulePath, <module name>)}).
+Default \code{getOption("spades.modulePath")}, which \code{\link[=setupProject]{setupProject()}} sets;
+\code{\link[=getModule]{getModule()}} uses \code{"."} if that option is not set.}
 
 \item{overwrite}{A logical vector of same length (or length 1) \code{gitRepo}.
 If \code{TRUE}, then the download will delete any
@@ -63,6 +71,16 @@ for at \code{(HEAD)} passes \code{(HEAD)} to each child that has no version spec
 or clone of each child is brought up to date too; with no ref, the children are then at their
 default branch, not at the releases the parent's list names. A module also named in
 \code{modules} is fetched only as it is written there, never from a parent's entry.
+}
+\examples{
+\donttest{
+# downloads from GitHub
+modulePath <- file.path(tempdir(), "getModuleExample")
+got <- try(getModule("PredictiveEcology/Biomass_speciesFactorial@main",
+                     modulePath = modulePath, verbose = 0))
+dir(modulePath)
+unlink(modulePath, recursive = TRUE)
+}
 }
 \seealso{
 \link{getGithubFile}

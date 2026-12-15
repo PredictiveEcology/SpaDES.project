@@ -7,7 +7,8 @@ if (getRversion() >= "3.1.0") {
 }
 
 ################################################################################
-#' Run experiment, algorithm 2, using [SpaDES.core::spades()]
+#' @section `experiment2()`:
+#' Run experiment, algorithm 2, using [SpaDES.core::spades()].
 #'
 #' Given one or more `simList` objects, run a series of `spades` calls
 #' in a structured, organized way. Methods are available to deal with outputs,
@@ -19,6 +20,14 @@ if (getRversion() >= "3.1.0") {
 #' This function was moved here from the now-unmaintained `SpaDES.experiment`
 #' package. See also the file-queue based [experiment_family] (e.g.
 #' [experimentFuture()]) for a different, script-oriented approach.
+#'
+#' This function, because of its class formalism, allows for methods to be used. For example,
+#' [as.data.table.simLists()] allows user to pull out specific objects (in
+#' the `simList` objects or on disk saved in `outputPath(sim)`).
+#'
+#' The `outputPath` is changed so that every simulation puts outputs in a
+#' sub-directory of the original `outputPath` of each `simList` (unless
+#' `createUniquePaths` is `character(0)`/`NULL`).
 #'
 #' @param ... One or more `simList` objects. Additional named arguments are
 #'   passed through to [SpaDES.core::spades()] (see `Controlling events` below).
@@ -45,16 +54,6 @@ if (getRversion() >= "3.1.0") {
 #'   `Sys.sleep(cumsum(c(0, rnorm(nbrOfWorkers() - 1, mean = meanStaggerIntervalInSecs,`
 #'   `sd = meanStaggerIntervalInSecs/10))))` and distribute these delays to the workers.
 #'
-#' @details
-#'
-#' This function, because of its class formalism, allows for methods to be used. For example,
-#' [as.data.table.simLists()] allows user to pull out specific objects (in
-#' the `simList` objects or on disk saved in `outputPath(sim)`).
-#'
-#' The `outputPath` is changed so that every simulation puts outputs in a
-#' sub-directory of the original `outputPath` of each `simList` (unless
-#' `createUniquePaths` is `character(0)`/`NULL`).
-#'
 #' @section Controlling events:
 #'
 #' Any named argument in `...` that is not consumed by `experiment2` is passed
@@ -70,9 +69,8 @@ if (getRversion() >= "3.1.0") {
 #' A `simLists` object can be made manually, if, say, many manual `spades` calls
 #' have already been run. See example, via `new("simLists")`
 #'
-#' @return Invisibly returns a `simLists` object. This class
+#' @return `experiment2()`: Invisibly returns a `simLists` object. This class
 #' extends the `environment` class and contains `simList` objects.
-#'
 #' @seealso [as.data.table.simLists()], [SpaDES.core::spades()], [experiment()],
 #'   [experiment_family]
 #'
@@ -80,10 +78,9 @@ if (getRversion() >= "3.1.0") {
 #' @export
 #' @importFrom stats rnorm
 #' @include simLists-class.R
-#' @rdname experiment2
-#'
 #' @example inst/examples/example_experiment2.R
 #'
+#' @rdname experiment
 ## NOTE: experiment2() is a plain function (not an S4 method) because its only
 ## ever dispatched signature was `simList`, a class that lives in SpaDES.core --
 ## which is in Suggests here. Defining an S4 method on a Suggests-only class

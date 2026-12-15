@@ -9,13 +9,12 @@ as_path(x, pre = "outputs", withFieldLabel = .scenario_env$withFieldLabel)
 \arguments{
 \item{x}{A scenario, or anything coercible via \code{\link[=as_scenario]{as_scenario()}}.}
 
-\item{pre}{Path prefix (default \code{"outputs"}).}
+\item{pre}{Path prefix: the first folder of every scenario path, which
+\code{pathParse()} strips. Default \code{"outputs"}.}
 
-\item{withFieldLabel}{Character vector of field names whose value
-should be prefixed with the field name in the path
-(\code{paste0(label, value)} instead of bare \code{value}). Defaults to the
-value registered via \code{\link[=register_scenario_format]{register_scenario_format()}}; pass
-\code{character(0)} to force the bare-value default.}
+\item{withFieldLabel}{Character vector of field names whose path segment
+carries the field's label before its value (\code{paste0(label, value)}, e.g.
+\code{.rep5}). Default: the value set with \code{\link[=register_scenario_format]{register_scenario_format()}}.}
 }
 \value{
 A character vector of relative paths, one per scenario.

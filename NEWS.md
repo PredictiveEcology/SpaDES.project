@@ -1,5 +1,15 @@
 # SpaDES.project (development version)
 
+- `?SpaDES.project` is now a categorized overview of the exported functions, like `?SpaDES.core`.
+- `setupStudyArea()` without `paths` (so `plotSAs()`) downloads into `getOption("spades.inputPath")` or `tools::R_user_dir("SpaDES.project", "cache")`, not a `gadm` folder in the working directory (its default had a typo, `inputPaths`).
+- `setupPaths()`, `setupOptions()` and the other setup steps no longer error when called at top level; their `callingEnv` defaults to `parent.frame()` (was `sys.frame(-2)`).
+- The setup steps follow `verbose`: `-1` prints nothing, `0` only each step's "setting up ..." line, `1` also the "done" lines and the options changed.
+- `experimentTmux()` outside tmux runs all the queue's jobs one after another in the calling R session and returns; it used to quit that session after the first job (`pane_mode = "killAndNewPane"`), and changed its working directory and `.libPaths()`.
+- `setupProject()` and `setupPaths()` with a `projectPath` inside `tempdir()` and no `packagePath` put the package library under `projectPath`, not in `tools::R_user_dir(<name>, "data")`, so a throwaway project leaves no library behind.
+- `moduleDependencies()` defaults `modulePath` to `getOption("spades.modulePath")`, like the other module tools (was `reproducible.modulePath`).
+- `pkgload2()`, `setProjPkgDir()` and 10 other internal helpers are no longer exported. `queueUploadMissing()` stays exported and now has a help page.
+- Setting up a remote worker machine (`experimentTmux(cores = )`, `experimentFuture()`) writes to `~/.Rprofile`, `~/.Renviron` and git's credential store there only with consent: `options(SpaDES.project.remoteHomeWrites = TRUE)`, or "y" when an interactive session asks.
+- `getGithubFile(destDir = )`, `makeDESCRIPTION(projectPath = )` and `makeDESCRIPTIONproject(projectPath = )` default to `getOption("spades.projectPath")`, or `tempdir()` if that is not set, instead of the working directory.
 - `findProjectPath()` (and `findProjectName()`) finds the project root again: it searched with `rprojroot::from_wd` as one criterion, which matches the starting folder, so it always returned the working directory. It also takes a `path` argument, like `SpaDES.core::findProjectPath()`, which it masks when both are attached (e.g. by `library(SpaDES)`). `test-findProjectPath.R`.
 - `setupPaths()` (so `setupProject()`) no longer errors with "invalid regular expression ... Invalid back reference" on Windows when a folder in the project path starts with a digit (`D:\temp\2026_...`). `outTar()` uses R's own tar on every platform, as it already did on Linux; on Windows, Rtools' tar could not open Windows paths, so the archive was empty.
 - At a job end, an `experimentTmux()` worker's pane title gets the run's new status (`A159568-510699-ecoregions_250: DONE`, or `ERROR`), so a finished or failed run shows in tmux without reading the queue. Remote workers too (the title escape passes through ssh). `test-tmux-pane-title-status.R`.

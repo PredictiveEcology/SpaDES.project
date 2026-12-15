@@ -19,7 +19,7 @@
 #' @return A `data.table` with columns `name` and `local_path`, one row per
 #'   downloaded file.
 #' @seealso [reUntar()], [reLoad()], [reGetUntarLoad()], [outUpload()]
-#' @export
+#' @keywords internal
 reGet <- function(gFiles, destDir, overwrite = FALSE, verbose = TRUE) {
   reproducible::.requireNamespace("reproducible", stopOnFALSE = TRUE)
   dir.create(destDir, showWarnings = FALSE, recursive = TRUE)
@@ -80,9 +80,9 @@ reGet <- function(gFiles, destDir, overwrite = FALSE, verbose = TRUE) {
   out[kind == "-", , drop = FALSE]
 }
 
-#' Extract sim tarballs, optionally remapping a path prefix
+#' @section `reUntar()`:
+#' Extract sim tarballs, optionally remapping a path prefix.
 #'
-#' @description
 #' Inverse of [outTar()]. Extracts one or more `.tar.gz` archives produced
 #' by [outTar()] / [outSaveTarUpload()], which contain absolute paths. If
 #' `pathRemap` is supplied, the leading path prefix is rewritten on
@@ -99,16 +99,12 @@ reGet <- function(gFiles, destDir, overwrite = FALSE, verbose = TRUE) {
 #'   `tarballs`. If `NULL` (default), files are extracted to their original
 #'   absolute paths (`tar --absolute-names`).
 #' @param verbose Logical. Pass `-v` to `tar`. Default `FALSE`.
-#' @param skipExisting Logical. If `TRUE` (default), an archive whose members
-#'   are all already present on disk (after any `pathRemap`) is not extracted
-#'   again. Set `FALSE` to force re-extraction, e.g. if the extracted files may
-#'   have been modified in place.
-#'
-#' @return A character vector (same length as `tarballs`) of absolute paths
+#' @return `reUntar()`: A character vector (same length as `tarballs`) of absolute paths
 #'   to the `.rds` simList file inside each archive (after any remap),
 #'   suitable for [reLoad()].
 #' @seealso [reGet()], [reLoad()], [reGetUntarLoad()], [outTar()]
 #' @export
+#' @rdname readOutputs
 reUntar <- function(tarballs, pathRemap = NULL, verbose = FALSE,
                     skipExisting = TRUE) {
   if (!is.null(pathRemap)) {
@@ -187,9 +183,9 @@ reUntar <- function(tarballs, pathRemap = NULL, verbose = FALSE,
 }
 
 
-#' Load saved SpaDES simLists
+#' @section `reLoad()`:
+#' Load saved SpaDES simLists.
 #'
-#' @description
 #' Inverse of [outSave()]. Loads one or more `simList`s from `.rds` files
 #' produced by [outSave()]. Defaults to [SpaDES.core::loadSimList()];
 #' set `method = "readRDS"` to bypass `.unwrap` entirely.
@@ -216,9 +212,10 @@ reUntar <- function(tarballs, pathRemap = NULL, verbose = FALSE,
 #' @param ... Additional args forwarded to [SpaDES.core::loadSimList()]
 #'   (ignored when `method = "readRDS"`).
 #'
-#' @return A list of `simList` objects, named by `basename(simFilenames)`.
+#' @return `reLoad()`: A list of `simList` objects, named by `basename(simFilenames)`.
 #' @seealso [reGet()], [reUntar()], [reGetUntarLoad()], [outSave()]
 #' @export
+#' @rdname readOutputs
 reLoad <- function(simFilenames, projectPath = getwd(),
                    method = c("loadSimList", "readRDS"), parse = TRUE, ...) {
   method <- match.arg(method)
@@ -300,9 +297,9 @@ reLoad <- function(simFilenames, projectPath = getwd(),
   gFiles
 }
 
-#' Download, untar, and load SpaDES sims from Google Drive
+#' @section `reGetUntarLoad()`:
+#' Download, untar, and load SpaDES sims from Google Drive.
 #'
-#' @description
 #' Convenience wrapper around [reGet()], [reUntar()], and [reLoad()] -- the
 #' inverse of [outSaveTarUpload()]. Operates on a batch: typically called
 #' with the multi-row `dribble` returned by [outList()] / [outScenarios()].
@@ -325,11 +322,8 @@ reLoad <- function(simFilenames, projectPath = getwd(),
 #'   those of the saved `simList`, e.g. `list(outputPath = )` for the folder its output files
 #'   were put in (the `new` of `pathRemap`), so its file-backed objects are restored there.
 #' @inheritParams reGet
-#' @inheritParams reUntar
-#' @inheritParams reLoad
 #'
-#' @param skipExisting Logical, passed to [reUntar()]. If `TRUE` (default),
-#'   archives already extracted on disk are not extracted again.
+#' @param skipExisting Logical. If `TRUE` (default), an archive whose members are all already on disk (after any `pathRemap`) is not extracted again. Set `FALSE` to force re-extraction.
 #' @param useCache Logical. If `TRUE`, [reproducible::Cache()] the *metadata*
 #'   step ([reGet()]), skipping the remote round-trip on repeat calls in a new
 #'   session. Only the small `data.table` of names and paths is cached -- never
@@ -343,10 +337,11 @@ reLoad <- function(simFilenames, projectPath = getwd(),
 #'   pattern, rather than being the archives themselves. Either way, the
 #'   `_index.rds` sidecars written by [tarIndex()] are excluded.
 #'
-#' @return A named list of `simList` objects, one per row of `gFiles`,
+#' @return `reGetUntarLoad()`: A named list of `simList` objects, one per row of `gFiles`,
 #'   named by the archive's `name` (sans `.tar.gz`).
 #' @seealso [reGet()], [reUntar()], [reLoad()], [outSaveTarUpload()]
 #' @export
+#' @rdname readOutputs
 
 reGetUntarLoad <- function(gFiles, destDir, pathRemap = NULL,
                            projectPath = getwd(),

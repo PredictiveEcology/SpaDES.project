@@ -22,3 +22,4 @@ has none, and still works.
 \seealso{
 \code{\link[=outLedgerRow]{outLedgerRow()}}, \code{\link[=reGetUntarLoad]{reGetUntarLoad()}}
 }
+\keyword{internal}

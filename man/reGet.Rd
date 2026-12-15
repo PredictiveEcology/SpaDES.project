@@ -33,3 +33,4 @@ Vectorised: typically called with the multi-row \code{dribble} returned by
 \seealso{
 \code{\link[=reUntar]{reUntar()}}, \code{\link[=reLoad]{reLoad()}}, \code{\link[=reGetUntarLoad]{reGetUntarLoad()}}, \code{\link[=outUpload]{outUpload()}}
 }
+\keyword{internal}

@@ -23,7 +23,7 @@
 #' rebuilding R.
 #'
 #' @return integer scalar.
-#' @export
+#' @keywords internal
 fdSelectLimit <- function() 1024L
 
 #' Inspect open file descriptors.
@@ -43,7 +43,7 @@ fdSelectLimit <- function() 1024L
 #'   `"qs/qs2"`, `"anon_inode"`, `"other file"`, `"unknown"`).
 #'
 #' @seealso [openFdsReport()] for a printable summary; [fdSelectLimit()].
-#' @export
+#' @keywords internal
 openFds <- function() {
   fdDir <- "/proc/self/fd"
   empty <- data.frame(

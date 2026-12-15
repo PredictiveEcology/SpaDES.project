@@ -1,14 +1,12 @@
-#' Save a SpaDES simulation to an RDS file
+#' @section `outSave()`:
+#' Save a SpaDES simulation to an RDS file.
 #'
-#' @description
 #' Saves a `simList` to an RDS file via [SpaDES.core::saveSimList()].
 #' Heavy ancillary data (inputs, outputs, cache, files) are excluded so the
 #' file contains only the simulation state; pair with [outTar()] to bundle the
 #' output files separately.
 #'
 #' @param sim A `simList` object.
-#' @param runName Character scalar. Used as the base name for the saved sim
-#'   file and tarball.
 #' @param simFilename Character scalar. Full path for the `.rds` file.
 #'   Defaults to `SpaDES.core::simFile(name = runName, path = outputPath(sim),
 #'   time = end(sim), ext = "rds")`.
@@ -18,16 +16,10 @@
 #'   `<simFilename sans ext>_lazy/` directory, and lazily restored on load via
 #'   `delayedAssign`. [outTar()] picks up that directory automatically.
 #'
-#' @param verbose Numeric message level, forwarded to
-#'   [SpaDES.core::saveSimList()]. Defaults to `getOption("reproducible.verbose", 1)`
-#'   -- note the fallback: `saveSimList()` resolves its own default as a bare
-#'   `getOption("reproducible.verbose")`, and passes the result to
-#'   `Require::messageVerbose()`, whose `if (verbose >= verboseLevel)` fails with
-#'   "argument is of length zero" whenever that option happens to be unset.
-#'
-#' @return Invisibly returns `simFilename`.
+#' @return `outSave()`: Invisibly returns `simFilename`.
 #' @seealso [outTar()], [outUpload()], [outSaveTarUpload()]
 #' @export
+#' @rdname outputs
 outSave <- function(sim, runName, simFilename = NULL, lazy = TRUE,
                     verbose = getOption("reproducible.verbose", 1)) {
   if (is.null(simFilename))
@@ -54,25 +46,23 @@ outSave <- function(sim, runName, simFilename = NULL, lazy = TRUE,
 }
 
 
-#' Bundle a sim file and output files into a tar.gz archive
+#' @section `outTar()`:
+#' Bundle a sim file and output files into a tar.gz archive.
 #'
-#' @description
 #' Creates a `.tar.gz` archive containing `simFilename` and any additional
 #' `outputFiles`.  Files that do not exist are silently skipped so a partially
 #' completed simulation can still be archived.
 #'
-#' @inheritParams outSave
 #' @param outputFiles Character vector of additional files to include (e.g.
 #'   `SpaDES.core::outputs(sim)$file`).  Non-existent paths are dropped.
 #'   Default `character(0)`.
 #' @param tarDir Character scalar. Directory in which to create the tarball.
 #'   Defaults to `dirname(simFilename)`.
-#' @param verbose Logical. Pass `-v` to `tar` for file-by-file progress.
-#'   Default `TRUE`.
-#'
-#' @return Invisibly returns the path to the created tarball.
+#' @param verbose Message level. `outSave()` passes it to [SpaDES.core::saveSimList()] (numeric; default `getOption("reproducible.verbose", 1)`); `outTar()` and `outSaveTarUpload()` pass `-v` to `tar` when `TRUE` (default), for file-by-file progress.
+#' @return `outTar()`: Invisibly returns the path to the created tarball.
 #' @seealso [outSave()], [outUpload()], [outSaveTarUpload()]
 #' @export
+#' @rdname outputs
 outTar <- function(simFilename, outputFiles = character(0), runName,
                    tarDir = dirname(simFilename), verbose = TRUE) {
   outputFiles <- outputFiles[nzchar(outputFiles) & file.exists(outputFiles)]
@@ -121,7 +111,7 @@ outTar <- function(simFilename, outputFiles = character(0), runName,
 #'   `offset` (byte position of the member's first byte) and `size`, one row
 #'   per member, saved with [base::saveRDS()].
 #' @seealso [outTar()], [reIndex()], [reGetMember()]
-#' @export
+#' @keywords internal
 tarIndex <- function(tarball) {
   idx <- .tarWalk(tarball)
   out <- file.path(dirname(tarball), .indexName(basename(tarball)))
@@ -188,9 +178,9 @@ tarIndex <- function(tarball) {
 }
 
 
-#' Upload a file to Google Drive or a public S3 folder
+#' @section `outUpload()`:
+#' Upload a file to Google Drive or a public S3 folder.
 #'
-#' @description
 #' Uploads a local file (typically a tarball produced by [outTar()]) to a
 #' Google Drive folder via [googledrive::drive_upload()], or, when `gFolder` is
 #' an https URL that is not a Google URL, to a public S3 folder (Arbutus object
@@ -211,13 +201,14 @@ tarIndex <- function(tarball) {
 #' @param cleanup Logical. Delete the local tarball after a successful upload.
 #'   Default `FALSE`.
 #'
-#' @return Invisibly returns the `dribble` returned by
+#' @return `outUpload()`: Invisibly returns the `dribble` returned by
 #'   [googledrive::drive_upload()] for the tarball. For a public S3 folder, a list
 #'   with `id = NA_character_` and `url`, the public URL of the tarball. If
 #'   `<runName>_index.rds` (from [tarIndex()]) is beside the tarball it is uploaded
 #'   to the same folder.
 #' @seealso [outSave()], [outTar()], [outSaveTarUpload()]
 #' @export
+#' @rdname outputs
 outUpload <- function(tarball, gFolder, overwrite = TRUE, cleanup = FALSE) {
   if (is.null(gFolder))
     stop("gFolder must be supplied for Google Drive upload.", call. = FALSE)
@@ -299,30 +290,24 @@ outUpload <- function(tarball, gFolder, overwrite = TRUE, cleanup = FALSE) {
 }
 
 
-#' Save, tar, and upload a SpaDES simulation to Google Drive
+#' @section `outSaveTarUpload()`:
+#' Save, tar, and upload a SpaDES simulation to Google Drive.
 #'
-#' @description
 #' Convenience wrapper that calls [outSave()], [outTar()], and [outUpload()]
 #' in sequence.  The sim is saved to an RDS file, bundled with its output
 #' files into a `.tar.gz` archive, and the archive is uploaded to a Google
 #' Drive folder.
 #'
-#' @inheritParams outSave
-#' @inheritParams outTar
-#' @inheritParams outUpload
 #' @param ledger Optional `reproducible::CacheGeoLedger()` whose `key` is
 #'   `"runName"`. When given, after a successful upload one row is written with
 #'   [reproducible::CacheGeoWrite()] (see [outLedgerRow()]), so the archive can
 #'   be found by study area. The upload comes first, so a row never names a
 #'   missing file. `NULL` (default) writes nothing.
-#' @param area The study area (an `sf`, `sfc` or `SpatVector` object) used as
-#'   the row's geometry. Required when `ledger` is given.
-#' @param scenario Named list; each element becomes a column of the ledger row.
-#'
-#' @return Invisibly returns what [outUpload()] returns: the `dribble` from
+#' @return `outSaveTarUpload()`: Invisibly returns what [outUpload()] returns: the `dribble` from
 #'   [googledrive::drive_upload()], or for a public S3 folder a list with `id` (`NA`) and `url`.
 #' @seealso [outSave()], [outTar()], [outUpload()], [outLedgerRow()]
 #' @export
+#' @rdname outputs
 outSaveTarUpload <- function(runName, sim, gFolder = NULL, simFilename = NULL,
                               tarDir = NULL, tarball = NULL, overwrite = TRUE, cleanup = FALSE,
                               verbose = TRUE, lazy = TRUE,
@@ -373,34 +358,34 @@ outSaveTarUpload <- function(runName, sim, gFolder = NULL, simFilename = NULL,
 }
 
 
-#' One ledger row for an uploaded archive
+#' @section `outLedgerRow()`:
+#' One ledger row for an uploaded archive.
 #'
-#' @description
 #' Builds the row that [outSaveTarUpload()] writes to a
 #' `reproducible::CacheGeoLedger()`. Exported so a backfill can write the same
 #' row for an archive that already exists, without a `simList`:
 #' `reproducible::CacheGeoWrite(ledger, outLedgerRow(...))`.
 #'
-#' @param runName Character scalar; the ledger's key.
+#' @param runName Character scalar. The run's name: the base name of the saved sim file and tarball, and the ledger's key.
 #' @param driveId The Google Drive id of the uploaded tarball.
 #' @param saveTimes Numeric; the simulation times at which outputs were saved
 #'   (`outputs(sim)$saveTime`). Stored sorted and unique, in a list-column.
-#' @param area The study area: an `sf`, `sfc` or `SpatVector` object. Several
-#'   features are merged into one geometry.
+#' @param area The study area: an `sf`, `sfc` or `SpatVector` object, used as the ledger row's geometry. Several features are merged into one. Required in `outSaveTarUpload()` when `ledger` is given.
 #' @param outputPath Character scalar; the folder of the archive's members, as
 #'   stored in the tar (`dirname(simFilename)`; `outputPath(sim)` can be relative
 #'   in a saved simList). A reader uses it to build the `pathRemap` that moves the
 #'   members under its own folder.
-#' @param scenario Named list; each element becomes a column.
+#' @param scenario Named list; each element becomes a column of the ledger row.
 #' @param uploaded Time of the upload. Default [Sys.time()].
 #' @param url The public URL of the uploaded tarball when it is in a public S3
 #'   folder (see [outUpload()]); `NA` for a Google Drive archive. Ledgers written
 #'   before this column existed have no `url`; [archiveLocation()] reads both.
 #'
-#' @return A one-row `sf` object with columns `runName`, `driveId`, `url`, `saveTimes`,
+#' @return `outLedgerRow()`: A one-row `sf` object with columns `runName`, `driveId`, `url`, `saveTimes`,
 #'   `outputPath`, `uploaded`, the `scenario` columns, and the geometry.
 #' @seealso [outSaveTarUpload()]
 #' @export
+#' @rdname outputs
 outLedgerRow <- function(runName, driveId, saveTimes, area, outputPath,
                          scenario = list(), uploaded = Sys.time(), url = NA_character_) {
   geom <- if (inherits(area, "sf")) sf::st_geometry(area) else if (inherits(area, "sfc")) area else
@@ -427,7 +412,7 @@ outLedgerRow <- function(runName, driveId, saveTimes, area, outputPath,
 #'
 #' @return A character scalar: the URL or the Drive id.
 #' @seealso [outLedgerRow()], [reGetUntarLoad()]
-#' @export
+#' @keywords internal
 archiveLocation <- function(run) {
   if ("url" %in% names(run) && !is.na(run[["url"]][[1L]])) as.character(run[["url"]][[1L]])
   else as.character(run[["driveId"]][[1L]])

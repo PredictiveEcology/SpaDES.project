@@ -14,7 +14,7 @@ setupPaths(
   Restart = getOption("SpaDES.project.Restart", FALSE),
   overwrite = FALSE,
   envir = parent.frame(),
-  callingEnv = sys.frame(-2),
+  callingEnv = parent.frame(),
   useGit = getOption("SpaDES.project.useGit", FALSE),
   verbose = getOption("Require.verbose", 1L),
   dots,
@@ -100,9 +100,9 @@ the function should use its own internal environment. If called from another
 function, e.g., \code{setupProject}, then the \code{envir} should be the internal
 transient environment of that function.}
 
-\item{callingEnv}{The environment from which the function was called. Defaults to \code{sys.frame(-2)}
-which represents the case where the inner \verb{setup*} functions are called inside
-\code{setupProject}, which was called by a user.}
+\item{callingEnv}{The environment from which the function was called, used to
+evaluate the arguments. Defaults to \code{parent.frame()}; \code{setupProject()} passes
+its own frame.}
 
 \item{useGit}{(if not FALSE, then experimental still). There are two levels at which a project
 can use GitHub, either the \code{projectPath} and/or the \code{modules}. Any given
@@ -197,7 +197,9 @@ and using \code{Rstudio}, then the current
 project will close and a new project will
 open in the same Rstudio session, unless
 \code{Restart = FALSE}\cr
-\code{packagePath}\tab \code{getOption("spades.packagePath", file.path(tools::R_user_dir("data"), name, "packages", version$platform, substr(getRversion(), 1, 3)))}
+\code{packagePath}\tab \code{getOption("spades.packagePath", file.path(tools::R_user_dir("data"), name, "packages", version$platform, substr(getRversion(), 1, 3)))};
+for a \code{projectPath} inside \code{tempdir()}, the same folders under
+\code{projectPath} instead
 \tab appends this path to \code{.libPaths(packagePath)},
 unless \code{standAlone = TRUE}, in which case,
 it will set \code{.libPaths(packagePath, include.site = FALSE)} to this path \cr
@@ -227,8 +229,7 @@ it will set \code{.libPaths(packagePath, include.site = FALSE)} to this path \cr
 prj <- file.path(tempdir(), "setupPathsExample")
 # setupPaths() sets the working directory, .libPaths() and the path options
 paths <- setupPaths(paths = list(projectPath = prj,
-                                 packagePath = file.path(prj, "packages")),
-                    callingEnv = environment())
+                                 packagePath = file.path(prj, "packages")))
 paths$modulePath
 getOption("spades.outputPath")
 \dontshow{setwd(origDir)

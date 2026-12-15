@@ -27,3 +27,4 @@ This function will create a sub-folder of the \code{lib.loc} directory that
 is based on the R version and the platform, as per the standard R package directory
 naming convention
 }
+\keyword{internal}
