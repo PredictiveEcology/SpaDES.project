@@ -1212,7 +1212,7 @@ setupPaths <- function(name, paths, inProject, standAlone = TRUE, libPaths = NUL
   if (is.null(paths[["packagePath"]])) {
     # a throwaway project in tempdir() gets its library there too, so it goes with the
     # session instead of staying in the user's R_user_dir()
-    projInTemp <- isTRUE(fs::path_has_parent(normPath(paths[["projectPath"]]), normPath(tempdir())))
+    projInTemp <- .inTempdir(paths[["projectPath"]])
     paths[["packagePath"]] <- getOption(
       "spades.packagePath",
       if (projInTemp) file.path(paths[["projectPath"]], "packages", version$platform,
@@ -4393,6 +4393,15 @@ extractModName <- function(modules) {
 #' @keywords internal
 #' @return
 #' A path where the packages will be installed.
+## Whether `path` is inside tempdir(). Both are compared as given and resolved: a path
+## that does not exist yet is not resolved, so on macOS (/var -> /private/var) or with
+## Windows short names (RUNNER~1) only the raw forms match.
+.inTempdir <- function(path) {
+  td <- tempdir()
+  isTRUE(fs::path_has_parent(path, td)) ||
+    isTRUE(fs::path_has_parent(normPath(path), normPath(td)))
+}
+
 .libPathDefault <- function(name) {
   pkgPth <- tools::R_user_dir(package = basename(name), which = "data")
   normalizePath(
