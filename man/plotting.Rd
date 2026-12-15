@@ -193,19 +193,17 @@ if (requireNamespace("terra", quietly = TRUE) &&
   sa <- terra::as.polygons(terra::ext(r), crs = "EPSG:4326")
   m3 <- plotSAsLeaflet(list(studyArea = sa, rasterToMatch = ts[[1]]))
 }
-# plotSAs() draws them with ggplot2, over a country's boundaries, which it
-# downloads from GADM (here the small Liechtenstein)
-if (requireNamespace("ggplot2", quietly = TRUE) &&
-    requireNamespace("geodata", quietly = TRUE)) {
-  sa <- setupStudyArea(list(country = "LIE", level = 1),
-                       paths = list(inputPath = tempdir()))
-  r <- terra::rast(sa, nrows = 20, ncols = 20)
-  r[] <- runif(terra::ncell(r))
-  # plotSAs() downloads the country's boundaries into spades.inputPath
-  old <- options(spades.inputPath = tempdir())
-  g <- plotSAs(list(studyArea = sa, rasterToMatch = r), country = "LIE")
-  options(old)
 }
+\dontrun{
+# plotSAs() draws them with ggplot2, over a country's boundaries, which it
+# downloads from GADM; that server can take minutes to answer
+sa <- setupStudyArea(list(country = "LIE", level = 1),
+                     paths = list(inputPath = tempdir()))
+r <- terra::rast(sa, nrows = 20, ncols = 20)
+r[] <- runif(terra::ncell(r))
+old <- options(spades.inputPath = tempdir())
+g <- plotSAs(list(studyArea = sa, rasterToMatch = r), country = "LIE")
+options(old)
 }
 }
 \seealso{

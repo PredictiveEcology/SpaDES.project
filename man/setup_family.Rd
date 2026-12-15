@@ -542,12 +542,9 @@ writeLines("list(fireSpread = list(nFires = 10))", f)
 setupFiles(f, paths = paths, verbose = 0)
 
 \donttest{
-# these download: modules from GitHub, packages from CRAN, and
-# study area boundaries from GADM
+# these download: modules from GitHub and packages from CRAN
 mods <- try(setupModules(paths = paths, verbose = 0,
                          modules = "PredictiveEcology/Biomass_speciesFactorial@main"))
-sa <- try(setupStudyArea(list(country = "LIE", level = 1), paths = paths,
-                         verbose = 0))
 # setupPackages(packages = "PredictiveEcology/reproducible", paths = paths)
 }
 

@@ -62,12 +62,9 @@ utils::globalVariables(c(
 #' setupFiles(f, paths = paths, verbose = 0)
 #'
 #' \donttest{
-#' # these download: modules from GitHub, packages from CRAN, and
-#' # study area boundaries from GADM
+#' # these download: modules from GitHub and packages from CRAN
 #' mods <- try(setupModules(paths = paths, verbose = 0,
 #'                          modules = "PredictiveEcology/Biomass_speciesFactorial@main"))
-#' sa <- try(setupStudyArea(list(country = "LIE", level = 1), paths = paths,
-#'                          verbose = 0))
 #' # setupPackages(packages = "PredictiveEcology/reproducible", paths = paths)
 #' }
 #'
@@ -4385,14 +4382,6 @@ extractModName <- function(modules) {
   return(modNam)
 }
 
-#' SpaDES.project default .libPaths() directory
-#'
-#' For a given `name`, this will return the default library for packages.
-#'
-#' @param name A text string. When used in `setupProject`, this is the `projectName`
-#' @keywords internal
-#' @return
-#' A path where the packages will be installed.
 ## Whether `path` is inside tempdir(). Both are compared as given and resolved: a path
 ## that does not exist yet is not resolved, so on macOS (/var -> /private/var) or with
 ## Windows short names (RUNNER~1) only the raw forms match.
@@ -4402,6 +4391,14 @@ extractModName <- function(modules) {
     isTRUE(fs::path_has_parent(normPath(path), normPath(td)))
 }
 
+#' SpaDES.project default .libPaths() directory
+#'
+#' For a given `name`, this will return the default library for packages.
+#'
+#' @param name A text string. When used in `setupProject`, this is the `projectName`
+#' @keywords internal
+#' @return
+#' A path where the packages will be installed.
 .libPathDefault <- function(name) {
   pkgPth <- tools::R_user_dir(package = basename(name), which = "data")
   normalizePath(
