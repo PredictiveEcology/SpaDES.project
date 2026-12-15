@@ -1,7 +1,7 @@
 ## Test environments
 
 * local: Ubuntu 24.04.4 LTS, R 4.6.1 -- `R CMD check --as-cran` on the built tarball, with only CRAN packages installed
-* win-builder: R-devel, R-release, R-oldrelease
+* win-builder: R-devel (2026-12-14 r91093), R-release (4.6.2), R-oldrelease (4.5.3)
 * GitHub Actions: Ubuntu (R devel, release, oldrel-1, oldrel-2), Windows (devel, release, oldrel-1, oldrel-2), macOS (release)
 
 ## R CMD check results
