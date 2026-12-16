@@ -7,7 +7,7 @@
 getGithubFile(
   gitRepoFile,
   overwrite = FALSE,
-  destDir = ".",
+  destDir = getOption("spades.projectPath", tempdir()),
   verbose = getOption("Require.verbose")
 )
 }
@@ -21,7 +21,8 @@ If \code{TRUE}, then the download will delete any
 existing folder with the same name as the \code{repository}
 provided in \code{gitRepo}}
 
-\item{destDir}{A directory to put the file that is to be downloaded.}
+\item{destDir}{A directory to put the file that is to be downloaded. Defaults to
+\code{getOption("spades.projectPath")}, or \code{tempdir()} if that is not set.}
 
 \item{verbose}{Numeric or logical indicating how verbose should the function
 be. If -1 or -2, then as little verbosity as possible. If 0 or FALSE,
@@ -29,13 +30,20 @@ then minimal outputs; if \code{1} or TRUE, more outputs; \code{2} even more. NOT
 \code{Require} function, when \code{verbose >= 2}, also returns details as if
 \code{returnDetails = TRUE} (for backwards compatibility).}
 }
+\value{
+The path of the downloaded (or already present) file, as a
+character string.
+}
 \description{
 This can be used within e.g., the \code{options} or \code{params} arguments for
 \code{setupProject} to get a ready-made file for a project.
 }
 \examples{
+\donttest{
+## Downloads a file from GitHub
 filename <- getGithubFile("PredictiveEcology/LandWeb@development/01b-options.R",
                           destDir = Require::tempdir2())
+}
 }
 \seealso{
 \link{getModule}

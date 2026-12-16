@@ -5,14 +5,6 @@
 # background R processes.  All worker output is captured to per-worker log
 # files on localhost via callr::r_bg(), enabling true streaming logs.
 
-# -- Internal constants -----------------------------------------------------
-
-.future_meta_cols <- c(
-  "status", "claimed_by", "started_at", "finished_at",
-  "DEoptimElapsedTime", "machine_name", "process_id",
-  "heartbeat_at", "heartbeat_iter", "iterationsTotal", "interrupted_at"
-)
-
 # -- experimentFuture -------------------------------------------------------
 
 #' Run parallel R jobs using background processes (tmux-free)
@@ -30,43 +22,14 @@
 #' \code{stderr} arguments, logs appear in real time and can be followed with
 #' \code{tail -f}.
 #'
-#' @param df data.frame of parameter combinations.  Each row is one job.
-#' @param global_path Path to the R script each worker sources per job.
-#'   Defaults to \code{"global.R"} in the current directory.
-#' @param cores \code{NULL} for local parallel workers, or a character vector
-#'   of SSH hostnames for remote workers.  When \code{cores} is provided,
-#'   \code{.setup_remote_machine} is called for each unique host before
-#'   workers are launched, replicating the full SpaDES environment (packages,
-#'   GitHub PAT, gargle OAuth cache) on each remote machine.
-#' @param n_workers Number of parallel workers.  Defaults to
-#'   \code{length(cores)} for remote workers, or \code{4L} for local.
-#' @param queue_path Path to the local RDS queue file.  Created automatically
-#'   if it does not yet exist.  Defaults to
-#'   \code{<dirname(global_path)>/future_queue.rds}.
-#' @param on_interrupt \code{"requeue"} (default) re-queues interrupted jobs
-#'   as PENDING; \code{"fail"} marks them INTERRUPTED permanently.
-#' @param ss_id Google Sheets ID (or Drive folder ID) for the shared queue.
-#'   When provided workers use the GS backend instead of the local RDS file.
-#' @param forceLocalQueueToGS If \code{TRUE}, overwrite the GS sheet with the
-#'   local \code{df} even if the sheet already contains rows.
-#' @param email Gargle OAuth e-mail for Google Sheets auth.
-#' @param cache_path Gargle OAuth cache directory.
-#' @param runNameLabel Quoted expression evaluated in the job environment to
-#'   derive a human-readable run name (used in log messages and queue
-#'   metadata).
-#' @param log_dir Directory for per-worker log files.  Created if needed.
-#'   Defaults to \code{"logs"} relative to the current working directory.
-#' @param activeRunningPath Directory for \code{Running_*.rds} marker files
-#'   (file-based backend only).
+#' @param log_dir Folder for the workers' log files (and, for Slurm, the
+#'   generated job scripts and stop files), created if needed. Default `"logs"`
+#'   in the working directory. For Slurm it must be on storage the compute nodes
+#'   share.
 #' @param sp_dev_path Local path to SpaDES.project source tree to sync to
 #'   remote workers (optional; uses installed binary if \code{NULL}).
 #' @param local_pat_file Path to a file containing a GitHub PAT to copy to
 #'   remote workers.
-#' @param copyModules Logical. If \code{TRUE} and remote hosts are present,
-#'   rsyncs the directory given by \code{getOption("spades.modulePath")} to the
-#'   same absolute path on each remote host after \code{.setup_remote_machine()}
-#'   completes.  Issues a warning and skips if the option is unset.
-#'   Default \code{FALSE}.
 #' @param ... Additional named arguments stored in \code{.future_dots.rds} and
 #'   loaded into each worker's \code{.GlobalEnv} before sourcing
 #'   \code{global_path}.
@@ -171,10 +134,8 @@
 #'   specifications for `Require::Install()`. If given, [syncProjectLibrary()] runs
 #'   once, now, in a fresh process and only while no worker is alive, before any
 #'   worker starts. Never sync per job.
-#' @param snapshot_library Logical (default `TRUE`). Each worker session takes a
-#'   hardlinked snapshot of the project library before loading anything from it,
-#'   so an install into the shared library cannot corrupt a running job. See
-#'   [librarySnapshot].
+#' @inheritParams .workerDevLibrary
+#' @inheritParams experimentTmux
 experimentFuture <- function(
   df,
   global_path       = "global.R",
@@ -182,6 +143,7 @@ experimentFuture <- function(
   n_workers         = if (is.null(cores)) 4L else length(cores),
   queue_path        = NULL,
   on_interrupt      = c("requeue", "fail"),
+  on_error          = c("stop", "continue"),
   ss_id             = NULL,
   forceLocalQueueToGS = FALSE,
   email             = getOption("gargle_oauth_email"),
@@ -194,6 +156,8 @@ experimentFuture <- function(
   copyModules       = FALSE,
   sync_library = NULL,
   snapshot_library = TRUE,
+  devPackages = NULL,
+  devInstallFun = NULL,
   ...
 ) {
 
@@ -202,6 +166,7 @@ experimentFuture <- function(
          call. = FALSE)
 
   on_interrupt <- match.arg(on_interrupt)
+  on_error     <- match.arg(on_error)
 
   # -- 1. Normalize paths --------------------------------------------------
   global_path <- normalizePath(global_path, mustWork = FALSE)
@@ -275,8 +240,8 @@ experimentFuture <- function(
     if (!inherits(gs_q, "try-error") && nrow(gs_q) > 0L && isFALSE(forceLocalQueueToGS)) {
       if (!missing(df) && !is.null(df)) {
         gs_names_reverted <- names(revertDotNames(data.table::copy(data.table::setDT(gs_q))))
-        gs_data_cols  <- setdiff(gs_names_reverted, .future_meta_cols)
-        df_data_cols  <- setdiff(names(df),         .future_meta_cols)
+        gs_data_cols  <- setdiff(gs_names_reverted, meta_cols)
+        df_data_cols  <- setdiff(names(df),         meta_cols)
         extra_in_gs   <- setdiff(gs_data_cols, df_data_cols)
         missing_in_gs <- setdiff(df_data_cols, gs_data_cols)
         if (length(extra_in_gs) > 0L || length(missing_in_gs) > 0L) {
@@ -296,22 +261,22 @@ experimentFuture <- function(
         }
       }
       q <- revertDotNames(data.table::setDT(gs_q))
-      saveRDS(q, queue_path)
-    } else {
-      # Push local queue to GS
-      q         <- readRDS(queue_path)
-      q_sync    <- as.data.frame(lapply(q, as.character))
-      names(q_sync) <- gsub("^\\.", dotTxt, names(q_sync))
-      try(googlesheets4::with_gs4_quiet(
-        googlesheets4::range_write(ss = ss_id, data = q_sync,
-                                   sheet = "Status", range = "A1", reformat = FALSE)
-      ), silent = TRUE)
+      .queue_write(q, queue_path)
     }
   }
+  # A launch runs what is left: HOLD and ERROR rows back to PENDING, RUNNING rows of dead
+  # workers back in the queue (see ?experimentStatus); then the sheet, if there is one, gets
+  # the queue the workers will claim from.
+  .reclaimDeadSlurmRows(queue_path)   # asks squeue, so before the lock
+  q <- .queue_modify(queue_path, .queueAtLaunch)
+  if (!is.null(ss_id))
+    tryCatch(.gs_push_queue(ss_id, q),
+             error = function(e) warning("Could not push the queue to the Google Sheet (",
+                                         ss_id, "): ", conditionMessage(e), call. = FALSE))
 
   # -- 5. Remote machine setup -----------------------------------------------
   unique_hosts <- if (!is.null(cores)) {
-    setdiff(unique(cores), c("localhost", "127.0.0.1", Sys.info()[["nodename"]]))
+    setdiff(unique(cores), .localHostNames())
   } else {
     character(0)
   }
@@ -348,11 +313,14 @@ experimentFuture <- function(
 
   # -- 6. Determine effective worker hosts -----------------------------------
   is_local <- is.null(cores) ||
-              all(cores %in% c("localhost", "127.0.0.1", Sys.info()[["nodename"]]))
+              all(cores %in% .localHostNames())
 
   # -- 7. Build log and stop-file paths --------------------------------------
-  log_files  <- file.path(log_dir, sprintf("worker_%02d.log",      seq_len(n_workers)))
-  stop_files <- file.path(log_dir, sprintf("worker_%02d.stop",     seq_len(n_workers)))
+  # the group each worker serves (NA: any); see ?experimentGroups
+  worker_groups <- .workerGroups(n_workers, .queueGroups(.queue_read(queue_path)), pool = TRUE)
+  n_workers  <- length(worker_groups)
+  log_files  <- .workerFiles(log_dir, worker_groups, ".log")
+  stop_files <- .workerFiles(log_dir, worker_groups, ".stop")
   # Remove any leftover stop files from a previous run
   for (sf in stop_files) if (file.exists(sf)) unlink(sf)
 
@@ -364,6 +332,7 @@ experimentFuture <- function(
     queue_path        = queue_path,
     global_path       = global_path,
     on_interrupt      = on_interrupt,
+    on_error          = on_error,
     ss_id             = ss_id,
     email             = email,
     cache_path        = cache_path,
@@ -371,9 +340,15 @@ experimentFuture <- function(
     activeRunningPath = activeRunningPath,
     dots_path         = dots_path
   )
+  workersOnHost <- .workersPerHost(cores, n_workers)
 
   if (!is.null(sync_library))
     syncProjectLibrary(sync_library, activeRunningPath = activeRunningPath)
+  if (!is.null(devPackages) && !is_local)
+    stop("devPackages: the dev library is built on this host; workers on other hosts (`cores`) cannot use it",
+         call. = FALSE)
+  dev_library <- .workerDevLibrary(devPackages, devInstallFun) # built now, before any worker; not written to
+  if (!is.null(dev_library)) snapshot_library <- FALSE
   snap_code <- if (isTRUE(snapshot_library) && !is.null(activeRunningPath))
     .librarySnapshotCode(.libPaths()[1L], activeRunningPath) else ""
 
@@ -382,16 +357,19 @@ experimentFuture <- function(
     # This gives true streaming logs (visible via tail -f) without any sink() magic.
     for (i in seq_len(n_workers)) {
       procs[[i]] <- callr::r_bg(
-        func = function(queue_path, global_path, on_interrupt, ss_id,
+        func = function(queue_path, global_path, on_interrupt, on_error, ss_id,
                         email, cache_path, runNameLabel, activeRunningPath,
-                        dots_path, stop_file, lib_paths, snap_code) {
+                        dots_path, stop_file, lib_paths, snap_code, dev_code, n_workers_on_host,
+                        group) {
           .libPaths(lib_paths)
-          # hardlinked per-job library, before anything is loaded from it
+          if (nzchar(dev_code)) eval(parse(text = dev_code))
+          # private per-job copy of the library, before anything is loaded from it
           if (nzchar(snap_code)) eval(parse(text = snap_code))
           SpaDES.project::tmuxRunWorkerLoop(
             queue_path        = queue_path,
             global_path       = global_path,
             on_interrupt      = on_interrupt,
+            on_error          = on_error,
             ss_id             = ss_id,
             email             = email,
             cache_path        = cache_path,
@@ -399,17 +377,21 @@ experimentFuture <- function(
             activeRunningPath = activeRunningPath,
             dots_path         = dots_path,
             stop_file         = stop_file,
-            pane_mode         = "reuse"
+            pane_mode         = "reuse",
+            n_workers_on_host = n_workers_on_host,
+            group             = group
           )
         },
         args    = c(worker_args, list(stop_file = stop_files[[i]], lib_paths = .libPaths(),
-                                      snap_code = snap_code)),
+                                      snap_code = snap_code, dev_code = .devLibraryStartup(dev_library),
+                                      n_workers_on_host = workersOnHost[[i]],
+                                      group = worker_groups[[i]])),
         stdout  = log_files[[i]],
         stderr  = log_files[[i]],
         # Unset TMUX/TMUX_PANE so workers don't emit OSC 2 escape bytes into log files.
         # callr workers inherit the parent's environment (including tmux vars), but
         # they have no tmux pane  -- their output goes to a file, not a terminal.
-        env     = c(TMUX = "", TMUX_PANE = ""),
+        env     = c(TMUX = "", TMUX_PANE = "", .workerEnv),
         package = TRUE
       )
     }
@@ -427,11 +409,14 @@ experimentFuture <- function(
       lf <- log_files[[i]]
       sf <- stop_files[[i]]
       wa <- worker_args
+      nh <- workersOnHost[[i]]
+      gr <- worker_groups[[i]]
       procs[[i]] <- future::future(seed = TRUE, {
         .fn(
           queue_path        = wa$queue_path,
           global_path       = wa$global_path,
           on_interrupt      = wa$on_interrupt,
+          on_error          = wa$on_error,
           ss_id             = wa$ss_id,
           email             = wa$email,
           cache_path        = wa$cache_path,
@@ -439,7 +424,9 @@ experimentFuture <- function(
           activeRunningPath = wa$activeRunningPath,
           dots_path         = wa$dots_path,
           stop_file         = sf,
-          log_file          = lf
+          log_file          = lf,
+          n_workers_on_host = nh,
+          group             = gr
         )
       })
     }
@@ -516,6 +503,9 @@ experimentFuture <- function(
 #' @param queue_path Path to the local RDS queue file.
 #' @param global_path Path to the R script sourced for each job.
 #' @param on_interrupt \code{"requeue"} or \code{"fail"}.
+#' @param on_error \code{"stop"} (default) leaves a worker stopped after a job errors, with
+#'   the error visible in its log; \code{"continue"} goes on to the next claimable job. The
+#'   errored row is marked ERROR either way (see \code{on_interrupt}).
 #' @param ss_id Google Sheets ID for the shared queue (or \code{NULL} for
 #'   file-based queue).
 #' @param email Gargle OAuth e-mail.
@@ -531,15 +521,20 @@ experimentFuture <- function(
 #'   output goes to the current connection.
 #'
 #' @return Invisibly returns the worker identifier string.
-#' @export
+#' @keywords internal
 #' @param snapshot_library Logical (default `TRUE`). Each worker session takes a
-#'   hardlinked snapshot of the project library before loading anything from it,
+#'   private copy of the project library before loading anything from it,
 #'   so an install into the shared library cannot corrupt a running job. See
 #'   [librarySnapshot].
+#' @param n_workers_on_host Number of workers the launcher runs on this host; passed
+#'   to [tmuxRunWorkerLoop()].
+#' @param group `NULL` (default: any row) or the queue group this worker serves; passed to
+#'   [tmuxRunWorkerLoop()]. See [experimentGroups].
 runWorkerLoopFuture <- function(
   queue_path,
   global_path,
   on_interrupt      = c("requeue", "fail"),
+  on_error          = c("stop", "continue"),
   ss_id             = NULL,
   email             = NULL,
   cache_path        = NULL,
@@ -548,9 +543,12 @@ runWorkerLoopFuture <- function(
   dots_path         = NULL,
   stop_file         = NULL,
   log_file          = NULL,
-  snapshot_library = TRUE
+  snapshot_library = TRUE,
+  n_workers_on_host = 1L,
+  group             = NULL
 ) {
   on_interrupt <- match.arg(on_interrupt)
+  on_error     <- match.arg(on_error)
 
   # When `log_file` is supplied (the cluster path always supplies one),
   # spawn the worker loop as a callr::r_bg subprocess so stdout/stderr are
@@ -568,15 +566,17 @@ runWorkerLoopFuture <- function(
            call. = FALSE)
 
     proc <- callr::r_bg(
-      func = function(queue_path, global_path, on_interrupt,
+      func = function(queue_path, global_path, on_interrupt, on_error,
                       ss_id, email, cache_path, runNameLabel,
-                      activeRunningPath, dots_path, stop_file, lib_paths, snap_code) {
+                      activeRunningPath, dots_path, stop_file, lib_paths, snap_code,
+                      n_workers_on_host, group) {
         .libPaths(lib_paths)
         if (nzchar(snap_code)) eval(parse(text = snap_code))
         SpaDES.project::tmuxRunWorkerLoop(
           queue_path        = queue_path,
           global_path       = global_path,
           on_interrupt      = on_interrupt,
+          on_error          = on_error,
           ss_id             = ss_id,
           email             = email,
           cache_path        = cache_path,
@@ -584,13 +584,16 @@ runWorkerLoopFuture <- function(
           activeRunningPath = activeRunningPath,
           dots_path         = dots_path,
           stop_file         = stop_file,
-          pane_mode         = "reuse"
+          pane_mode         = "reuse",
+          n_workers_on_host = n_workers_on_host,
+          group             = group
         )
       },
       args = list(
         queue_path        = queue_path,
         global_path       = global_path,
         on_interrupt      = on_interrupt,
+        on_error          = on_error,
         ss_id             = ss_id,
         email             = email,
         cache_path        = cache_path,
@@ -598,13 +601,15 @@ runWorkerLoopFuture <- function(
         activeRunningPath = activeRunningPath,
         dots_path         = dots_path,
         stop_file         = stop_file,
+        n_workers_on_host = n_workers_on_host,
+        group             = group,
         lib_paths         = .libPaths(),
         snap_code         = if (isTRUE(snapshot_library) && !is.null(activeRunningPath))
           .librarySnapshotCode(.libPaths()[1L], activeRunningPath) else ""
       ),
       stdout  = log_file,
       stderr  = log_file,
-      env     = c(TMUX = "", TMUX_PANE = ""),
+      env     = c(TMUX = "", TMUX_PANE = "", .workerEnv),
       package = TRUE
     )
     worker_id <- paste0(Sys.info()[["nodename"]], "-", proc$get_pid())
@@ -622,6 +627,7 @@ runWorkerLoopFuture <- function(
     queue_path        = queue_path,
     global_path       = global_path,
     on_interrupt      = on_interrupt,
+    on_error          = on_error,
     ss_id             = ss_id,
     email             = email,
     cache_path        = cache_path,
@@ -629,7 +635,9 @@ runWorkerLoopFuture <- function(
     activeRunningPath = activeRunningPath,
     dots_path         = dots_path,
     stop_file         = stop_file,
-    pane_mode         = "reuse"
+    pane_mode         = "reuse",
+    n_workers_on_host = n_workers_on_host,
+    group             = group
   )
 
   message("[", format(Sys.time(), "%Y-%m-%d %H:%M:%S"), "] ",
@@ -661,19 +669,16 @@ print.experimentFuture <- function(x, ...) {
 
 # -- awaitExperimentFuture ---------------------------------------------------
 
-#' Wait for all workers in an experimentFuture to finish
+#' @section `awaitExperimentFuture()`:
+#' Wait for all workers in an experimentFuture to finish.
 #'
-#' @description
 #' Blocks the calling R session until every worker has completed.
 #' Optionally prints a summary of final queue statuses.
 #'
-#' @param ef An \code{"experimentFuture"} object returned by
-#'   \code{\link{experimentFuture}}.
-#' @param verbose If \code{TRUE} (default), print a \code{table()} of final
-#'   queue statuses after all workers finish.
-#'
-#' @return The \code{ef} object, invisibly.
+#' @param verbose If `TRUE` (default), print a `table()` of the final queue statuses once all workers finish.
+#' @return `awaitExperimentFuture()`: The \code{ef} object, invisibly.
 #' @export
+#' @rdname experimentHelpers
 awaitExperimentFuture <- function(ef, verbose = TRUE) {
   stopifnot(inherits(ef, "experimentFuture"))
   n <- length(ef$procs)
@@ -697,9 +702,9 @@ awaitExperimentFuture <- function(ef, verbose = TRUE) {
 
 # -- killExperimentFuture -----------------------------------------------------
 
-#' Stop workers launched by experimentFuture
+#' @section `killExperimentFuture()`:
+#' Stop workers launched by experimentFuture.
 #'
-#' @description
 #' Two modes are available:
 #'
 #' \strong{Graceful} (\code{force = FALSE}, default): creates a per-worker
@@ -715,19 +720,15 @@ awaitExperimentFuture <- function(ef, verbose = TRUE) {
 #' interrupt handler has a chance to update the queue.  Any jobs that were
 #' \code{RUNNING} at the time of the kill will remain as \code{RUNNING} in the
 #' queue until the next reclaim pass.  Call
-#' \code{tmuxRefreshQueueStatus(ef$queue_path)} afterwards to reset stale
-#' \code{RUNNING} entries to \code{INTERRUPTED}, or use the GS backend which
-#' reclaims dead workers automatically before each new claim.
+#' \code{tmuxRefreshQueueStatus(ef$queue_path)} afterwards to put those
+#' \code{RUNNING} entries back in the queue as \code{INTERRUPTED}; the next launch
+#' and every worker's claim do the same.
 #'
-#' @param ef An \code{"experimentFuture"} object returned by
-#'   \code{\link{experimentFuture}}.
-#' @param force If \code{FALSE} (default), signal workers via stop files so
-#'   they exit after their current job completes.  If \code{TRUE}, send
-#'   \code{SIGINT} to each live worker for an immediate but clean stop.
-#'
-#' @return \code{ef}, invisibly.
+#' @param force If `FALSE` (default), stop workers gracefully: they exit after their current job. If `TRUE`, stop them now (`SIGINT` for `experimentFuture()` workers, `scancel` for Slurm jobs).
+#' @return `killExperimentFuture()`: \code{ef}, invisibly.
 #' @seealso \code{\link{experimentFuture}}, \code{\link{awaitExperimentFuture}}
 #' @export
+#' @rdname experimentHelpers
 killExperimentFuture <- function(ef, force = FALSE) {
   stopifnot(inherits(ef, "experimentFuture"))
 
@@ -774,9 +775,9 @@ killExperimentFuture <- function(ef, force = FALSE) {
 
 # -- experimentFutureList -----------------------------------------------------
 
-#' Find (and optionally kill) live experimentFuture workers
+#' @section `experimentFutureList()`:
+#' Find (and optionally kill) live experimentFuture workers.
 #'
-#' @description
 #' Cross-session worker discovery for \code{\link{experimentFuture}}.  Scans
 #' \code{/proc} for R processes whose redirected stdout points to a
 #' \verb{worker_<NN>.log} file (the convention written by
@@ -799,32 +800,16 @@ killExperimentFuture <- function(ef, force = FALSE) {
 #' worker is writing).  For other Unixes use \code{lsof -p <pid>} or
 #' \code{ps -ef | grep tmuxRunWorkerLoop} as a manual substitute.
 #'
-#' @param ef Optional shorthand: an \code{"experimentFuture"} object (or
-#'   list of them) whose \code{queue_path} will be added to the discovery
-#'   set.  Equivalent to passing \code{queue_paths = ef$queue_path} and
-#'   handy when the result of \code{experimentFuture()} is still in
-#'   scope.
+#' @param ef An `"experimentFuture"` object returned by [experimentFuture()], or a list of them. Optional for `experimentFutureList()` and `experimentMonitor()`, which then use its `queue_path` (and `cores`) to find the workers.
 #' @param kill   If \code{TRUE}, send \code{signal} to every worker found,
 #'   wait up to 10 s for the processes to exit, then call
 #'   \code{\link{tmuxRefreshQueueStatus}()} on each unique
-#'   \code{queue_path} to demote the now-orphaned \verb{RUNNING} rows
-#'   back to \verb{PENDING}. Default \code{FALSE} (list-only).
+#'   \code{queue_path} to put the now-orphaned \verb{RUNNING} rows
+#'   back in the queue as \verb{INTERRUPTED}. Default \code{FALSE} (list-only).
 #' @param signal One of \code{"TERM"} (15, default; graceful), \code{"INT"}
 #'   (2; like Ctrl-C), or \code{"KILL"} (9; immediate).
-#' @param queue_paths Optional character vector of queue \code{.rds} paths to
-#'   inspect for workers.  Use this across R sessions when the
-#'   \code{ef} handle is no longer in scope (e.g. you restarted R but
-#'   the workers from a prior \code{experimentFuture()} call are still
-#'   alive on \code{mega} and \code{camas}).  Each queue's
-#'   \code{status == "RUNNING"} rows are verified for liveness via
-#'   \code{/proc} (local) or batched SSH (remote).  When \code{NULL}
-#'   (default) and \code{ef} is also \code{NULL}, the function uses
-#'   only queue files auto-discovered from local \code{/proc} -- which
-#'   in turn only finds \code{callr::r_bg} workers, not PSOCK cluster
-#'   workers, so on a node with no \code{r_bg} workers it sees nothing
-#'   unless \code{ef} or \code{queue_paths} is supplied.
-#'
-#' @return A \code{data.frame} (one row per live worker) with columns:
+#' @param queue_paths Optional character vector of queue `.rds` paths whose workers to find. Use it when the `ef` object is no longer in scope, e.g. after restarting R.
+#' @return `experimentFutureList()`: A \code{data.frame} (one row per live worker) with columns:
 #'   \describe{
 #'     \item{\code{pid}}{Worker process ID.}
 #'     \item{\code{started_at}}{Approximate process start time
@@ -840,30 +825,10 @@ killExperimentFuture <- function(ef, force = FALSE) {
 #'   }
 #'   When \code{kill = TRUE}, the same data.frame is returned (invisibly)
 #'   describing the workers that were signalled.
-#'
-#' @examples
-#' \dontrun{
-#' # Just list everything that's running (auto-discovery via /proc only)
-#' experimentFutureList()
-#'
-#' # Pass the ef handle to also pick up PSOCK cluster workers and remote
-#' # workers (anything in the queue, on any machine in `cores`).
-#' ef <- experimentFuture(df = df, global_path = "global.R",
-#'                        cores = c("localhost", "camas"), ...)
-#' experimentFutureList(ef)
-#' experimentFutureList(ef, kill = TRUE)
-#'
-#' # Across R sessions, when ef is gone, drive discovery off the queue path:
-#' experimentFutureList(queue_paths = "/mnt/shared_cache/.../future_queue.rds")
-#'
-#' # Hard kill (SIGKILL, no chance to update queue meta on the worker side --
-#' # but the post-kill tmuxRefreshQueueStatus() still demotes the rows).
-#' experimentFutureList(ef, kill = TRUE, signal = "KILL")
-#' }
-#'
 #' @seealso \code{\link{experimentFuture}}, \code{\link{killExperimentFuture}},
 #'   \code{\link{tmuxRefreshQueueStatus}}
 #' @export
+#' @rdname experimentHelpers
 experimentFutureList <- function(ef = NULL,
                                   kill = FALSE,
                                   signal = c("TERM", "INT", "KILL"),
@@ -953,7 +918,7 @@ experimentFutureList <- function(ef = NULL,
         idx <- which(q$status == "RUNNING" &
                      suppressWarnings(as.integer(q$process_id)) == pid)
         if (length(idx)) {
-          data_cols <- setdiff(names(q), .future_meta_cols)
+          data_cols <- setdiff(names(q), meta_cols)
           vals <- vapply(data_cols,
                          function(cn) as.character(q[[cn]][idx[1L]]),
                          character(1L))
@@ -965,6 +930,7 @@ experimentFutureList <- function(ef = NULL,
     rows[[length(rows) + 1L]] <- data.frame(
       pid        = pid,
       machine    = local_node,
+      pid_ns     = .pidNs(),
       started_at = started,
       log_file   = fd1,
       queue_path = queue_path,
@@ -974,8 +940,8 @@ experimentFutureList <- function(ef = NULL,
   }
 
   out <- if (length(rows)) do.call(rbind, rows) else
-    data.frame(pid = integer(), machine = character(), started_at = character(),
-               log_file = character(), queue_path = character(),
+    data.frame(pid = integer(), machine = character(), pid_ns = character(),
+               started_at = character(), log_file = character(), queue_path = character(),
                runName = character(), stringsAsFactors = FALSE)
 
   # ---- Queue-file-based discovery (catches PSOCK cluster workers) --------
@@ -1002,7 +968,7 @@ experimentFutureList <- function(ef = NULL,
                  !is.na(suppressWarnings(as.integer(q$process_id))))
     if (length(idx) == 0L) next
     machines <- unique(q$machine_name[idx])
-    data_cols <- setdiff(names(q), .future_meta_cols)
+    data_cols <- setdiff(names(q), meta_cols)
     seen <- if (nrow(out)) paste(out$pid, out$machine, sep = "@") else character(0)
     for (m in machines) {
       m_idx  <- idx[q$machine_name[idx] == m]
@@ -1012,13 +978,15 @@ experimentFutureList <- function(ef = NULL,
       m_pids <- m_pids[keep]
       if (length(m_pids) == 0L) next
 
+      m_ns  <- .rowNs(q, m_idx)
       alive <- if (m == local_node) {
-        file.exists(paste0("/proc/", m_pids))
+        .localPidsAlive(m_pids, m_ns)
       } else {
-        a <- .ssh_pids_alive(.ssh_name_for(m), m_pids)
+        a <- .ssh_pids_alive(.ssh_name_for(m), m_pids, m_ns)
         if (is.null(a)) next   # SSH unreachable; skip silently
         a
       }
+      alive <- alive %in% TRUE   # another PID namespace is unknown: not listed, never killed
       live_pids <- m_pids[alive]
       log_for <- setNames(rep(NA_character_, length(m_pids)), as.character(m_pids))
       if (length(live_pids)) {
@@ -1049,6 +1017,7 @@ experimentFutureList <- function(ef = NULL,
         rows[[length(rows) + 1L]] <- data.frame(
           pid        = m_pids[k],
           machine    = m,
+          pid_ns     = m_ns[k],
           started_at = as.character(q$started_at[i]),
           log_file   = unname(log_for[as.character(m_pids[k])]),
           queue_path = qp,
@@ -1079,10 +1048,10 @@ experimentFutureList <- function(ef = NULL,
             sum(is_local_row), " local, ", sum(!is_local_row), " remote).")
 
     # Wait for the workers to actually exit before refreshing the queue.
-    # tmuxRefreshQueueStatus() demotes a RUNNING row to PENDING only if the
+    # tmuxRefreshQueueStatus() puts a RUNNING row back in the queue only if the
     # row's process_id is no longer alive; if we refresh too eagerly, the
-    # killed workers' processes may not yet be reaped, so the demotion
-    # would be skipped and the queue would stay stuck.
+    # killed workers' processes may not yet be reaped, so the row would be
+    # skipped and the queue would stay stuck.
     deadline    <- Sys.time() + 10
     remaining_l <- out$pid[is_local_row]
     remaining_r <- split(out$pid[!is_local_row], out$machine[!is_local_row])
@@ -1090,9 +1059,7 @@ experimentFutureList <- function(ef = NULL,
            Sys.time() < deadline) {
       if (length(remaining_l)) {
         remaining_l <- remaining_l[
-          vapply(remaining_l,
-                 function(p) dir.exists(sprintf("/proc/%d", p)),
-                 logical(1L))
+          vapply(remaining_l, .pidIsAlive, logical(1L))
         ]
       }
       if (length(remaining_r)) {
@@ -1127,8 +1094,8 @@ experimentFutureList <- function(ef = NULL,
         ss_id <- tryCatch(trimws(readLines(ss_file, warn = FALSE)[1L]),
                           error = function(e) NA_character_)
         if (!is.na(ss_id) && nzchar(ss_id)) {
-          pids_for_qp <- out$pid[out$queue_path == qp & !is.na(out$queue_path)]
-          n <- tryCatch(.gs_demote_after_kill(ss_id, pids_for_qp),
+          killed_rows <- out[out$queue_path %in% qp, , drop = FALSE]
+          n <- tryCatch(.gs_demote_after_kill(ss_id, killed_rows),
                         error = function(e) {
                           message("Could not demote GS rows for ", qp,
                                   ": ", conditionMessage(e)); 0L
@@ -1138,8 +1105,8 @@ experimentFutureList <- function(ef = NULL,
       }
     }
     if (length(qps))
-      message("Refreshed ", length(qps), " queue file(s); stale RUNNING rows ",
-              "have been demoted to PENDING.")
+      message("Refreshed ", length(qps), " queue file(s); RUNNING rows of the killed ",
+              "workers are back in the queue as INTERRUPTED.")
     if (gs_demoted > 0L)
       message("Demoted ", gs_demoted, " RUNNING row(s) on associated Google Sheet(s).")
     return(invisible(out))
@@ -1213,17 +1180,19 @@ experimentFutureList <- function(ef = NULL,
                  !is.na(q$machine_name) &
                  !is.na(suppressWarnings(as.integer(q$process_id))))
     if (length(idx) == 0L) next
-    data_cols <- setdiff(names(q), .future_meta_cols)
+    data_cols <- setdiff(names(q), meta_cols)
     for (m in unique(q$machine_name[idx])) {
       m_idx  <- idx[q$machine_name[idx] == m]
       m_pids <- as.integer(q$process_id[m_idx])
+      m_ns  <- .rowNs(q, m_idx)
       alive <- if (m == local_node) {
-        file.exists(paste0("/proc/", m_pids))
+        .localPidsAlive(m_pids, m_ns)
       } else {
-        a <- .ssh_pids_alive(ssh_name_for(m), m_pids)
+        a <- .ssh_pids_alive(ssh_name_for(m), m_pids, m_ns)
         if (is.null(a)) next
         a
       }
+      alive <- alive %in% TRUE
       # Resolve each live PID's stdout fd -> log file path.  Workers that
       # went through callr::r_bg(stdout = log_file) (the local
       # experimentFuture branch and the cluster runWorkerLoopFuture branch
@@ -1310,25 +1279,6 @@ experimentFutureList <- function(ef = NULL,
     }
   }
   workers
-}
-
-# Batched remote PID-liveness check: one SSH connection per machine.
-# Returns NULL if SSH is unreachable (treat as "leave alone"), or a logical
-# vector aligned to `pids` otherwise.
-.ssh_pids_alive <- function(machine, pids) {
-  if (length(pids) == 0L) return(logical(0))
-  pid_str <- paste(pids, collapse = " ")
-  cmd <- paste0("for pid in ", pid_str,
-                "; do [ -d /proc/$pid ] && echo alive || echo dead; done")
-  res <- tryCatch(
-    system2("ssh",
-            c("-o", "BatchMode=yes", "-o", "ConnectTimeout=5",
-              machine, shQuote(cmd)),
-            stdout = TRUE, stderr = FALSE),
-    error = function(e) NULL
-  )
-  if (is.null(res) || length(res) != length(pids)) return(NULL)
-  res == "alive"
 }
 
 # Batched remote `readlink /proc/<pid>/fd/1` for each pid; one SSH connection.

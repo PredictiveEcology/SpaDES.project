@@ -1,16 +1,26 @@
 #' Find the project root directory
 #'
-#' Searches from current working directory for and Rstudio project file
-#' or git repository, falling back on using the current working directory.
+#' Searches upward from `path` for an Rstudio project file
+#' or git repository, falling back on `path` itself.
+#'
+#' @param path The directory to search upward from. Defaults to [getwd()].
 #'
 #' @return `findProjectPath` returns an absolute path;
 #'         `findProjectName` returns the basename of the path.
 #'
+#' @examples
+#' # the folder with an .Rproj file or .git above the working directory, else the working directory
+#' findProjectPath()
+#' findProjectName()
+#'
 #' @export
-#' @importFrom rprojroot find_root from_wd is_git_root is_rstudio_project
+#' @importFrom rprojroot find_root is_git_root is_rstudio_project
 #' @rdname findProject
-findProjectPath <- function() {
-  find_root(is_rstudio_project | is_git_root | from_wd, path = getwd())
+findProjectPath <- function(path = getwd()) {
+  ## `from_wd` must not be one of the criteria: it matches the starting
+  ## directory, so the search would stop there. The fallback is the tryCatch.
+  tryCatch(find_root(is_rstudio_project | is_git_root, path = path),
+           error = function(e) path)
 }
 
 #' @export
@@ -54,6 +64,14 @@ isAbsolutePath <- function(pathnames) {
 #' A set of lightweight helpers that are often not strictly necessary, but they
 #' make code easier to read.
 #'
+#' @examples
+#' user()                       # the current user name
+#' user("someone_else")         # FALSE unless that is you
+#' machine()                    # the current machine name
+#' machine("^this_is_not_it$")  # a regex on the machine name
+#' # typical use, in a global.R shared by several people and machines:
+#' cores <- if (machine("^bigServer")) 8L else 2L
+#'
 #' @export
 #' @rdname helpers
 #' @param username A character string of a username.
@@ -91,7 +109,8 @@ machine <- function(machinename = NULL) {
 #' `node` is an alias for `machine`
 node <- machine
 
-#' Tear down a project created by `setupProject()`
+#' @section `teardownProject()`:
+#' Tear down a project created by `setupProject()`.
 #'
 #' Reverse the side-effects of [setupProject()]:
 #'
@@ -112,8 +131,7 @@ node <- machine
 #'   `x$paths$.previousLibPaths` when `x` is a `setupProject()` output, so
 #'   most callers will not need to supply this.
 #'
-#' @return `NULL`, invisibly. Called for its side effects.
-#'
+#' @return `teardownProject()`: `NULL`, invisibly. Called for its side effects.
 #' @seealso [setupProject()] for what is being torn down.
 #'
 #' @export
@@ -121,6 +139,7 @@ node <- machine
 #' @importFrom Require normPath
 #' @importFrom tools R_user_dir
 #' @importFrom utils head
+#' @rdname setup_family
 teardownProject <- function(x, origLibPaths) {
   if (is.list(x) && !is.null(x[["paths"]])) {
     prjPaths <- x[["paths"]]
@@ -167,7 +186,7 @@ teardownProject <- function(x, origLibPaths) {
   invisible(NULL)
 }
 
-#' @rdname teardownProject
+#' @rdname setup_family
 #' @usage NULL
 #' @export
 .teardownProject <- teardownProject

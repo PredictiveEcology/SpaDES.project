@@ -53,12 +53,11 @@ test_that("spadesProjectOptions respects spades.projectPath option", {
   expect_true(grepl(basename(td), opts$spades.outputPath, fixed = TRUE))
 })
 
-test_that("spadesProjectOptions sets spades.projectPath when NULL", {
+test_that("spadesProjectOptions does not set spades.projectPath when NULL", {
   withr::local_options(list("spades.projectPath" = NULL))
   opts <- spadesProjectOptions()
-  # Should have set a default value of "." (or its normpath)
-  expect_false(is.null(getOption("spades.projectPath")))
-  withr::local_options(list("spades.projectPath" = NULL))
+  expect_null(getOption("spades.projectPath"))
+  expect_identical(opts$spades.projectPath, normPath("."))
 })
 
 # ---------------------------------------------------------------------------
@@ -75,7 +74,7 @@ test_that("setProjPkgDir creates directory and updates .libPaths()", {
   withr::local_dir(td)
 
   libDir <- file.path(td, "mypkgs")
-  suppressMessages(setProjPkgDir(lib.loc = libDir, verbose = 0))
+  expect_warning(suppressMessages(setProjPkgDir(lib.loc = libDir, verbose = 0)), "deprecated")
 
   expected <- normalizePath(
     file.path(libDir, version$platform,
@@ -93,7 +92,7 @@ test_that("setProjPkgDir respects PRJ_PKG_DIR env var", {
   withr::defer(.libPaths(origPaths))
 
   withr::local_envvar(list(PRJ_PKG_DIR = td))
-  suppressMessages(setProjPkgDir(lib.loc = "packages", verbose = 0))
+  expect_warning(suppressMessages(setProjPkgDir(lib.loc = "packages", verbose = 0)), "deprecated")
 
   expected <- normalizePath(
     file.path(td, version$platform,
@@ -236,6 +235,14 @@ test_that("fileRelPathFromFullGHpath extracts inner path", {
   expect_length(result, 1)
 })
 
+test_that("fileRelPathFromFullGHpath reads the folder of a module nested under a tag with dots", {
+  f <- SpaDES.project:::fileRelPathFromFullGHpath
+  expect_identical(f("PredictiveEcology/scfm@development/modules/scfmRegime"), "scfm/modules")
+  ## a release tag: the ref was only stripped when it had no "."
+  expect_identical(f("PredictiveEcology/scfm@v2.1.0/modules/scfmRegime"), "scfm/modules")
+  expect_identical(f("PredictiveEcology/scfm@v2.1.0"), "")
+})
+
 test_that("extractModName returns module name from GitHub path", {
   result <- SpaDES.project:::extractModName("PredictiveEcology/Biomass_borealDataPrep@development")
   expect_equal(result, "Biomass_borealDataPrep")
@@ -354,4 +361,16 @@ test_that("spadesProjectOptions scratchPath uses tempdir()", {
     normalizePath(dirname(opts$spades.scratchPath), winslash = "/"),
     normalizePath(tempdir(), winslash = "/")
   )
+})
+
+test_that("moduleDependencies stacks the tables SpaDES.core returns for a parent module's children", {
+  skip_if_not_installed("SpaDES.core")
+  tbl <- function(nm) data.frame(objectName = nm, objectClass = "numeric", desc = "", sourceURL = NA_character_)
+  testthat::local_mocked_bindings(
+    inputObjects  = function(module, path) stats::setNames(list(list(childA = tbl("a"), childB = tbl("b"))), module),
+    outputObjects = function(module, path) stats::setNames(list(tbl("a")), module),
+    .package = "SpaDES.core")
+  DT <- moduleDependencies("parent", modulePath = tempdir())
+  expect_identical(DT$objName, "a")
+  expect_identical(DT$to, "parent")
 })

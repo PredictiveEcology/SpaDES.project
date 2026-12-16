@@ -47,11 +47,12 @@ returns the furthest simulation year reached, the wall-clock elapsed time
 since the first checkpoint, and a percentage-complete estimate.
 }
 \examples{
-\dontrun{
-hb <- get_sim_year_heartbeat(
-  output_path = "outputs/6.5/1991-2020/NRV_ssp370/rep1",
-  end_year    = 3020L
-)
+# a run's output folder with three yearly checkpoints
+outPath <- file.path(tempdir(), "heartbeatExample")
+dir.create(outPath)
+for (yr in c(2000, 2010, 2020))
+  saveRDS(yr, file.path(outPath, paste0("cohortData_year", yr, ".rds")))
+hb <- get_sim_year_heartbeat(outPath, end_year = 2100L)
 message("Year: ", hb$iter, " (", hb$pct_complete, "\%)  -- last checkpoint: ", hb$ts)
-}
+unlink(outPath, recursive = TRUE)
 }

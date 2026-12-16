@@ -40,6 +40,17 @@
 #'
 #' @seealso [experimentTmux()], [experimentFuture()],
 #'   [tmuxRefreshQueueStatus()], [get_sim_year_heartbeat()]
+#' @return Each object is an unevaluated expression (a `call` from [quote()]),
+#'   to be passed as the `statusCalculate` argument.
+#' @examples
+#' statusCalculate_LandR      # an unevaluated expression
+#' \dontrun{
+#' # give it to a launcher, so its queue shows each job's progress
+#' experimentTmux(df, global_path = "global.R",
+#'                statusCalculate = statusCalculate_LandR)
+#' # or set it once for the session
+#' options(spades.statusCalculate = statusCalculate_LandR)
+#' }
 #' @name statusCalculate_family
 NULL
 

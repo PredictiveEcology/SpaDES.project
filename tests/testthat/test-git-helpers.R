@@ -17,11 +17,11 @@ test_that(".shouldOfferClone is FALSE inside a git repository", {
   expect_false(SpaDES.project:::.shouldOfferClone(repo))
 })
 
-test_that(".shouldOfferClone is FALSE inside an RStudio project", {
+test_that(".shouldOfferClone is TRUE in an RStudio project that is not a git repository", {
   proj <- withr::local_tempdir()
   writeLines("Version: 1.0", file.path(proj, "some.Rproj"))
 
-  expect_false(SpaDES.project:::.shouldOfferClone(proj))
+  expect_true(SpaDES.project:::.shouldOfferClone(proj))
 })
 
 test_that("getGitUserName uses the GitHub login when not interactive", {
@@ -94,6 +94,7 @@ test_that("gitEvalWithGitConfigOnError sets git config when user.name is missing
     },
     .package = "usethis"
   )
+  testthat::local_mocked_bindings(isInteractive = function() TRUE) # readline() then gives ""
 
   suppressMessages(capture.output(
     SpaDES.project:::gitEvalWithGitConfigOnError(
@@ -104,4 +105,12 @@ test_that("gitEvalWithGitConfigOnError sets git config when user.name is missing
   expect_false(is.null(seen$args))
   expect_identical(seen$args$scope, "project")
   expect_true(all(c("user.name", "user.email") %in% names(seen$args)))
+})
+
+test_that("gitEvalWithGitConfigOnError stops, without prompting, when not interactive", {
+  skip_if_not_installed("usethis")
+  testthat::local_mocked_bindings(isInteractive = function() FALSE)
+  expect_error(suppressMessages(
+    SpaDES.project:::gitEvalWithGitConfigOnError(quote(stop("Error: user.name is not set")))),
+    "Set user.name and user.email in your git config")
 })

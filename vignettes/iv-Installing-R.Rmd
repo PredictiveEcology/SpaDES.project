@@ -25,16 +25,16 @@ knitr::opts_chunk$set(
 
 #### Windows
 
-1. Download and run the R installer (as administrator!) from <https://cran.r-project.org/bin/windows/base>.
+1. Download and run the R installer (as administrator!) from <https://cran.r-project.org/bin/windows/base/>.
 
 2. (Optional) To build and compile packages, download and install the latest Rtools (as administrator!) from <https://cran.r-project.org/bin/windows/Rtools/>.
     Be sure to check the "add rtools to PATH" option during installation.
 
-3. (Optional) Install GIS tools by downloading OSGeo4W from <http://download.osgeo.org/osgeo4w/osgeo4w-setup-x86_64.exe> and running the installer (select 'Express Install').
+3. (Optional) Install GIS tools by downloading OSGeo4W from <https://download.osgeo.org/osgeo4w/v2/osgeo4w-setup.exe> and running the installer (select 'Express Install').
 
 #### macOS
 
-1. Download and run the R installer from <https://cran.r-project.org/bin/macosx>.
+1. Download and run the R installer from <https://cran.r-project.org/bin/macosx/>.
 
 2. Install Xcode commandline tools from the terminal:
 
@@ -93,7 +93,7 @@ knitr::opts_chunk$set(
 Install via `apt` or `yum` depending on your distribution.
 Instructions for Ubuntu 20.04 LTS are shown below.
 
-1. Install R and its development libraries following instructions based on <https://cran.r-project.org/bin/linux/ubuntu>:
+1. Install R and its development libraries following instructions based on <https://cran.r-project.org/bin/linux/ubuntu/>:
 
     ```
     ## update indices
@@ -215,4 +215,4 @@ rig rstudio renv.lock
 
 **Recommended.**
 
-Download and run the installer for your operating system from <https://posit.co/download/rstudio-desktop/>.
+Download and run the installer for your operating system from <https://docs.posit.co/ide/user/>.

@@ -19,7 +19,7 @@
 #' @return A `data.table` with columns `name` and `local_path`, one row per
 #'   downloaded file.
 #' @seealso [reUntar()], [reLoad()], [reGetUntarLoad()], [outUpload()]
-#' @export
+#' @keywords internal
 reGet <- function(gFiles, destDir, overwrite = FALSE, verbose = TRUE) {
   reproducible::.requireNamespace("reproducible", stopOnFALSE = TRUE)
   dir.create(destDir, showWarnings = FALSE, recursive = TRUE)
@@ -80,9 +80,9 @@ reGet <- function(gFiles, destDir, overwrite = FALSE, verbose = TRUE) {
   out[kind == "-", , drop = FALSE]
 }
 
-#' Extract sim tarballs, optionally remapping a path prefix
+#' @section `reUntar()`:
+#' Extract sim tarballs, optionally remapping a path prefix.
 #'
-#' @description
 #' Inverse of [outTar()]. Extracts one or more `.tar.gz` archives produced
 #' by [outTar()] / [outSaveTarUpload()], which contain absolute paths. If
 #' `pathRemap` is supplied, the leading path prefix is rewritten on
@@ -99,16 +99,12 @@ reGet <- function(gFiles, destDir, overwrite = FALSE, verbose = TRUE) {
 #'   `tarballs`. If `NULL` (default), files are extracted to their original
 #'   absolute paths (`tar --absolute-names`).
 #' @param verbose Logical. Pass `-v` to `tar`. Default `FALSE`.
-#' @param skipExisting Logical. If `TRUE` (default), an archive whose members
-#'   are all already present on disk (after any `pathRemap`) is not extracted
-#'   again. Set `FALSE` to force re-extraction, e.g. if the extracted files may
-#'   have been modified in place.
-#'
-#' @return A character vector (same length as `tarballs`) of absolute paths
+#' @return `reUntar()`: A character vector (same length as `tarballs`) of absolute paths
 #'   to the `.rds` simList file inside each archive (after any remap),
 #'   suitable for [reLoad()].
 #' @seealso [reGet()], [reLoad()], [reGetUntarLoad()], [outTar()]
 #' @export
+#' @rdname readOutputs
 reUntar <- function(tarballs, pathRemap = NULL, verbose = FALSE,
                     skipExisting = TRUE) {
   if (!is.null(pathRemap)) {
@@ -131,7 +127,8 @@ reUntar <- function(tarballs, pathRemap = NULL, verbose = FALSE,
     entries <- utils::untar(tarball, list = TRUE, extras = "-P")
     if (!length(entries))
       stop("Tarball is empty: ", tarball, call. = FALSE)
-    simEntry <- entries[[1L]]
+    simIx <- .simListMember(entries)
+    simEntry <- entries[[simIx]]
 
     if (is.null(pathRemap)) {
       extras  <- paste("--absolute-names", vflag)
@@ -143,7 +140,7 @@ reUntar <- function(tarballs, pathRemap = NULL, verbose = FALSE,
       extras <- sprintf("--absolute-names --transform=%s %s",
                         shQuote(sprintf("s|^%s|%s|", old, new)), vflag)
       targets <- sub(paste0("^", old), new, entries)
-      simPath <- targets[[1L]]
+      simPath <- targets[[simIx]]
       dir.create(dirname(simPath), showWarnings = FALSE, recursive = TRUE)
     }
 
@@ -186,9 +183,9 @@ reUntar <- function(tarballs, pathRemap = NULL, verbose = FALSE,
 }
 
 
-#' Load saved SpaDES simLists
+#' @section `reLoad()`:
+#' Load saved SpaDES simLists.
 #'
-#' @description
 #' Inverse of [outSave()]. Loads one or more `simList`s from `.rds` files
 #' produced by [outSave()]. Defaults to [SpaDES.core::loadSimList()];
 #' set `method = "readRDS"` to bypass `.unwrap` entirely.
@@ -215,9 +212,10 @@ reUntar <- function(tarballs, pathRemap = NULL, verbose = FALSE,
 #' @param ... Additional args forwarded to [SpaDES.core::loadSimList()]
 #'   (ignored when `method = "readRDS"`).
 #'
-#' @return A list of `simList` objects, named by `basename(simFilenames)`.
+#' @return `reLoad()`: A list of `simList` objects, named by `basename(simFilenames)`.
 #' @seealso [reGet()], [reUntar()], [reGetUntarLoad()], [outSave()]
 #' @export
+#' @rdname readOutputs
 reLoad <- function(simFilenames, projectPath = getwd(),
                    method = c("loadSimList", "readRDS"), parse = TRUE, ...) {
   method <- match.arg(method)
@@ -277,7 +275,7 @@ reLoad <- function(simFilenames, projectPath = getwd(),
 
 ## Accept either the archives themselves or the folder holding them. Supplying
 ## `pattern` means `gFiles` is a folder to list; without it, `gFiles` is used
-## as given. Either way the `_index.rds` sidecars written by reIndex() are
+## as given. Either way the `_index.rds` sidecars written by tarIndex() are
 ## dropped: they are not archives, so passing one on can only be a mistake.
 .resolveGFiles <- function(gFiles, pattern = NULL, verbose = TRUE) {
   if (!is.null(pattern))
@@ -289,7 +287,7 @@ reLoad <- function(simFilenames, projectPath = getwd(),
   isIdx <- grepl("_index\\.rds$", gFiles$name)
   if (any(isIdx)) {
     if (isTRUE(verbose))
-      message("ignoring ", sum(isIdx), " reIndex() sidecar(s)")
+      message("ignoring ", sum(isIdx), " tarIndex() sidecar(s)")
     gFiles <- gFiles[!isIdx, , drop = FALSE]
   }
   if (!NROW(gFiles))
@@ -299,9 +297,9 @@ reLoad <- function(simFilenames, projectPath = getwd(),
   gFiles
 }
 
-#' Download, untar, and load SpaDES sims from Google Drive
+#' @section `reGetUntarLoad()`:
+#' Download, untar, and load SpaDES sims from Google Drive.
 #'
-#' @description
 #' Convenience wrapper around [reGet()], [reUntar()], and [reLoad()] -- the
 #' inverse of [outSaveTarUpload()]. Operates on a batch: typically called
 #' with the multi-row `dribble` returned by [outList()] / [outScenarios()].
@@ -313,14 +311,19 @@ reLoad <- function(simFilenames, projectPath = getwd(),
 #'   HTTP range request, and each object is fetched only when something touches
 #'   it. Output files are fetched either way, since downstream code reads them
 #'   through `outputs(sim)$file` and they are mostly needed. Requires an
-#'   archive with an index beside it (see [reIndex()]) and
+#'   archive with an index beside it (written by [tarIndex()], which [outTar()] calls) and
 #'   `method = "loadSimList"`.
+#' @param outputsPattern Optional regex, for `remote = TRUE` only. Only output
+#'   files whose basename matches it are fetched (the `simList` shell and its
+#'   manifest always are; objects stay remote). `NULL` (default) fetches every
+#'   output file. Use it to download, say, `"^(cohortData|pixelGroupMap)_year20"`
+#'   rather than a multi-GB set of outputs.
+#' @param paths Optional named list of paths given to [SpaDES.core::loadSimList()], replacing
+#'   those of the saved `simList`, e.g. `list(outputPath = )` for the folder its output files
+#'   were put in (the `new` of `pathRemap`), so its file-backed objects are restored there.
 #' @inheritParams reGet
-#' @inheritParams reUntar
-#' @inheritParams reLoad
 #'
-#' @param skipExisting Logical, passed to [reUntar()]. If `TRUE` (default),
-#'   archives already extracted on disk are not extracted again.
+#' @param skipExisting Logical. If `TRUE` (default), an archive whose members are all already on disk (after any `pathRemap`) is not extracted again. Set `FALSE` to force re-extraction.
 #' @param useCache Logical. If `TRUE`, [reproducible::Cache()] the *metadata*
 #'   step ([reGet()]), skipping the remote round-trip on repeat calls in a new
 #'   session. Only the small `data.table` of names and paths is cached -- never
@@ -332,12 +335,13 @@ reLoad <- function(simFilenames, projectPath = getwd(),
 #' @param pattern Optional regex. When supplied, `gFiles` is taken to be the
 #'   *folder* holding the archives and is listed with [outList()] using this
 #'   pattern, rather than being the archives themselves. Either way, the
-#'   `_index.rds` sidecars written by [reIndex()] are excluded.
+#'   `_index.rds` sidecars written by [tarIndex()] are excluded.
 #'
-#' @return A named list of `simList` objects, one per row of `gFiles`,
+#' @return `reGetUntarLoad()`: A named list of `simList` objects, one per row of `gFiles`,
 #'   named by the archive's `name` (sans `.tar.gz`).
 #' @seealso [reGet()], [reUntar()], [reLoad()], [outSaveTarUpload()]
 #' @export
+#' @rdname readOutputs
 
 reGetUntarLoad <- function(gFiles, destDir, pathRemap = NULL,
                            projectPath = getwd(),
@@ -345,8 +349,11 @@ reGetUntarLoad <- function(gFiles, destDir, pathRemap = NULL,
                            parse = TRUE, remote = FALSE,
                            overwrite = FALSE, verbose = TRUE,
                            skipExisting = TRUE, useCache = FALSE,
-                           pattern = NULL) {
+                           pattern = NULL, outputsPattern = NULL, paths = NULL) {
   method <- match.arg(method)
+  if (!is.null(outputsPattern) && !isTRUE(remote))
+    stop("outputsPattern is only used with remote = TRUE; a local download fetches the whole archive.",
+         call. = FALSE)
   gFiles <- .resolveGFiles(gFiles, pattern = pattern, verbose = verbose)
 
   ## Remote: never download the archive. Fetch the shell, the manifest and the
@@ -354,14 +361,23 @@ reGetUntarLoad <- function(gFiles, destDir, pathRemap = NULL,
   if (isTRUE(remote)) {
     if (!identical(method, "loadSimList"))
       stop("remote = TRUE requires method = 'loadSimList'.", call. = FALSE)
-    gf <- if (inherits(gFiles, "dribble")) gFiles else googledrive::as_id(as.character(gFiles))
-    nms <- if (inherits(gFiles, "dribble")) gFiles$name else rep(NA_character_, length(gf))
+    ## A public URL names its own archive; a bare Drive id or URL is looked up, so the sims
+    ## are named by the Drive file's name.
+    isUrl <- !inherits(gFiles, "dribble") && all(.isPublicUrl(as.character(gFiles)))
+    if (isUrl) {
+      gFiles <- as.character(gFiles); nms <- basename(gFiles)
+    } else {
+      if (!inherits(gFiles, "dribble"))
+        gFiles <- do.call(rbind, lapply(as.character(gFiles), .driveFile))
+      nms <- gFiles$name
+    }
     t0 <- system.time(
       sims <- lapply(seq_along(nms), function(i) {
-        g <- if (inherits(gFiles, "dribble")) gFiles[i, ] else gf[[i]]
+        g <- if (isUrl) gFiles[[i]] else gFiles[i, ]
         if (isTRUE(verbose)) message("remote: ", nms[[i]])
         .reLoadRemoteOne(g, pathRemap = pathRemap, projectPath = projectPath,
-                         parse = parse, verbose = verbose)
+                         parse = parse, verbose = verbose, outputsPattern = outputsPattern,
+                         paths = paths)
       })
     )
     names(sims) <- sub("\\.tar\\.gz$", "", nms)
@@ -381,7 +397,7 @@ reGetUntarLoad <- function(gFiles, destDir, pathRemap = NULL,
   )
   t3 <- system.time(
     sims <- reLoad(simPaths, projectPath = projectPath, method = method,
-                   parse = parse)
+                   parse = parse, paths = paths)
   )
   sims <- .remapOutputs(sims, pathRemap)
   names(sims) <- sub("\\.tar\\.gz$", "", files$name)

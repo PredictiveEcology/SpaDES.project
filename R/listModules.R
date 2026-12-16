@@ -6,8 +6,8 @@ utils::globalVariables(c(
 
 validUrl <- function(url_in,t=2){
   con <- url(url_in)
-  check <- suppressWarnings(try(open.connection(con,open="rt",timeout=t),silent=T)[1])
-  suppressWarnings(try(close.connection(con),silent=T))
+  check <- suppressWarnings(try(open.connection(con,open="rt",timeout=t),silent=TRUE)[1])
+  suppressWarnings(try(close.connection(con),silent=TRUE))
   ifelse(is.null(check),TRUE,FALSE)
 }
 
@@ -51,8 +51,6 @@ validUrlMemoise <- function(url, account, repo, t = 2) {
 #'
 #' @param purge There is some internal caching that occurs. Setting this to `TRUE` will
 #'   remove any cached data that is part of the requested `accounts` and `keywords`.
-#' @param modules Either a character vector of local module names, or a named list
-#'   of character strings of short module names (i.e., the folder paths in `modulePath`).
 #' @param includeArchived Should the returned list include repositories that are archived
 #'   (i.e., developer has retired them). Default is `FALSE`.
 #' @param includeForks Should the returned list include repositories that are forks
@@ -74,8 +72,14 @@ validUrlMemoise <- function(url, account, repo, t = 2) {
 #' @importFrom utils download.file stack
 #' @export
 #' @examples
-#' listModules(accounts = "PredictiveEcology", "none")
+#' \donttest{
+#' ## Queries the GitHub API, which limits anonymous requests per hour
+#' if (interactive())
+#'   listModules(accounts = "PredictiveEcology", "none")
+#' }
 #'
+#' @inheritParams setupProject
+#' @inheritParams getModule
 listModules <- function(keywords, accounts, includeForks = FALSE,
                         includeArchived = FALSE, excludeStale = TRUE, omit = c("fireSense_dataPrepFitRas"),
                         purge = FALSE, returnList = FALSE,
@@ -160,11 +164,21 @@ listModules <- function(keywords, accounts, includeForks = FALSE,
   st
 }
 
+# For a parent module, SpaDES.core returns one table per child module, not one table;
+# stack them so the parent is described by all of its children's objects.
+.flattenChildIO <- function(x) {
+  if (length(x) && !is.data.frame(x) && is.list(x))
+    data.table::rbindlist(x, fill = TRUE)
+  else
+    x
+}
+
 #' @rdname listModules
-#' @param modulePath A character string indicating the path where the modules are located.
 #' @importFrom data.table := as.data.table
 #' @export
-moduleDependencies <- function(modules, modulePath = getOption("reproducible.modulePath", ".")) {
+#' @inheritParams setupProject
+#' @inheritParams getModule
+moduleDependencies <- function(modules, modulePath = getOption("spades.modulePath", ".")) {
   if (is.list(modules))
     modsFlat <- unlist(modules)
   else
@@ -181,7 +195,7 @@ moduleDependencies <- function(modules, modulePath = getOption("reproducible.mod
     if (is(oo, "try-error")) {
       message(oo); oo = list(list()); names(oo) <- mod
     }
-    list(io = io[[mod]], oo = oo[[mod]], name = mod)
+    list(io = .flattenChildIO(io[[mod]]), oo = .flattenChildIO(oo[[mod]]), name = mod)
   })
 
   sim.in <- sim.out <- data.table(objectName = character(0),
@@ -234,6 +248,8 @@ moduleDependencies <- function(modules, modulePath = getOption("reproducible.mod
 #' @rdname listModules
 #' @param md A data.table with columns `from` and `to`, showing relationships of
 #'   objects in modules. Likely from `moduleDependencies`.
+#' @inheritParams setupProject
+#' @inheritParams getModule
 moduleDependenciesToGraph <- function(md) {
   mods <- unique(c(md$from, md$to))
   m <- unlist(mods)
@@ -248,6 +264,8 @@ moduleDependenciesToGraph <- function(md) {
 #' @export
 #' @rdname listModules
 #' @param graph An igraph object to plot. Likely returned by `moduleDependenciesToGraph`.
+#' @inheritParams setupProject
+#' @inheritParams getModule
 PlotModuleGraph <- function(graph) {
   if (!requireNamespace("igraph", quietly = TRUE) ||
       !requireNamespace("visNetwork", quietly = TRUE)) {
@@ -264,7 +282,7 @@ PlotModuleGraph <- function(graph) {
                                         ifelse(grepl("ROF", ignore.case = TRUE, names), "RoF", "Other")))))
 
   nodes <- data.frame(id = igraph::V(graph)$name, title = igraph::V(graph)$name, group = groups)
-  nodes <- nodes[order(nodes$id, decreasing = F),]
+  nodes <- nodes[order(nodes$id, decreasing = FALSE),]
   edges <- igraph::get.data.frame(graph, what = "edges")[1:2]
 
   visNetwork::visNetwork(nodes, edges, width = "100%") |>

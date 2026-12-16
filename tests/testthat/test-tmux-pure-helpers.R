@@ -116,3 +116,49 @@ test_that(".tmux_attach_ps_stats requires a 6+ digit pid to parse a title", {
   # the short one cannot be dispatched, so its stats stay NA
   expect_true(is.na(res$state[[1]]))
 })
+
+test_that(".tmux_attach_ps_stats does not fork", {
+  # Regression: this used parallel::mclapply(), which made it the first fork in
+  # a session.  `parallel` chains to whatever SIGCHLD handler is installed at
+  # its first fork; pak's private-library loader installs one from a
+  # processx.so that pak's exit finalizer later dyn.unload()s, so R segfaulted
+  # at exit.  The full crash only reproduces under the downstream R CMD check
+  # runner; what is testable here is the invariant that removes the hazard.
+  skip_if(.Platform$OS.type != "unix")
+  forks <- 0L
+  suppressMessages(trace(parallel:::mcfork,
+                         tracer = function() forks <<- forks + 1L,
+                         print = FALSE))
+  on.exit(suppressMessages(untrace(parallel:::mcfork)), add = TRUE)
+
+  pid   <- Sys.getpid()
+  panes <- data.frame(
+    title = c(paste0(Sys.info()[["nodename"]], "-", pid, "-run1"),
+              paste0("nosuchhost-fakenode-", pid + 1L, "-run2")),
+    stringsAsFactors = FALSE)
+  SpaDES.project:::.tmux_attach_ps_stats(panes)
+
+  expect_identical(forks, 0L)
+})
+
+test_that("tmuxActiveRunningPath anchors to the queue's directory, not the cwd", {
+  qdir <- tempfile("arp"); dir.create(qdir)
+  on.exit(unlink(qdir, recursive = TRUE), add = TRUE)
+  queue_path <- file.path(qdir, "future_queue.rds")
+
+  # cwd deliberately elsewhere: a relative "logs/..." would land here instead
+  cwd <- tempfile("cwd"); dir.create(cwd)
+  on.exit(unlink(cwd, recursive = TRUE), add = TRUE)
+  withr::with_dir(cwd, {
+    res <- tmuxActiveRunningPath(NULL, queue_path)
+    expect_identical(normalizePath(res),
+                     normalizePath(file.path(qdir, "logs", "future_queue.rds")))
+    expect_false(dir.exists(file.path(cwd, "logs")))
+  })
+})
+
+test_that("tmuxActiveRunningPath honours an explicit activeRunningPath", {
+  d <- tempfile("arp2")
+  on.exit(unlink(d, recursive = TRUE), add = TRUE)
+  expect_identical(tmuxActiveRunningPath(d, "/nowhere/q.rds"), d)
+})

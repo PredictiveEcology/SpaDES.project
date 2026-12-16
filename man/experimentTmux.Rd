@@ -21,6 +21,7 @@ experimentTmux(
   continue = TRUE,
   queue_path = NULL,
   on_interrupt = c("requeue", "fail"),
+  on_error = c("stop", "continue"),
   pane_mode = c("killAndNewPane", "reuse"),
   ss_id = NULL,
   forceLocalQueueToGS = FALSE,
@@ -33,24 +34,34 @@ experimentTmux(
   copyModules = FALSE,
   sync_library = NULL,
   snapshot_library = TRUE,
+  devPackages = NULL,
+  devInstallFun = NULL,
   ...
 )
 }
 \arguments{
-\item{df}{A \code{data.frame} of parameter combinations. Each row is one job.
-Column names become object names in worker panes; values from each row
-are assigned prior to sourcing \code{global_path}.}
+\item{df}{data.frame with one row per job. Its column names become objects in
+the worker, assigned before \code{global_path} is sourced. In the launchers
+(\code{experimentTmux()} and the others), needed only when \code{queue_path} does not exist yet; an existing queue is resumed (in
+\code{experimentTmux()}, see \code{onExistingQueue}). Optional columns \code{.group},
+\code{.after} and \code{.afterType} split the jobs into groups that run one after
+another (see \link{experimentGroups}); a \code{status} column sets rows' starting
+status (see \link{experimentStatus}).}
 
-\item{global_path}{Character scalar. Absolute path to the script sourced for each job.}
+\item{global_path}{Path to the R script each worker sources for each job,
+usually a project's \code{global.R}. An absolute path is safest; for remote or
+cluster workers it must be on storage they can read.}
 
-\item{cores}{Character vector of machine hostnames, recycled to \code{n_workers}. Use
-\code{"localhost"} for the local machine or a bare hostname (e.g. \code{"sbw"}) for a remote
-machine reachable via passwordless SSH. When any remote hosts are listed,
-\code{.setup_remote_machine()} is called for each unique hostname before workers start.
-Default \code{NULL} (all localhost).}
+\item{cores}{\code{NULL} (default) for workers on this machine, or a character
+vector of machine names reachable by passwordless SSH (\code{"localhost"} for
+this one), recycled to \code{n_workers}. Each remote machine is first set up to
+match this one (packages, project files; see Details).}
 
-\item{n_workers}{Integer. Number of worker panes to spawn. Defaults to \code{length(cores)}
-if \code{cores} is supplied, otherwise \code{4}.}
+\item{n_workers}{Number of workers (tmux panes, background R sessions or
+Slurm jobs). Default: \code{length(cores)} if \code{cores} is given, otherwise 4.
+With \code{.group} in the queue, a named vector gives groups their own workers
+(\code{c(fit = 1, 2)}: one for \code{fit}, two for any group); see
+\link{experimentGroups}.}
 
 \item{delay_after_split}{Numeric. Seconds to wait after each \code{split-window}. Default \code{2}.}
 
@@ -67,59 +78,84 @@ pane \code{i > 1} waits \code{delay_before_source + (i - 2) * stagger_by}. Defau
 
 \item{set_mouse}{Logical. Enable tmux mouse support (pane selection, scroll). Default \code{TRUE}.}
 
-\item{statusCalculate}{A quoted expression (optionally using \code{runName}) that evaluates
-to a path containing job-status output files. Currently used by \code{fireSense_SpreadFit}.
-Default \code{getOption("spades.statusCalculate", NULL)}.}
+\item{statusCalculate}{A quoted expression, evaluated for each row with the
+row's columns in scope, that fills the row's display columns, such as its
+progress. Default \code{getOption("spades.statusCalculate", NULL)}; see
+\code{\link[=statusCalculate_LandR]{statusCalculate_LandR()}}.}
 
-\item{folderWithIterInFilename}{A quoted expression (optionally using \code{runName}) for a
-folder whose filenames encode iteration info. Currently used by \code{fireSense_SpreadFit}.
-Default \code{getOption("spades.folderWithIterInFilename", NULL)}.}
+\item{folderWithIterInFilename}{A quoted expression (it can use \code{runName})
+giving a folder whose file names hold a job's iteration number, used to
+show progress. Default \code{getOption("spades.folderWithIterInFilename", NULL)}.}
 
-\item{activeRunningPath}{Directory for "running" flag files written while a job is
-active. Must be cleaned up manually if a job crashes without removing its flag.
-Default: \code{file.path("logs/", basename(queue_path))}.}
+\item{activeRunningPath}{Folder for the \verb{Running_*} flag files a worker
+writes while a job runs. A job that crashes leaves its flag behind, to be
+removed by hand. Default \code{getOption("spades.activeRunningPath")}; if that
+is \code{NULL}, a \code{logs} folder beside the queue (see
+\code{\link[=tmuxActiveRunningPath]{tmuxActiveRunningPath()}}).}
 
 \item{continue}{Logical. Reserved for future single-shot mode; currently ignored.}
 
-\item{queue_path}{Character. Path to the \code{.rds} queue file. Defaults to
-\code{file.path(dirname(global_path), "tmux_queue.rds")}.}
+\item{queue_path}{Path to the queue \code{.rds} file, which is created if it does
+not exist. An absolute path is safest; for remote or cluster workers it
+must be on shared storage. In the launchers, the default is a \code{tmux_queue.rds},
+\code{future_queue.rds} or \code{sbatch_queue.rds} beside \code{global_path}; the \verb{tmux*}
+queue functions have no default.}
 
-\item{on_interrupt}{\code{"requeue"} (default) or \code{"fail"}. Action when a job errors:
-requeue it for another worker, or mark it failed and stop this worker.}
+\item{on_interrupt}{\code{"requeue"} (default) or \code{"fail"}: what happens to a job
+that is interrupted (Ctrl-C). \code{"requeue"} puts it back as \code{PENDING} for
+another worker; \code{"fail"} marks it \code{INTERRUPTED} and stops this worker. A
+job that errors is marked \code{ERROR}, which no worker claims until the next
+launch on this queue (see \link{experimentStatus}).}
 
-\item{pane_mode}{\code{"killAndNewPane"} (default) or \code{"reuse"}. See \strong{Worker loop modes}
-above.}
+\item{on_error}{\code{"stop"} or \code{"continue"}: what a worker does after a job
+errors. \code{"stop"} ends that worker (in tmux it stays at the prompt with the
+error, call stack and \code{\link[=lastTraceback]{lastTraceback()}}); \code{"continue"} goes on to the next
+job it can claim. The row is marked \code{ERROR} either way. Default \code{"stop"},
+except \code{"continue"} in \code{experimentSBATCH()}, where no one is at a prompt.}
 
-\item{ss_id}{Optional Google Drive spreadsheet/folder ID for live status syncing via
-\code{googlesheets4}. \code{NULL} disables syncing.}
+\item{pane_mode}{\code{"killAndNewPane"} or \code{"reuse"}. \code{"reuse"} runs every job in
+the same R session. \code{"killAndNewPane"} runs one job, opens a fresh pane to
+take over, and closes its own, so no memory carries over between jobs.
+Default \code{"killAndNewPane"} in \code{experimentTmux()} and \code{"reuse"} in
+\code{tmuxRunWorkerLoop()}. Outside tmux, \code{experimentTmux()} runs the jobs one
+after another in the calling R session, as \code{"reuse"}, and returns when the
+queue is empty.}
+
+\item{ss_id}{Optional Google Sheet (or Drive folder) ID. When given, the
+queue is kept in sync with that sheet, so its status can be watched there
+and workers on other machines can share it. \code{NULL} (default): the local
+\code{.rds} file only.}
 
 \item{forceLocalQueueToGS}{Logical. If \code{TRUE}, overwrite the Google Sheet
-queue with the local \code{df} even if the sheet already contains rows.
-Default \code{FALSE}.}
+queue with the local \code{df} even if the sheet already has rows. Default
+\code{FALSE}.}
 
-\item{onExistingQueue}{What to do when \code{queue_path} already exists and \code{df} is
-supplied. \code{"resume"} (default) keeps the existing queue -- preserving its
-\code{DONE}/\code{RUNNING} state -- and warns if \code{df} holds rows it does not;
-\code{"append"} adds those rows as \code{PENDING}; \code{"rebuild"} discards the existing
-queue and starts from \code{df}. See \code{\link[=tmuxReconcileQueueWithDF]{tmuxReconcileQueueWithDF()}}.}
+\item{onExistingQueue}{What to do when \code{queue_path} already exists and \code{df}
+is given. \code{"resume"} (default) keeps the existing queue, with its \code{DONE}
+and \code{RUNNING} rows, and warns about rows of \code{df} it lacks; \code{"append"} adds
+those rows as \code{PENDING}; \code{"rebuild"} starts a new queue from \code{df}.}
 
 \item{enableGSSync}{Logical. If \code{TRUE}, start an additional tmux pane
 that periodically syncs the local queue file to a Google Sheet (requires
 \code{ss_id}).  Default \code{FALSE}.}
 
-\item{email}{Optional email address for gargle/Google OAuth authentication.}
+\item{email}{Optional e-mail address of the Google account for gargle OAuth,
+used with \code{ss_id}. It is passed on to the workers.}
 
-\item{cache_path}{Optional path to the gargle OAuth token cache directory.}
+\item{cache_path}{Optional path to the gargle OAuth token cache, used for
+Google Sheets and Drive. It is passed on to the workers.}
 
 \item{workersToMonitor}{Character vector of pane titles to monitor (currently unused).}
 
-\item{runNameLabel}{A quoted expression evaluated against the queue \code{data.frame} to
-produce a human-readable job label used in log files and Google Sheet status updates.}
+\item{runNameLabel}{A quoted expression of \code{q}, the queue
+(\code{readRDS(queue_path)}), giving each job's label in log files, pane titles
+and the Google Sheet. Default \code{quote(colnames(q)[1:2])}: the first two
+columns.}
 
-\item{copyModules}{Logical. If \code{TRUE} and remote hosts are present, rsyncs the
-directory given by \code{getOption("spades.modulePath")} to the same absolute path on
-each remote host before workers start.  Issues a warning and skips if the option is
-unset.  Default \code{FALSE}.}
+\item{copyModules}{Logical. If \code{TRUE} and \code{cores} names remote machines, copy
+(rsync) the folder in \code{getOption("spades.modulePath")} to the same path on
+each of them before the workers start. Warns and skips if that option is
+not set. Default \code{FALSE}.}
 
 \item{sync_library}{\code{NULL} (default) or a character vector of package
 specifications for \code{Require::Install()}. If given, \code{\link[=syncProjectLibrary]{syncProjectLibrary()}} runs
@@ -127,9 +163,18 @@ once, now, in a fresh process and only while no worker is alive, before any
 worker starts. Never sync per job.}
 
 \item{snapshot_library}{Logical (default \code{TRUE}). Each worker session takes a
-hardlinked snapshot of the project library before loading anything from it,
-so an install into the shared library cannot corrupt a running job. See
+private copy of the project library before loading anything from it, so an
+install into the shared library cannot break a running job. See
 \link{librarySnapshot}.}
+
+\item{devPackages}{\code{NULL} (default: no dev library) or a character vector of package
+specifications as for \code{newDevLibrary(packages = )}. If given, the launcher builds a new dev
+library with them, in the project library's \verb{<stable>_dev} folder, before any worker starts. Every
+worker then starts with \verb{options(spades.packagePath = c(<dev>, <stable>), SpaDES.project.updateRprofile = FALSE)} and \verb{.libPaths(c(<dev>, <stable>))}, so the job's own
+\code{setupProject()} needs no \code{packagePath}, installs nothing and leaves the \code{.Rprofile} alone. No
+library snapshot is taken (\code{snapshot_library} is ignored): the libraries are not written to.}
+
+\item{devInstallFun}{\code{NULL} (default) or the \code{installFun} of \code{\link[=newDevLibrary]{newDevLibrary()}}.}
 
 \item{...}{Additional arguments passed to \code{.setup_remote_machine()}.}
 }
@@ -187,7 +232,7 @@ directory (same relative path from \code{~} as on localhost), then \code{scp}
 \item \strong{Rsync project \verb{R/} folder}  -- syncs the \verb{R/} subdirectory next to
 \code{global_path} to the remote with \code{rsync --delete} so user-defined
 helper functions sourced by \code{global.R} are up to date.
-\item \strong{Write \verb{~/.Rprofile} on remote}  -- injects three lines (replacing any
+\item \strong{Write \verb{~/.Rprofile} on remote} (only with consent; see below)  -- injects three lines (replacing any
 previous versions): \code{.libPaths(c(local_lib, ...))} so the project library
 takes precedence over system libraries; \code{options(repos = ...)} including
 the PredictiveEcology r-universe; and an SSL block that sets
@@ -202,24 +247,30 @@ installed directory (GitHub source) or runs \code{install.packages("Require")}
 \code{gitcreds::gitcreds_get()} and pipes it into \verb{git credential approve} on
 the remote so private GitHub packages can be installed without interactive
 setup.  Falls back to checking whether the remote already has credentials;
-errors if neither is true.
-\item \strong{Install system libraries} via
-\verb{sudo -n apt-get install -y --no-install-recommends} (non-interactive;
-fails gracefully if passwordless sudo is not configured).  Libraries
-installed: spatial (\code{libgdal-dev}, \code{libgeos-dev}, \code{libproj-dev},
+errors if neither is true. The token also goes to the remote's \verb{~/.Renviron}
+(only with consent).
+}
+
+Steps 3 and 6 write to the user's home folder on the remote machine, so they
+run only with consent: \code{options(SpaDES.project.remoteHomeWrites = TRUE)} (e.g.,
+in a batch script), or a "y" when an interactive session asks. With
+\code{FALSE}, or unset in a non-interactive session, they are skipped with a message.
+7. \strong{Check system libraries} with \code{dpkg-query}, and print the
+\verb{apt-get install} command for any that are missing. Nothing is installed
+with \code{sudo}; run the printed command on the host. Libraries checked: spatial (\code{libgdal-dev}, \code{libgeos-dev}, \code{libproj-dev},
 \code{libsqlite3-dev}, \code{libudunits2-dev}), HTTP/TLS (\code{libssl-dev},
 \code{libcurl4-openssl-dev}), XML (\code{libxml2-dev}), archive (\code{libarchive-dev}),
 git (\code{libgit2-dev}), fonts/graphics (\code{libfontconfig1-dev},
 \code{libharfbuzz-dev}, \code{libfribidi-dev}, \code{libpng-dev}, \code{libjpeg-dev},
 \code{libtiff-dev}, \code{libfreetype6-dev}), protobuf (\code{libabsl-dev}), and R
 compilation headers (\code{r-base-dev}).
-\item \strong{Ensure remote lib path exists}  -- \code{mkdir -p} the project library path
+8. \strong{Ensure remote lib path exists}  -- \code{mkdir -p} the project library path
 on the remote (must match localhost exactly so installed file paths are
 identical).
-\item \strong{Rsync \code{SpaDES.project}}  -- copies the locally installed \code{SpaDES.project}
+9. \strong{Rsync \code{SpaDES.project}}  -- copies the locally installed \code{SpaDES.project}
 directory to the same path on the remote.  Both machines must share the
 same platform and R version so compiled lazy-load databases are compatible.
-\item \strong{Install \code{SpaDES.project} dependencies} via \code{Require::Install()}.
+10. \strong{Install \code{SpaDES.project} dependencies} via \code{Require::Install()}.
 Spatial packages (\code{terra}, \code{sf}, \code{rgdal}, \code{rgeos}, \code{lwgeom}) are compiled
 from source so they link against the remote's actual GDAL/GEOS/PROJ
 versions.  All other hard dependencies (Imports/Depends/LinkingTo) plus
@@ -228,12 +279,11 @@ any Suggests packages installed locally are installed as binaries via
 requirements (\verb{purrr >= 1.2.1}, \verb{rlang >= 1.1.7}, \verb{cli >= 3.6.0},
 \verb{vctrs >= 0.6.0}) are pre-installed to the project library to avoid
 stale system-library versions being picked up during compilation.
-\item \strong{Rsync \code{Require} package cache} (\code{Require::cachePkgDir()}) to the
+11. \strong{Rsync \code{Require} package cache} (\code{Require::cachePkgDir()}) to the
 remote to accelerate future package installations.
-\item \strong{Rsync gargle OAuth cache} (\code{cache_path} or
+12. \strong{Rsync gargle OAuth cache} (\code{cache_path} or
 \code{getOption("gargle_oauth_cache")}) to the remote so the worker can
 authenticate with Google APIs (Sheets, Drive) without a browser prompt.
-}
 }
 
 \subsection{Staggered starts}{

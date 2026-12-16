@@ -9,7 +9,6 @@ S3method(format,scenario)
 S3method(print,experimentFuture)
 S3method(print,experimentSBATCH)
 S3method(print,scenario)
-export(.libPathDefault)
 export(.teardownProject)
 export(PlotModuleGraph)
 export(as_path)
@@ -17,6 +16,9 @@ export(as_scenario)
 export(as_tarname)
 export(awaitExperimentFuture)
 export(awaitExperimentSBATCH)
+export(checkProject)
+export(currentDevLibrary)
+export(dataInventory)
 export(experiment)
 export(experiment2)
 export(experimentFuture)
@@ -25,7 +27,6 @@ export(experimentMonitor)
 export(experimentSBATCH)
 export(experimentTmux)
 export(factorialDesign)
-export(fdSelectLimit)
 export(findProjectName)
 export(findProjectPath)
 export(getGithubFile)
@@ -36,16 +37,17 @@ export(killExperimentSBATCH)
 export(lastTraceback)
 export(libraryInUse)
 export(listModules)
-export(localHostLabel)
 export(machine)
-export(makeDESCRIPTION)
-export(makeDESCRIPTIONproject)
 export(metadataInModules)
 export(moduleDependencies)
 export(moduleDependenciesToGraph)
+export(newDevLibrary)
 export(node)
-export(openFds)
 export(openFdsReport)
+export(optionsBatch)
+export(optionsCache)
+export(optionsFast)
+export(outLedgerRow)
 export(outList)
 export(outSave)
 export(outSaveTarUpload)
@@ -55,15 +57,17 @@ export(outUpload)
 export(packagesInModules)
 export(pathBuild)
 export(pathParse)
-export(pkgload2)
 export(plotChangeOverTime)
 export(plotSAs)
 export(plotSAsLeaflet)
 export(plotTimeSeriesLeaflet)
 export(preRunSetupProject)
 export(queueRead)
+export(queueRows)
+export(queueSkipForFits)
+export(queueStatus)
 export(queueUploadMissing)
-export(reGet)
+export(queueWaitWhile)
 export(reGetMember)
 export(reGetUntarLoad)
 export(reIndex)
@@ -71,11 +75,9 @@ export(reLoad)
 export(reUntar)
 export(register_scenario_format)
 export(releaseLibrarySnapshot)
-export(runWorkerLoopFuture)
 export(scenario)
 export(scenarioFields)
 export(scenarioFieldsSet)
-export(setProjPkgDir)
 export(setupFiles)
 export(setupFunctions)
 export(setupGitIgnore)
@@ -90,8 +92,10 @@ export(setupStudyArea)
 export(simInitAndExperiment)
 export(snapshotLibrary)
 export(spadesProjectOptions)
+export(stageFilesForHPC)
 export(statusCalculate_FireSenseFit)
 export(statusCalculate_LandR)
+export(sweepDevLibraries)
 export(sweepLibrarySnapshots)
 export(syncProjectLibrary)
 export(teardownProject)
@@ -114,12 +118,15 @@ import(methods)
 importFrom(Require,
   .downloadFileMasterMainAuth,
   checkPath,
+  compareVersion2,
   extractInequality,
   extractPkgGitHub,
   extractPkgName,
   extractVersionNumber,
+  messageDF,
   messageVerbose,
   normPath,
+  setdiffNamed,
   tempfile2,
   trimRedundancies,
   trimVersionNumber
@@ -149,7 +156,6 @@ importFrom(grDevices,colorRampPalette)
 importFrom(magick,image_read)
 importFrom(rprojroot,
   find_root,
-  from_wd,
   is_git_root,
   is_rstudio_project
 )
@@ -173,7 +179,6 @@ importFrom(utils,
   file.edit,
   getFromNamespace,
   head,
-  installed.packages,
   ls.str,
   modifyList,
   packageVersion,

@@ -12,15 +12,23 @@ getModule(
 )
 }
 \arguments{
-\item{modules}{Character vector of one or more github repositories as character strings that contain
-SpaDES modules. These should be presented in the standard R way, with
-\code{account/repository@branch}. If \code{account} is omitted, then \verb{"PredictiveEcology} will
-be assumed.}
+\item{modules}{Character vector of modules (\code{moduleDependencies()} also takes
+a named list of them). A module is given by its name
+(\code{"Biomass_core"}), which is also the name of its folder in \code{modulePath}.
+Functions that download modules (\code{\link[=setupProject]{setupProject()}}, \code{\link[=setupModules]{setupModules()}},
+\code{\link[=getModule]{getModule()}}) also take a GitHub repository with an optional branch,
+\code{"account/repository@branch"} (e.g.
+\code{"PredictiveEcology/Biomass_core@development"}; the account defaults to
+\code{PredictiveEcology}), a \verb{https://github.com/.../<repo>.git@branch} clone
+URL, or a \code{raw.githubusercontent.com} URL of the module's main file or
+folder; the other functions use only the module name. If the whole project
+is a git repository, \code{setupProject()} does not download modules again and
+leaves their git state to the user.}
 
-\item{modulePath}{A local path in which to place the full module, within
-a subfolder ... i.e., the source code will be downloaded to here:
-\code{file.path(modulePath, repository)}. If omitted, and \code{options(spades.modulePath)} is
-set, it will use \code{getOption("spades.modulePath")}, otherwise it will use \code{"."}.}
+\item{modulePath}{Path to the folder that holds the modules, each in a
+subfolder named after the module (\verb{file.path(modulePath, <module name>)}).
+Default \code{getOption("spades.modulePath")}, which \code{\link[=setupProject]{setupProject()}} sets;
+\code{\link[=getModule]{getModule()}} uses \code{"."} if that option is not set.}
 
 \item{overwrite}{A logical vector of same length (or length 1) \code{gitRepo}.
 If \code{TRUE}, then the download will delete any
@@ -33,8 +41,46 @@ then minimal outputs; if \code{1} or TRUE, more outputs; \code{2} even more. NOT
 \code{Require} function, when \code{verbose >= 2}, also returns details as if
 \code{returnDetails = TRUE} (for backwards compatibility).}
 }
+\value{
+A list with \code{success} and \code{failed}, the module specifications (children included)
+that are, or are not, available locally, and \code{notInRepository}, those in \code{failed} whose
+GitHub repository downloaded without them.
+}
 \description{
 Simple function to download a SpaDES module as GitHub repository
+}
+\details{
+A spec may end in \code{(HEAD)} (the latest of the branch) or \verb{(>= x.y.z)}, as for packages in
+\code{Require}. A module already in \code{modulePath} is replaced only when \code{overwrite} says so: with
+\code{(HEAD)}, or a version below \verb{(>= x.y.z)}, it is otherwise kept, with a message. With \code{useGit}
+(see \code{\link[=setupModules]{setupModules()}}) an existing clone is pulled only for \code{(HEAD)}, a version too low, or
+another branch.
+
+A parent module lists its children in \code{childModules}. After a module is fetched (or
+found locally), its children are fetched too, recursively: an entry written as
+\code{"owner/repo@branch"} is fetched as written; a plain name (or \code{"name@branch"}) is fetched
+from the parent's GitHub account (and branch, unless one is given). When the parent is
+fetched at a version tag (e.g. \code{"owner/parent@v1.1.0"}), a plain-named child is fetched at
+\verb{v<version>} instead, its version taken from the parent's own \code{version} list at that tag
+(e.g. \code{version = list(parent = "1.1.0", child = "2.2.0")} gives \code{child@v2.2.0}), so one
+parent release names the release of every child. The same holds when the parent has no
+ref (\code{"owner/parent"}): it comes from its default branch, normally its latest release, and
+its children at the releases its list names. A child missing from that list, or listed at
+a development version (four components, e.g. \code{"2.2.0.9000"}), falls back to the parent's ref. A parent asked
+for at \code{(HEAD)} passes \code{(HEAD)} to each child that has no version spec of its own, so an existing copy
+or clone of each child is brought up to date too; with no ref, the children are then at their
+default branch, not at the releases the parent's list names. A module also named in
+\code{modules} is fetched only as it is written there, never from a parent's entry.
+}
+\examples{
+\donttest{
+# downloads from GitHub
+modulePath <- file.path(tempdir(), "getModuleExample")
+got <- try(getModule("PredictiveEcology/Biomass_speciesFactorial@main",
+                     modulePath = modulePath, verbose = 0))
+dir(modulePath)
+unlink(modulePath, recursive = TRUE)
+}
 }
 \seealso{
 \link{getGithubFile}

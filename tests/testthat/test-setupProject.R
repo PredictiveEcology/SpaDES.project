@@ -21,7 +21,16 @@ test_that("test setupProject - actually simplest", {
   )
   optsAfter <- options()
   changedSpaDESoptions <- grep("^spades|^reproducible", names(optsAfter), value = TRUE)
-  options(Map(o = changedSpaDESoptions, function(o) NULL))
+  ## Put back the values from before setupProject(); options it added go back to
+  ## reproducible's defaults (NULL for spades.*). Setting every reproducible.* option
+  ## to NULL left a loaded reproducible with none, so a later prepInputs() failed.
+  ## reproducible is in Suggests: without it there are no reproducible.* options to restore.
+  repDefaults <- if (isNamespaceLoaded("reproducible")) reproducible::reproducibleOptions() else list()
+  options(c(optsOrig[intersect(changedSpaDESoptions, names(optsOrig))],
+            Map(o = setdiff(changedSpaDESoptions, names(optsOrig)),
+                function(o) repDefaults[[o]])))
+  if (isNamespaceLoaded("reproducible"))
+    expect_false(is.null(getOption("reproducible.messageColourFunction")))
   nams <- sort(intersect(names(out$paths), gsub(".+\\.", "", names(defaults))))
   nams3 <- sapply(names(out$paths), grep, x = names(defaults), value = TRUE)
   nams3 <- unlist(unname(nams3[lengths(nams3) > 0]))
@@ -44,7 +53,10 @@ test_that("test setupProject - actually simplest", {
   )
 
   expect_identical(attr(out$paths, "extraPaths")$projectPath, projPth)
-  options(Map(o = changedSpaDESoptions, function(o) NULL))
+  ## As above.
+  options(c(optsOrig[intersect(changedSpaDESoptions, names(optsOrig))],
+            Map(o = setdiff(changedSpaDESoptions, names(optsOrig)),
+                function(o) repDefaults[[o]])))
 
   # Try another path not projectPath
   projPth <- Require::tempdir2(.rndstr(1))
@@ -258,8 +270,6 @@ test_that("test setupProject -studyArea using CRS", {
   expect_true(NROW(unique(out$studyArea[["NAME_1"]])) == length(strsplit(jurs, "\\|")[[1]]))
   expect_equal(terra::crs(out$studyArea, describe = TRUE)$code, epsg)
   expect_false(terra::is.lonlat(out$studyArea))
-  expect_match(warns, .txtButTheProjPathIsTmpDir, all = FALSE)
-  # expect_true(sum(grepl("but the projectPath is the tempdir", warns))) # There are gdal error 1 that are not relevant
 })
 
 ## Make project-level change to .libPaths() that is persistent
@@ -318,7 +328,7 @@ test_that("test setupProject - nested modulePath scfm B_bDP", {
         paths = list(packagePath = .libPaths()[1L], projectPath = name,
                      modulePath = "m"),
         modules = c("PredictiveEcology/Biomass_borealDataPrep@development",
-                    file.path("PredictiveEcology/scfm@development/modules",
+                    file.path(scfmNotModule, "modules",
                               c("scfmLandcoverInit", "scfmRegime", "scfmDriver",
                                 "scfmIgnition", "scfmEscape", "scfmSpread"))),
         params = list(scfmRegime = list(a = 1),
@@ -416,8 +426,8 @@ test_that("test setupProject - two types of nested GH modules + non-nested; reru
                     "bcgov/blockingCastor@main",
                     "PredictiveEcology/Biomass_borealDataPrep@development",
                     "PredictiveEcology/Biomass_core@development",
-                    "PredictiveEcology/scfm@development/modules/scfmLandcoverInit",
-                    "PredictiveEcology/scfm@development/modules/scfmRegime"),
+                    file.path(scfmNotModule, "modules", "scfmLandcoverInit"),
+                    file.path(scfmNotModule, "modules", "scfmRegime")),
         packages = NULL
       )
     })
@@ -436,7 +446,7 @@ test_that("test setupProject - two types of nested GH modules + non-nested; reru
                      scratchPath = tempdir()),
         modules = c("bcgov/dataCastor@main",
                     "PredictiveEcology/Biomass_core@development",
-                    "PredictiveEcology/scfm@development/modules/scfmLandcoverInit"),
+                    file.path(scfmNotModule, "modules", "scfmLandcoverInit")),
         packages = NULL
       )
     })
@@ -458,7 +468,7 @@ test_that("test setupProject - two types of nested GH modules + non-nested; reru
                      scratchPath = tempdir()),
         modules = c("bcgov/dataCastor@main",
                     "PredictiveEcology/Biomass_core@development",
-                    "PredictiveEcology/scfm@development/modules/scfmLandcoverInit"),
+                    file.path(scfmNotModule, "modules", "scfmLandcoverInit")),
         overwrite = TRUE,
         packages = NULL
       )

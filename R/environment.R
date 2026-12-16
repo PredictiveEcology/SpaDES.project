@@ -19,10 +19,10 @@
 #'   [base::traceback()]; `NULL` if no error has been captured in the current
 #'   session.
 #' @examples
-#' \dontrun{
-#'   # After a worker pane errors:
-#'   traceback(SpaDES.project::lastTraceback())
-#' }
+#' # NULL: no worker job has failed in this session
+#' lastTraceback()
+#' # after a job fails in a worker pane, run there:
+#' # traceback(lastTraceback())
 #' @export
 lastTraceback <- function() {
   scn <- .pkgEnv$lastScn

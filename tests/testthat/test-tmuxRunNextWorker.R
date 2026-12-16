@@ -112,3 +112,167 @@ test_that("tmuxRunNextWorker hands global.R the queue's values with their types,
     expect_identical(got$modules, q$.modules[[i]])
   }
 })
+
+test_that("a claimed job is named by its queue value, so the pane title ends with the ELF", {
+  ## 2026-09-15, FireSense phase 2: panes read "A159568-A159568-444101-" and the log "Claimed job: ".
+  ## The fleet passes runNameLabel = quote(colnames(q)[1]); f382a0e evaluated it in the scenario
+  ## environment, where `q` is base::q (quit), so the run name was empty.
+  td <- withr::local_tempdir()
+  q <- data.frame(.ELFind = c("14.3", "5.3.1"), .rep = 1L, status = "PENDING", stringsAsFactors = FALSE)
+  qp <- file.path(td, "queue.rds")
+  saveRDS(q, qp)
+  sheet <- as.data.frame(lapply(q, as.character), stringsAsFactors = FALSE)
+  names(sheet) <- gsub("^\\.", "dot", names(sheet))
+  titles <- character()
+  testthat::local_mocked_bindings(
+    .gs_claim_next_job = function(...)
+      list(row_index = 1L, sheet_row = 2L,
+           col_positions = stats::setNames(seq_along(sheet), names(sheet)),
+           data = sheet[1, , drop = FALSE]),
+    .gs_write_cells = function(...) invisible(NULL),
+    .mirror_local_queue = function(...) invisible(NULL),
+    .tmux_run = function(...) {
+      a <- c(...)
+      if (identical(a[1L], "select-pane")) titles <<- c(titles, a[length(a)])
+      invisible(NULL)
+    })
+  withr::local_options(.spades_pane_prefix = "A159568-42")
+  withr::local_envvar(TMUX = "", TMUX_PANE = "%1")
+
+  msgs <- testthat::capture_messages(
+    res <- tmuxRunNextWorker(queue_path = qp, global_path = mkGlobal(td), ss_id = "fake-sheet-id",
+                             runNameLabel = quote(colnames(q)[1])))
+
+  expect_identical(res, "ok")
+  expect_true(any(grepl("Claimed job: 14.3", msgs, fixed = TRUE)))
+  expect_identical(titles[1L], "A159568-42-14.3")
+})
+
+# --- How a worker records the end of a job ------------------------------------
+## 2026-10-10: a row the user set to HOLD while its job ran was written back to
+## INTERRUPTED when the job errored, and a job that always fails was re-claimed by
+## every worker in turn until the whole queue sat idle.
+
+queueStatus <- function(qp) readRDS(qp)$status
+
+## global.R that logs which job it got, then runs `body`.
+mkJobGlobal <- function(dir, body) {
+  f <- file.path(dir, "global.R")
+  writeLines(c(sprintf("cat(.ELFind, '\\n', sep = '', file = %s, append = TRUE)",
+                       deparse1(file.path(dir, "ran.txt"))), body), f)
+  f
+}
+
+test_that("a row set to HOLD while its job runs stays HOLD when the job errors", {
+  skip_if_not_installed("filelock")
+  td <- withr::local_tempdir()
+  qp <- mkQueue(td, c("PENDING", "PENDING"))
+  g <- mkJobGlobal(td, c(
+    sprintf("q <- readRDS(%s); q$status[1] <- 'HOLD'; saveRDS(q, %s)", deparse1(qp), deparse1(qp)),
+    "stop('boom')"))
+
+  res <- suppressMessages(tmuxRunNextWorker(queue_path = qp, global_path = g))
+
+  expect_identical(res, "error")
+  expect_identical(queueStatus(qp), c("HOLD", "PENDING"))
+  expect_match(readRDS(qp)$last_error[1], "boom")
+})
+
+test_that("a row set to HOLD while its job runs stays HOLD when the job finishes", {
+  skip_if_not_installed("filelock")
+  td <- withr::local_tempdir()
+  qp <- mkQueue(td, "PENDING")
+  g <- mkJobGlobal(td, sprintf("q <- readRDS(%s); q$status[1] <- 'HOLD'; saveRDS(q, %s)",
+                               deparse1(qp), deparse1(qp)))
+
+  expect_identical(suppressMessages(tmuxRunNextWorker(queue_path = qp, global_path = g)), "ok")
+  expect_identical(queueStatus(qp), "HOLD")
+})
+
+test_that("an errored row is marked ERROR and the next claim takes the next PENDING row", {
+  skip_if_not_installed("filelock")
+  td <- withr::local_tempdir()
+  qp <- mkQueue(td, c("PENDING", "PENDING"))
+  g <- mkJobGlobal(td, "stop('always fails')")
+
+  run <- function() suppressMessages(tmuxRunNextWorker(queue_path = qp, global_path = g))
+
+  expect_identical(run(), "error")
+  expect_identical(queueStatus(qp), c("ERROR", "PENDING"))
+  expect_identical(run(), "error")
+  expect_identical(queueStatus(qp), c("ERROR", "ERROR"))
+  expect_identical(readLines(file.path(td, "ran.txt")), c("job1", "job2"))
+  expect_identical(run(), "empty")
+})
+
+test_that("an ERROR row runs again once it is set back to PENDING", {
+  skip_if_not_installed("filelock")
+  td <- withr::local_tempdir()
+  qp <- mkQueue(td, "PENDING")
+  g <- mkJobGlobal(td, "stop('always fails')")
+  suppressMessages(tmuxRunNextWorker(queue_path = qp, global_path = g))
+  q <- readRDS(qp); q$status[1] <- "PENDING"; saveRDS(q, qp)
+
+  suppressMessages(tmuxRunNextWorker(queue_path = qp, global_path = g))
+
+  expect_identical(readLines(file.path(td, "ran.txt")), c("job1", "job1"))
+})
+
+test_that("an interrupted job is requeued, or marked INTERRUPTED with on_interrupt = 'fail'", {
+  skip_if_not_installed("filelock")
+  td <- withr::local_tempdir()
+  g <- mkJobGlobal(td, "signalCondition(structure(class = c('interrupt', 'condition'), list(message = '', call = NULL)))")
+
+  qp <- mkQueue(td, "PENDING")
+  expect_identical(suppressMessages(tmuxRunNextWorker(queue_path = qp, global_path = g)), "interrupt")
+  expect_identical(queueStatus(qp), "PENDING")
+
+  qp <- mkQueue(td, "PENDING")
+  suppressMessages(tmuxRunNextWorker(queue_path = qp, global_path = g, on_interrupt = "fail"))
+  expect_identical(queueStatus(qp), "INTERRUPTED")
+})
+
+test_that("Sheets backend: an errored job is ERROR, and a HOLD set meanwhile is not overwritten", {
+  td <- withr::local_tempdir()
+  qp <- mkQueue(td)
+  sheet <- data.frame(dotELFind = "job1", dotrep = "1", status = "PENDING", stringsAsFactors = FALSE)
+  writes <- list()
+  sheetStatus <- "RUNNING"
+  testthat::local_mocked_bindings(
+    .gs_claim_next_job = function(...)
+      list(row_index = 1L, sheet_row = 2L,
+           col_positions = stats::setNames(seq_along(sheet), names(sheet)),
+           data = sheet),
+    .gs_read_queue = function(...) data.frame(status = sheetStatus, stringsAsFactors = FALSE),
+    .gs_write_cells = function(ss_id, sheet_row, updates, ...) {
+      writes[[length(writes) + 1L]] <<- updates
+      invisible(NULL)
+    },
+    .mirror_local_queue = function(...) invisible(NULL))
+  g <- mkJobGlobal(td, "stop('boom')")
+  statuses <- function() unlist(lapply(writes, `[[`, "status"))
+
+  suppressMessages(tmuxRunNextWorker(queue_path = qp, global_path = g, ss_id = "fake-sheet-id"))
+  expect_true(all(statuses() == "ERROR"))
+
+  writes <- list(); sheetStatus <- "HOLD"
+  suppressMessages(tmuxRunNextWorker(queue_path = qp, global_path = g, ss_id = "fake-sheet-id"))
+  expect_length(statuses(), 0L)
+  expect_match(writes[[length(writes)]]$last_error, "boom")
+})
+
+test_that("a list column reaches global.R as the list itself, not wrapped in another list", {
+  skip_if_not_installed("filelock")
+  td <- withr::local_tempdir()
+  q <- data.frame(.ELFind = "job1", status = "PENDING", stringsAsFactors = FALSE)
+  q$.params <- list(list(fireSense_spreadFit = list(spreadLink = "ceiling")))
+  qp <- file.path(td, "queue.rds")
+  saveRDS(q, qp)
+  out <- file.path(td, "params.rds")
+  g <- file.path(td, "global.R")
+  writeLines(sprintf("saveRDS(.params, %s)", deparse1(out)), g)
+
+  suppressMessages(tmuxRunNextWorker(queue_path = qp, global_path = g))
+
+  expect_identical(readRDS(out), list(fireSense_spreadFit = list(spreadLink = "ceiling")))
+})

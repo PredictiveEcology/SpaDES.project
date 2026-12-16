@@ -15,6 +15,10 @@ statusCalculate_FireSenseFit
 
 statusCalculate_LandR
 }
+\value{
+Each object is an unevaluated expression (a \code{call} from \code{\link[=quote]{quote()}}),
+to be passed as the \code{statusCalculate} argument.
+}
 \description{
 A family of ready-made quoted expressions for the \code{statusCalculate}
 argument of \code{\link[=experimentTmux]{experimentTmux()}} and \code{\link[=experimentFuture]{experimentFuture()}}.  Pass one of
@@ -99,6 +103,16 @@ simulation start and end years (integers).  Typically a queue column.}
 }
 }
 
+\examples{
+statusCalculate_LandR      # an unevaluated expression
+\dontrun{
+# give it to a launcher, so its queue shows each job's progress
+experimentTmux(df, global_path = "global.R",
+               statusCalculate = statusCalculate_LandR)
+# or set it once for the session
+options(spades.statusCalculate = statusCalculate_LandR)
+}
+}
 \seealso{
 \code{\link[=experimentTmux]{experimentTmux()}}, \code{\link[=experimentFuture]{experimentFuture()}},
 \code{\link[=tmuxRefreshQueueStatus]{tmuxRefreshQueueStatus()}}, \code{\link[=get_sim_year_heartbeat]{get_sim_year_heartbeat()}}

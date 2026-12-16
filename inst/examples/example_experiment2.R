@@ -1,7 +1,8 @@
-\dontrun{
-  if (require("ggplot2", quietly = TRUE) &&
-      require("NLMR", quietly = TRUE) &&
-      require("RColorBrewer", quietly = TRUE)) {
+\donttest{
+  if (requireNamespace("SpaDES.core", quietly = TRUE) &&
+      requireNamespace("SpaDES.tools", quietly = TRUE) &&
+      requireNamespace("ggplot2", quietly = TRUE) &&
+      requireNamespace("RColorBrewer", quietly = TRUE)) {
     library(SpaDES.core)
     library(SpaDES.project)
 
@@ -39,10 +40,11 @@
 
     # Try pulling out values from simulation experiments
     # 2 variables
-    df1 <- as.data.table(sims, vals = c("nPixelsBurned", NCaribou = quote(length(caribou$x1))))
+    df1 <- data.table::as.data.table(sims, vals = c("nPixelsBurned",
+                                                    NCaribou = quote(length(caribou$x1))))
 
     # Now use objects that were saved to disk at different times during spades call
-    df1 <- as.data.table(sims,
+    df1 <- data.table::as.data.table(sims,
                          vals = c("nPixelsBurned", NCaribou = quote(length(caribou$x1))),
                          objectsFromOutputs = list(nPixelsBurned = NA, NCaribou = "caribou"))
 
@@ -51,7 +53,7 @@
     # Define new function -- this calculates perimeter to area ratio
     fn <- quote({
       landscape$Fires[landscape$Fires[] == 0] <- NA;
-      a <- boundaries(landscape$Fires, type = "inner");
+      a <- terra::boundaries(landscape$Fires, type = "inner");
       a[landscape$Fires[] > 0 & a[] == 1] <- landscape$Fires[landscape$Fires[] > 0 & a[] == 1];
       peri <- table(a[]);
       area <- table(landscape$Fires[]);
@@ -59,7 +61,7 @@
       mean(peri[keep]/area)
     })
 
-    df1 <- as.data.table(sims,
+    df1 <- data.table::as.data.table(sims,
                          vals = c("nPixelsBurned",
                                   perimToArea = fn,
                                   meanFireSize = quote(mean(table(landscape$Fires[])[-1])),
@@ -84,12 +86,13 @@
       })
 
       # Arrange all 4 -- could use gridExtra::grid.arrange -- easier
-      pushViewport(viewport(layout = grid.layout(2, 2)))
-      vplayout <- function(x, y) viewport(layout.pos.row = x, layout.pos.col = y)
+      grid::pushViewport(grid::viewport(layout = grid::grid.layout(2, 2)))
+      vplayout <- function(x, y) grid::viewport(layout.pos.row = x, layout.pos.col = y)
       print(p[[1]], vp = vplayout(1, 1))
       print(p[[2]], vp = vplayout(1, 2))
       print(p[[3]], vp = vplayout(2, 1))
       print(p[[4]], vp = vplayout(2, 2))
     }
+    unlink(tmpdir, recursive = TRUE)
   }
 }

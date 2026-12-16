@@ -29,6 +29,22 @@ if (getRversion() >= "3.1.0") {
 #'
 #' @return A `data.frame`, one row per run.
 #'
+#' @examples
+#' \donttest{
+#' if (requireNamespace("SpaDES.core", quietly = TRUE)) {
+#'   tmp <- file.path(tempdir(), "factorialDesignExample")
+#'   sim <- SpaDES.core::simInit(
+#'     times = list(start = 0, end = 1),
+#'     modules = list("caribouMovement"),
+#'     paths = list(modulePath = system.file("sampleModules", package = "SpaDES.core"),
+#'                  inputPath = tmp, outputPath = tmp, cachePath = tmp))
+#'   # two values of one parameter, twice each: 4 runs
+#'   factorialDesign(sim, params = list(caribouMovement = list(N = c(10, 20))),
+#'                   replicates = 2)
+#'   unlink(tmp, recursive = TRUE)
+#' }
+#' }
+#'
 #' @export
 #' @importFrom data.table rbindlist
 #' @importFrom stats na.omit
@@ -403,22 +419,23 @@ experiment <- function(sim, replicates = 1, params, modules, objects = list(), i
 }
 
 ################################################################################
-#' Run `simInit` and `experiment` in one step
+#' @section `simInitAndExperiment()`:
+#' Run `simInit` and `experiment` in one step.
 #'
-#' @export
-#' @aliases simInitAndExperiment
-#' @rdname simInitAnd
-#' @inheritParams experiment
-#' @param times,paths,outputs,loadOrder Passed to [SpaDES.core::simInit()];
-#'   see there.
-#' @importFrom utils getFromNamespace
-#' @details
 #' `simInitAndExperiment` cannot pass modules or params to `experiment` because
 #' these are also in `simInit`. If the `experiment` is being used
 #' to vary these arguments, it must be done separately (i.e., `simInit` then
 #' `experiment`).
 #'
 #' Moved here from the now-unmaintained `SpaDES.experiment` package.
+#'
+#' @export
+#' @aliases simInitAndExperiment
+#' @param times,paths,outputs,loadOrder Passed to [SpaDES.core::simInit()];
+#'   see there.
+#' @importFrom utils getFromNamespace
+#' @return `simInitAndExperiment()`: The value of [experiment()]: a `simLists` object, invisibly.
+#' @rdname experiment
 simInitAndExperiment <- function(times, params, modules, objects, paths, inputs, outputs, loadOrder,
                                  notOlderThan, replicates,
                                  dirPrefix, substrLength, saveExperiment,

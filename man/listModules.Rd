@@ -19,10 +19,7 @@ listModules(
   verbose = getOption("Require.verbose", 1L)
 )
 
-moduleDependencies(
-  modules,
-  modulePath = getOption("reproducible.modulePath", ".")
-)
+moduleDependencies(modules, modulePath = getOption("spades.modulePath", "."))
 
 moduleDependenciesToGraph(md)
 
@@ -62,10 +59,23 @@ then minimal outputs; if \code{1} or TRUE, more outputs; \code{2} even more. NOT
 \code{Require} function, when \code{verbose >= 2}, also returns details as if
 \code{returnDetails = TRUE} (for backwards compatibility).}
 
-\item{modules}{Either a character vector of local module names, or a named list
-of character strings of short module names (i.e., the folder paths in \code{modulePath}).}
+\item{modules}{Character vector of modules (\code{moduleDependencies()} also takes
+a named list of them). A module is given by its name
+(\code{"Biomass_core"}), which is also the name of its folder in \code{modulePath}.
+Functions that download modules (\code{\link[=setupProject]{setupProject()}}, \code{\link[=setupModules]{setupModules()}},
+\code{\link[=getModule]{getModule()}}) also take a GitHub repository with an optional branch,
+\code{"account/repository@branch"} (e.g.
+\code{"PredictiveEcology/Biomass_core@development"}; the account defaults to
+\code{PredictiveEcology}), a \verb{https://github.com/.../<repo>.git@branch} clone
+URL, or a \code{raw.githubusercontent.com} URL of the module's main file or
+folder; the other functions use only the module name. If the whole project
+is a git repository, \code{setupProject()} does not download modules again and
+leaves their git state to the user.}
 
-\item{modulePath}{A character string indicating the path where the modules are located.}
+\item{modulePath}{Path to the folder that holds the modules, each in a
+subfolder named after the module (\verb{file.path(modulePath, <module name>)}).
+Default \code{getOption("spades.modulePath")}, which \code{\link[=setupProject]{setupProject()}} sets;
+\code{\link[=getModule]{getModule()}} uses \code{"."} if that option is not set.}
 
 \item{md}{A data.table with columns \code{from} and \code{to}, showing relationships of
 objects in modules. Likely from \code{moduleDependencies}.}
@@ -82,7 +92,11 @@ When exploring existing modules, these tools help identify and navigate modules
 and their interdependencies.
 }
 \examples{
-listModules(accounts = "PredictiveEcology", "none")
+\donttest{
+## Queries the GitHub API, which limits anonymous requests per hour
+if (interactive())
+  listModules(accounts = "PredictiveEcology", "none")
+}
 
 }
 \seealso{

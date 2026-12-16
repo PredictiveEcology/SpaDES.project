@@ -127,6 +127,7 @@ NULL
 
 # --- queue: the GS sheet that drives simulations ----------------------------
 
+#' @section `queueRead()`:
 #' Read the driver queue (local RDS or Google Sheet).
 #'
 #' Two call shapes:
@@ -159,10 +160,11 @@ NULL
 #'   Ignored for local-RDS reads.
 #' @param col_types Column-types spec for `read_sheet()` (default `"c"`).
 #'   Ignored for local-RDS reads.
-#' @return A `data.table`. Pipe through [as_scenario()] for scenario records.
+#' @return `queueRead()`: A `data.table`. Pipe through [as_scenario()] for scenario records.
 #' @seealso [queueUploadMissing()], [outList()], [outScenarios()],
 #'   [experimentFuture()], [experimentTmux()], [experimentSBATCH()]
 #' @export
+#' @rdname queue-peek
 queueRead <- function(folder, name, sheet = NULL, col_types = "c") {
   # Local-RDS shortcut: queueRead("path/to/queue.rds")
   if (missing(name) && is.character(folder) && length(folder) == 1L &&
@@ -192,20 +194,21 @@ queueRead <- function(folder, name, sheet = NULL, col_types = "c") {
   q
 }
 
-#' Queue rows whose tarball is missing from the upload folder.
+#' @section `queueUploadMissing()`:
+#' Queue rows whose output archive is not in the upload folder: the queue (read
+#' with [queueRead()]) against the upload folder's `.tar.gz` files, matched on
+#' the archive name each row should have (see [as_tarname()]). The queue's
+#' `status` column is not used, so a row marked `DONE` whose upload failed is
+#' listed too.
 #'
-#' Anti-join of the driver queue against the upload folder's `.tar.gz`
-#' listing, keyed on rendered tarname (see [as_tarname()]). Independent
-#' of the queue's `status` column.
-#'
-#' @param folder       Folder URL of the *queue* (driver) Drive folder.
-#' @param name         Queue spreadsheet name within `folder`.
-#' @param uploadFolder Folder URL of the *upload* Drive folder.
-#' @param ...          Extra args forwarded to [queueRead()].
-#' @return Subset of the queue data.table for rows whose expected tarball
-#'   is not present in `uploadFolder`.
+#' @param uploadFolder Google Drive folder URL or `dribble` of the uploaded
+#'   output archives, as given to [outUpload()].
+#' @param ... Passed to [queueRead()] (`sheet`, `col_types`).
+#' @return `queueUploadMissing()`: the queue rows, as a `data.table`, whose
+#'   archive is not in `uploadFolder`.
 #' @seealso [queueRead()], [outList()]
 #' @export
+#' @rdname queue-peek
 queueUploadMissing <- function(folder, name, uploadFolder, ...) {
   q        <- queueRead(folder, name, ...)
   uploaded <- outList(uploadFolder)
@@ -217,14 +220,16 @@ queueUploadMissing <- function(folder, name, uploadFolder, ...) {
 
 # --- outs: the GS folder of uploaded .tar.gz outputs ------------------------
 
+#' @section `outList()`:
 #' List uploaded scenario output archives.
 #'
 #' @param folder  Folder URL or `dribble` of the upload folder.
 #' @param pattern Regex matched against the `name` column. `NULL`
 #'   disables filtering.
-#' @return A `dribble` of the matching files.
+#' @return `outList()`: A `dribble` of the matching files.
 #' @seealso [outScenarios()], [queueUploadMissing()]
 #' @export
+#' @rdname outputs
 outList <- function(folder, pattern = "\\.tar\\.gz$") {
   reproducible::.requireNamespace("googledrive", stopOnFALSE = TRUE)
   d <- googledrive::drive_ls(folder)
@@ -232,11 +237,13 @@ outList <- function(folder, pattern = "\\.tar\\.gz$") {
   d
 }
 
+#' @section `outScenarios()`:
 #' Uploaded outputs as scenario records.
-#' @inheritParams outList
-#' @return A list of `scenario` objects.
+#'
+#' @return `outScenarios()`: A list of `scenario` objects.
 #' @seealso [outList()], [as_scenario()]
 #' @export
+#' @rdname outputs
 outScenarios <- function(folder, pattern = "\\.tar\\.gz$") {
   as_scenario(outList(folder, pattern = pattern))
 }
@@ -259,6 +266,12 @@ outScenarios <- function(folder, pattern = "\\.tar\\.gz$") {
 #' [queueRead()]; can be set manually with [scenarioFieldsSet()].
 #'
 #' @return Character vector of field names, or `NULL` if not yet known.
+#' @examples
+#' old <- scenarioFields()
+#' scenarioFieldsSet(c(".ELF", ".rep"))
+#' scenarioFields()
+#' pathParse("outputs/6.5/2")   # uses the fields just set
+#' scenarioFieldsSet(old)
 #' @export
 scenarioFields <- function() .scenario_env$fields
 
@@ -295,6 +308,16 @@ scenarioFieldsSet <- function(fields) {
 #'     (e.g. `c(.rep = "rep", .SSP = "_ssp")`) -- those fields' path
 #'     segments get prefixed with the *mapped* label (`rep5`, `_ssp370`).
 #'   Pass `character(0)` or `NULL` to clear.
+#' @examples
+#' old <- register_scenario_format()       # see what is registered now
+#' # put ".rep" and ".SSP" values after their names in paths: .rep5, .SSP370
+#' register_scenario_format(withFieldLabel = c(".rep", ".SSP"))
+#' as_path(scenario(.ELF = "6.5", .SSP = 370, .rep = 5))
+#' # a project's own path builder
+#' register_scenario_format(build = function(..., pre = "outputs")
+#'   file.path(pre, paste(unlist(list(...)), collapse = "_")))
+#' as_path(scenario(.ELF = "6.5", .SSP = 370, .rep = 5))
+#' do.call(register_scenario_format, old) # back to what it was
 #' @return Invisibly, the current `(build, parse, withFieldLabel)` triple.
 #' @export
 register_scenario_format <- function(build, parse, withFieldLabel) {
@@ -342,6 +365,11 @@ register_scenario_format <- function(build, parse, withFieldLabel) {
 #'
 #' @param ... Named field/value pairs.
 #' @return An S3 object of class `"scenario"`.
+#' @examples
+#' s <- scenario(.ELF = "6.5", .years = "1991:2020", .rep = 1)
+#' s            # ".years" became the integer vector 1991:2020
+#' as_path(s)
+#' as_tarname(s)
 #' @export
 scenario <- function(...) {
   args <- list(...)
@@ -370,6 +398,15 @@ scenario <- function(...) {
 #'   data.frame / tibble / dribble.
 #' @param ... Method-specific arguments (see Details).
 #' @return A `scenario` (single input) or list of `scenario`s.
+#' @examples
+#' old <- scenarioFields()
+#' # from a queue-like data.frame: the non-queue columns are the fields
+#' q <- data.frame(.ELF = c("6.5", "7.1"), .rep = 1:2, status = "PENDING")
+#' scens <- as_scenario(q)
+#' scens[[2]]
+#' # back from a path, using the fields found above
+#' as_scenario("outputs/7.1/2")
+#' scenarioFieldsSet(old)
 #' @export
 as_scenario <- function(x, ...) UseMethod("as_scenario")
 
@@ -431,12 +468,17 @@ as_scenario.data.frame <- function(x, mapping = NULL, name_col = NULL,
 
 #' Render a scenario (or list of them) as the canonical output path.
 #' @param x              A scenario, or anything coercible via [as_scenario()].
-#' @param pre            Path prefix (default `"outputs"`).
-#' @param withFieldLabel Character vector of field names whose value
-#'   should be prefixed with the field name in the path
-#'   (`paste0(label, value)` instead of bare `value`). Defaults to the
-#'   value registered via [register_scenario_format()]; pass
-#'   `character(0)` to force the bare-value default.
+#' @param pre Path prefix: the first folder of every scenario path, which
+#'   `pathParse()` strips. Default `"outputs"`.
+#' @param withFieldLabel Character vector of field names whose path segment
+#'   carries the field's label before its value (`paste0(label, value)`, e.g.
+#'   `.rep5`). Default: the value set with [register_scenario_format()].
+#' @return A character vector of relative paths, one per scenario.
+#' @examples
+#' as_path(scenario(.ELF = "6.5", .rep = 1))
+#' as_path(scenario(.ELF = "6.5", .rep = 1), pre = "results")
+#' # label a field in the path
+#' as_path(scenario(.ELF = "6.5", .rep = 1), withFieldLabel = c(.rep = "rep"))
 #' @export
 as_path <- function(x, pre = "outputs",
                     withFieldLabel = .scenario_env$withFieldLabel) {
@@ -455,6 +497,10 @@ as_path <- function(x, pre = "outputs",
 #' Render a scenario as an upload tar filename.
 #' @inheritParams as_path
 #' @param ext File extension (default `".tar.gz"`).
+#' @return A character vector of file names, one per scenario.
+#' @examples
+#' as_tarname(scenario(.ELF = "6.5", .years = 1991:2020, .rep = 1))
+#' as_tarname(scenario(.ELF = "6.5", .rep = 1), ext = ".zip")
 #' @export
 as_tarname <- function(x, ext = ".tar.gz", pre = "outputs",
                        withFieldLabel = .scenario_env$withFieldLabel) {
@@ -497,8 +543,10 @@ print.scenario <- function(x, ...) {
 #' Default scenario path builder.
 #'
 #' Generic format: each non-empty field's value becomes one path segment.
-#' Field order is taken from the order of the input (or, for positional
-#' calls, from [scenarioFields()]). Integer-and-contiguous vectors are
+#' Field order is taken from the order of the input. A positional call is
+#' named by its own argument symbols when those name the cached
+#' [scenarioFields()] in any order, and by [scenarioFields()] otherwise.
+#' Integer-and-contiguous vectors are
 #' encoded as `start-end`. Empty / `NA` fields are dropped entirely
 #' (yielding one fewer segment); for round-tripping see [pathParse()].
 #'
@@ -515,12 +563,12 @@ print.scenario <- function(x, ...) {
 #'
 #' @param ... Either a single named-list / scenario, or named/positional
 #'   field/value pairs.
-#' @param pre Path prefix (default `"outputs"`).
-#' @param withFieldLabel Character vector of field names whose segment
-#'   should carry a `paste0(label, value)` prefix. Defaults to the
-#'   registered value (see [register_scenario_format()]).
 #' @return Character scalar.
+#' @examples
+#' pathBuild(.ELF = "6.5", .years = 1991:2020, .rep = 1)
+#' pathBuild(list(.ELF = "6.5", .rep = NA))   # an NA field is dropped
 #' @export
+#' @inheritParams as_path
 pathBuild <- function(..., pre = "outputs",
                      withFieldLabel = .scenario_env$withFieldLabel) {
   args <- list(...)
@@ -531,25 +579,32 @@ pathBuild <- function(..., pre = "outputs",
     s <- args
   } else {
     flds <- scenarioFields()
-    if (is.null(flds) || length(flds) != length(args)) {
-      # Positional call with no usable cache -- try to recover field
-      # names from the caller's syntax: pathBuild(.ELFind, .samplingRange,
-      # ..., .rep) -> use those symbols as field names. Only kicks in
-      # when *every* dot-arg is a bare symbol; literals keep the original
-      # cached-fields requirement.
-      dotExprs <- match.call(expand.dots = FALSE)$`...`
-      if (!is.null(dotExprs) &&
-          length(dotExprs) == length(args) &&
-          all(vapply(dotExprs, is.symbol, logical(1L)))) {
-        flds <- vapply(dotExprs, as.character, character(1L))
-        scenarioFieldsSet(flds)         # cache for subsequent calls
-      } else {
-        stop("pathBuild(): positional call needs cached fields ",
-             "(via queueRead) of matching length, or bare-symbol ",
-             "arguments to infer them. Got ", length(args),
-             " value(s); cached fields = ",
-             if (is.null(flds)) "<none>" else paste(flds, collapse = ", "))
-      }
+    # Recover field names from the caller's syntax: pathBuild(.ELFind,
+    # .samplingRange, ..., .rep) -> use those symbols as field names. Only
+    # kicks in when *every* dot-arg is a bare symbol; literals keep the
+    # cached-fields requirement.
+    dotExprs <- match.call(expand.dots = FALSE)$`...`
+    symFlds <- if (!is.null(dotExprs) &&
+                   length(dotExprs) == length(args) &&
+                   all(vapply(dotExprs, is.symbol, logical(1L))))
+      vapply(dotExprs, as.character, character(1L))
+    usable <- !is.null(flds) && length(flds) == length(args)
+    if (!is.null(symFlds) && (!usable || setequal(symFlds, flds))) {
+      # The symbols name this call's fields, so they beat the cache when they
+      # are the same set in another order: the cache holds whatever queue was
+      # read last, whose column order need not match this call site. Trusting
+      # the count alone put `.rep`'s label on the sampling range and wrote to
+      # outputs/<ELF>/rep1990-2020/... for jobs launched from predictExpt.R.
+      # A different set means the symbols are local names, not fields; then the
+      # cache is all we have.
+      if (!usable) scenarioFieldsSet(symFlds)   # nothing cached yet -- seed it
+      flds <- symFlds
+    } else if (!usable) {
+      stop("pathBuild(): positional call needs cached fields ",
+           "(via queueRead) of matching length, or bare-symbol ",
+           "arguments to infer them. Got ", length(args),
+           " value(s); cached fields = ",
+           if (is.null(flds)) "<none>" else paste(flds, collapse = ", "))
     }
     s <- setNames(args, flds)
   }
@@ -586,11 +641,13 @@ pathBuild <- function(..., pre = "outputs",
 #' @param path   A single character string (path or tarname).
 #' @param fields Field labels in scenario order; defaults to
 #'   [scenarioFields()] (set by [queueRead()]).
-#' @param pre    Path prefix to strip (default `"outputs"`).
-#' @param withFieldLabel Character vector of field names that were
-#'   built with `paste0(label, value)` prefixing.
 #' @return Named list of field values (in `fields` order).
+#' @examples
+#' flds <- c(".ELF", ".years", ".rep")
+#' pathParse("outputs/6.5/1991-2020/1", fields = flds)
+#' pathParse("6.5_1991-2020_1.tar.gz", fields = flds)   # a tar name works too
 #' @export
+#' @inheritParams as_path
 pathParse <- function(path, fields = scenarioFields(), pre = "outputs",
                      withFieldLabel = .scenario_env$withFieldLabel) {
   if (is.null(fields))

@@ -10,19 +10,22 @@ pathBuild(..., pre = "outputs", withFieldLabel = .scenario_env$withFieldLabel)
 \item{...}{Either a single named-list / scenario, or named/positional
 field/value pairs.}
 
-\item{pre}{Path prefix (default \code{"outputs"}).}
+\item{pre}{Path prefix: the first folder of every scenario path, which
+\code{pathParse()} strips. Default \code{"outputs"}.}
 
-\item{withFieldLabel}{Character vector of field names whose segment
-should carry a \code{paste0(label, value)} prefix. Defaults to the
-registered value (see \code{\link[=register_scenario_format]{register_scenario_format()}}).}
+\item{withFieldLabel}{Character vector of field names whose path segment
+carries the field's label before its value (\code{paste0(label, value)}, e.g.
+\code{.rep5}). Default: the value set with \code{\link[=register_scenario_format]{register_scenario_format()}}.}
 }
 \value{
 Character scalar.
 }
 \description{
 Generic format: each non-empty field's value becomes one path segment.
-Field order is taken from the order of the input (or, for positional
-calls, from \code{\link[=scenarioFields]{scenarioFields()}}). Integer-and-contiguous vectors are
+Field order is taken from the order of the input. A positional call is
+named by its own argument symbols when those name the cached
+\code{\link[=scenarioFields]{scenarioFields()}} in any order, and by \code{\link[=scenarioFields]{scenarioFields()}} otherwise.
+Integer-and-contiguous vectors are
 encoded as \code{start-end}. Empty / \code{NA} fields are dropped entirely
 (yielding one fewer segment); for round-tripping see \code{\link[=pathParse]{pathParse()}}.
 }
@@ -39,4 +42,8 @@ Accepts three calling styles, all equivalent:
 \item \code{pathBuild(.fieldA = vA, .fieldB = vB, ...)} --- explicit named args;
 \item \code{pathBuild(vA, vB, ...)} --- positional, in cached-field order.
 }
+}
+\examples{
+pathBuild(.ELF = "6.5", .years = 1991:2020, .rep = 1)
+pathBuild(list(.ELF = "6.5", .rep = NA))   # an NA field is dropped
 }

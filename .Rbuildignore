@@ -13,3 +13,9 @@
 ^Linux-X64-.*$
 ^tests/testthat/logs$
 ^tests/testthat/hi$
+^\.git$
+^tests/testthat/_problems$
+^tests/testthat/testthat-problems\.rds$
+^inst/options\.R$
+^inst/sideEffects\.R$
+^cran-comments\.md$

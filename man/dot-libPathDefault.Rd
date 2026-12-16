@@ -15,3 +15,4 @@ A path where the packages will be installed.
 \description{
 For a given \code{name}, this will return the default library for packages.
 }
+\keyword{internal}

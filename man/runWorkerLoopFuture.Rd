@@ -8,6 +8,7 @@ runWorkerLoopFuture(
   queue_path,
   global_path,
   on_interrupt = c("requeue", "fail"),
+  on_error = c("stop", "continue"),
   ss_id = NULL,
   email = NULL,
   cache_path = NULL,
@@ -16,7 +17,9 @@ runWorkerLoopFuture(
   dots_path = NULL,
   stop_file = NULL,
   log_file = NULL,
-  snapshot_library = TRUE
+  snapshot_library = TRUE,
+  n_workers_on_host = 1L,
+  group = NULL
 )
 }
 \arguments{
@@ -25,6 +28,10 @@ runWorkerLoopFuture(
 \item{global_path}{Path to the R script sourced for each job.}
 
 \item{on_interrupt}{\code{"requeue"} or \code{"fail"}.}
+
+\item{on_error}{\code{"stop"} (default) leaves a worker stopped after a job errors, with
+the error visible in its log; \code{"continue"} goes on to the next claimable job. The
+errored row is marked ERROR either way (see \code{on_interrupt}).}
 
 \item{ss_id}{Google Sheets ID for the shared queue (or \code{NULL} for
 file-based queue).}
@@ -48,9 +55,15 @@ current job finishes.}
 output goes to the current connection.}
 
 \item{snapshot_library}{Logical (default \code{TRUE}). Each worker session takes a
-hardlinked snapshot of the project library before loading anything from it,
+private copy of the project library before loading anything from it,
 so an install into the shared library cannot corrupt a running job. See
 \link{librarySnapshot}.}
+
+\item{n_workers_on_host}{Number of workers the launcher runs on this host; passed
+to \code{\link[=tmuxRunWorkerLoop]{tmuxRunWorkerLoop()}}.}
+
+\item{group}{\code{NULL} (default: any row) or the queue group this worker serves; passed to
+\code{\link[=tmuxRunWorkerLoop]{tmuxRunWorkerLoop()}}. See \link{experimentGroups}.}
 }
 \value{
 Invisibly returns the worker identifier string.
@@ -61,3 +74,4 @@ console output to a log file before entering the job loop.  Used internally
 by \code{\link{experimentFuture}} for remote (cluster) workers.  Local
 workers use \code{callr::r_bg()} and do not need this wrapper.
 }
+\keyword{internal}

@@ -10,6 +10,7 @@ experimentSBATCH(
   n_workers = 4L,
   queue_path = NULL,
   on_interrupt = c("requeue", "fail"),
+  on_error = c("continue", "stop"),
   ss_id = NULL,
   forceLocalQueueToGS = FALSE,
   email = getOption("gargle_oauth_email"),
@@ -24,50 +25,78 @@ experimentSBATCH(
   dry_run = FALSE,
   sync_library = NULL,
   snapshot_library = TRUE,
+  devPackages = NULL,
+  devInstallFun = NULL,
   ...
 )
 }
 \arguments{
-\item{df}{data.frame of parameter combinations.  Each row is one job.
-Ignored if \code{queue_path} already exists (workers resume from the
-existing queue).}
+\item{df}{data.frame with one row per job. Its column names become objects in
+the worker, assigned before \code{global_path} is sourced. In the launchers
+(\code{experimentTmux()} and the others), needed only when \code{queue_path} does not exist yet; an existing queue is resumed (in
+\code{experimentTmux()}, see \code{onExistingQueue}). Optional columns \code{.group},
+\code{.after} and \code{.afterType} split the jobs into groups that run one after
+another (see \link{experimentGroups}); a \code{status} column sets rows' starting
+status (see \link{experimentStatus}).}
 
-\item{global_path}{Path to the R script each worker sources per job.
-Defaults to \code{"global.R"} in the current directory.  Must be on a
-filesystem visible to compute nodes (e.g. shared NFS / Lustre).}
+\item{global_path}{Path to the R script each worker sources for each job,
+usually a project's \code{global.R}. An absolute path is safest; for remote or
+cluster workers it must be on storage they can read.}
 
-\item{n_workers}{Number of SBATCH jobs to submit.  Defaults to \code{4L}.}
+\item{n_workers}{Number of workers (tmux panes, background R sessions or
+Slurm jobs). Default: \code{length(cores)} if \code{cores} is given, otherwise 4.
+With \code{.group} in the queue, a named vector gives groups their own workers
+(\code{c(fit = 1, 2)}: one for \code{fit}, two for any group); see
+\link{experimentGroups}.}
 
-\item{queue_path}{Path to the local RDS queue file.  Created automatically
-if it does not yet exist.  Defaults to
-\code{<dirname(global_path)>/sbatch_queue.rds}.  Must be on shared
-storage so all worker nodes can read/write it.}
+\item{queue_path}{Path to the queue \code{.rds} file, which is created if it does
+not exist. An absolute path is safest; for remote or cluster workers it
+must be on shared storage. In the launchers, the default is a \code{tmux_queue.rds},
+\code{future_queue.rds} or \code{sbatch_queue.rds} beside \code{global_path}; the \verb{tmux*}
+queue functions have no default.}
 
-\item{on_interrupt}{\code{"requeue"} (default) re-queues interrupted jobs
-as PENDING; \code{"fail"} marks them INTERRUPTED permanently.}
+\item{on_interrupt}{\code{"requeue"} (default) or \code{"fail"}: what happens to a job
+that is interrupted (Ctrl-C). \code{"requeue"} puts it back as \code{PENDING} for
+another worker; \code{"fail"} marks it \code{INTERRUPTED} and stops this worker. A
+job that errors is marked \code{ERROR}, which no worker claims until the next
+launch on this queue (see \link{experimentStatus}).}
 
-\item{ss_id}{Google Sheets ID (or Drive folder ID) for the shared queue.
-When provided workers use the GS backend in addition to the local RDS
-file (mirroring \code{experimentFuture}).}
+\item{on_error}{\code{"stop"} or \code{"continue"}: what a worker does after a job
+errors. \code{"stop"} ends that worker (in tmux it stays at the prompt with the
+error, call stack and \code{\link[=lastTraceback]{lastTraceback()}}); \code{"continue"} goes on to the next
+job it can claim. The row is marked \code{ERROR} either way. Default \code{"stop"},
+except \code{"continue"} in \code{experimentSBATCH()}, where no one is at a prompt.}
 
-\item{forceLocalQueueToGS}{If \code{TRUE}, overwrite the GS sheet with the
-local \code{df} even if the sheet already contains rows.}
+\item{ss_id}{Optional Google Sheet (or Drive folder) ID. When given, the
+queue is kept in sync with that sheet, so its status can be watched there
+and workers on other machines can share it. \code{NULL} (default): the local
+\code{.rds} file only.}
 
-\item{email}{Gargle OAuth e-mail for Google Sheets auth (only used when
-\code{ss_id} is non-\code{NULL}).}
+\item{forceLocalQueueToGS}{Logical. If \code{TRUE}, overwrite the Google Sheet
+queue with the local \code{df} even if the sheet already has rows. Default
+\code{FALSE}.}
 
-\item{cache_path}{Gargle OAuth cache directory.}
+\item{email}{Optional e-mail address of the Google account for gargle OAuth,
+used with \code{ss_id}. It is passed on to the workers.}
 
-\item{runNameLabel}{Quoted expression evaluated in the job environment to
-derive a human-readable run name (used in log messages and queue
-metadata).  Defaults to \code{quote(colnames(q)[1:2])}.}
+\item{cache_path}{Optional path to the gargle OAuth token cache, used for
+Google Sheets and Drive. It is passed on to the workers.}
 
-\item{log_dir}{Directory for per-worker log files, generated job scripts,
-and stop files.  Created if needed.  Defaults to \code{"logs"} relative
-to the current working directory.  Must be on shared storage.}
+\item{runNameLabel}{A quoted expression of \code{q}, the queue
+(\code{readRDS(queue_path)}), giving each job's label in log files, pane titles
+and the Google Sheet. Default \code{quote(colnames(q)[1:2])}: the first two
+columns.}
 
-\item{activeRunningPath}{Directory for \code{Running_*.rds} marker files
-(file-based backend only).}
+\item{log_dir}{Folder for the workers' log files (and, for Slurm, the
+generated job scripts and stop files), created if needed. Default \code{"logs"}
+in the working directory. For Slurm it must be on storage the compute nodes
+share.}
+
+\item{activeRunningPath}{Folder for the \verb{Running_*} flag files a worker
+writes while a job runs. A job that crashes leaves its flag behind, to be
+removed by hand. Default \code{getOption("spades.activeRunningPath")}; if that
+is \code{NULL}, a \code{logs} folder beside the queue (see
+\code{\link[=tmuxActiveRunningPath]{tmuxActiveRunningPath()}}).}
 
 \item{sbatch_opts}{Named list of SBATCH directives.  Each \code{name = value}
 becomes \code{#SBATCH --<name>=<value>} in the generated job script.
@@ -76,7 +105,11 @@ Underscores in names are translated to hyphens, so
 Set a value to \code{NULL} or \code{TRUE} for flag-only directives
 (\code{#SBATCH --<name>}).  Common keys: \code{partition}, \code{time},
 \code{mem}, \code{cpus_per_task}, \code{account}, \code{nodes},
-\code{ntasks_per_node}, \code{constraint}, \code{gres}.}
+\code{ntasks_per_node}, \code{constraint}, \code{gres}.  With \code{.group} in
+the queue, a list of lists: an unnamed one for every group, then lists named by
+group that add to or replace it (\code{list(list(partition = "standard"),
+fit = list(mem = "300G"))}).  A group with \code{.after} also gets
+\code{--dependency=<.afterType>:<job ids>}.}
 
 \item{sbatch_cmd}{Path to the \code{sbatch} executable.  Defaults to
 \code{"sbatch"} (resolved on \code{$PATH}).  Override on systems where
@@ -100,9 +133,18 @@ once, now, in a fresh process and only while no worker is alive, before any
 worker starts. Never sync per job.}
 
 \item{snapshot_library}{Logical (default \code{TRUE}). Each worker session takes a
-hardlinked snapshot of the project library before loading anything from it,
-so an install into the shared library cannot corrupt a running job. See
+private copy of the project library before loading anything from it, so an
+install into the shared library cannot break a running job. See
 \link{librarySnapshot}.}
+
+\item{devPackages}{\code{NULL} (default: no dev library) or a character vector of package
+specifications as for \code{newDevLibrary(packages = )}. If given, the launcher builds a new dev
+library with them, in the project library's \verb{<stable>_dev} folder, before any worker starts. Every
+worker then starts with \verb{options(spades.packagePath = c(<dev>, <stable>), SpaDES.project.updateRprofile = FALSE)} and \verb{.libPaths(c(<dev>, <stable>))}, so the job's own
+\code{setupProject()} needs no \code{packagePath}, installs nothing and leaves the \code{.Rprofile} alone. No
+library snapshot is taken (\code{snapshot_library} is ignored): the libraries are not written to.}
+
+\item{devInstallFun}{\code{NULL} (default) or the \code{installFun} of \code{\link[=newDevLibrary]{newDevLibrary()}}.}
 
 \item{...}{Additional named arguments stored in \code{.sbatch_dots.rds} and
 loaded into each worker's \code{.GlobalEnv} before sourcing
@@ -119,6 +161,7 @@ paths.}
 \item{\code{stop_files}}{Character vector of stop-file paths.}
 \item{\code{log_dir}}{Absolute path to the log directory.}
 \item{\code{queue_path}}{Absolute path to the queue RDS file.}
+\item{\code{groups}}{Each job's queue group (\code{NA} without \code{.group}).}
 }
 }
 \description{
@@ -193,8 +236,8 @@ killExperimentSBATCH(es, force = TRUE)
 tmuxRefreshQueueStatus(es$queue_path)
 
 ## -- Resume after stop ---------------------------------------------------
-# Same `queue_path` -> DONE rows are skipped, demoted PENDING rows are
-# re-claimed by the new sbatch jobs.
+# Same `queue_path` -> DONE rows are skipped; HOLD and ERROR rows go back to PENDING,
+# RUNNING rows of dead workers to INTERRUPTED, and the new sbatch jobs claim them.
 es2 <- experimentSBATCH(
   df          = expt,                # ignored if queue exists
   global_path = file.path(tdir, "global.R"),

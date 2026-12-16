@@ -33,9 +33,50 @@ utils::globalVariables(c(
 #'   [setupSideEffects()], [setupOptions()], [setupModules()],
 #'   [setupPackages()], [setupParams()], [setupGitIgnore()],
 #'   [setupStudyArea()], [setupFiles()].
+#' @examples
+#' \dontshow{origDir <- getwd()
+#'           origLibPaths <- .libPaths()
+#'           origOpts <- options()}
+#' prj <- file.path(tempdir(), "setupStepsExample")
+#' paths <- setupPaths(paths = list(projectPath = prj,
+#'                                  packagePath = file.path(prj, "packages")),
+#'                     verbose = 0)
+#' times <- list(start = 0, end = 10)
+#'
+#' # options: a named list, or files to source
+#' opts <- setupOptions(options = list(reproducible.useMemoise = TRUE),
+#'                      paths = paths, times = times, verbose = 0)
+#'
+#' # params can use the other setup objects, here times
+#' params <- setupParams(params = list(.globals = list(.plotInitialTime = times$start)),
+#'                       paths = paths, modules = character(), times = times,
+#'                       verbose = 0)
+#'
+#' # side effects: code run for its effect, such as authentication
+#' setupSideEffects(sideEffects = quote(message("authenticate here")),
+#'                  paths = paths, times = times, verbose = 0)
+#'
+#' # a file of named lists, as a project's params.R would be
+#' f <- file.path(prj, "params.R")
+#' writeLines("list(fireSpread = list(nFires = 10))", f)
+#' setupFiles(f, paths = paths, verbose = 0)
+#'
+#' \donttest{
+#' # these download: modules from GitHub and packages from CRAN
+#' mods <- try(setupModules(paths = paths, verbose = 0,
+#'                          modules = "PredictiveEcology/Biomass_speciesFactorial@main"))
+#' # setupPackages(packages = "PredictiveEcology/reproducible", paths = paths)
+#' }
+#'
+#' # remove the project folder and restore .libPaths()
+#' teardownProject(prj, origLibPaths = origLibPaths)
+#' \dontshow{setwd(origDir)
+#'           .libPaths(origLibPaths)
+#'           newOpts <- setdiff(names(options()), names(origOpts))
+#'           options(origOpts)
+#'           options(setNames(vector("list", length(newOpts)), newOpts))}
 #' @name setup_family
 #' @aliases setup
-#' @keywords internal
 NULL
 
 #' Sets up a new or existing SpaDES project
@@ -71,22 +112,18 @@ NULL
 #'   Each of these has a sensible default, which will be overridden but any user
 #'   supplied values.
 #'   See [setup].
-#' @param modules a character vector of modules to pass to `getModule`. These
-#'   should be one of: simple name (e.g., `fireSense`) which will be searched for locally
-#'   in the `paths[["modulePath"]]`; or a GitHub repo with branch (`GitHubAccount/Repo@branch` e.g.,
-#'   `"PredictiveEcology/Biomass_core@development"`); or a character vector that identifies
-#'   one or more module folders (local or GitHub) (not the module .R script).
-#'   If the entire project is a git repository,
-#'   then it will not try to re-get these modules; instead it will rely on the user
-#'   managing their git status outside of this function.
-#'   For convenience, these can also be 2 other url formats:
-#'
-#'   1. the raw.githubusercontent.com url that points to the main module file or the folder e.g.,
-#'   `"https://raw.githubusercontent.com/PredictiveEcology/Biomass_core/refs/heads/main/Biomass_core.R"`
-#'
-#'   2. The github.com url used for cloning a git repository, with optional "@branch" specified:
-#'   `"https://github.com/PredictiveEcology/Biomass_speciesParameters.git@development"`
-#'   See [setup].
+#' @param modules Character vector of modules (`moduleDependencies()` also takes
+#'   a named list of them). A module is given by its name
+#'   (`"Biomass_core"`), which is also the name of its folder in `modulePath`.
+#'   Functions that download modules ([setupProject()], [setupModules()],
+#'   [getModule()]) also take a GitHub repository with an optional branch,
+#'   `"account/repository@branch"` (e.g.
+#'   `"PredictiveEcology/Biomass_core@development"`; the account defaults to
+#'   `PredictiveEcology`), a `https://github.com/.../<repo>.git@branch` clone
+#'   URL, or a `raw.githubusercontent.com` URL of the module's main file or
+#'   folder; the other functions use only the module name. If the whole project
+#'   is a git repository, `setupProject()` does not download modules again and
+#'   leaves their git state to the user.
 #' @param times Optional. This will be returned if supplied; if supplied, the values
 #'   can be used in e.g., `params`, e.g., `params = list(mod = list(startTime = times$start))`.
 #'   Default (when not supplied) is `list(start = 0, end = 1)`.
@@ -123,6 +160,14 @@ NULL
 #'   See [setup].
 #' @param params Optional. Similar to `options`, however, this named list will be
 #'   returned, i.e., there are no side effects.
+#'   If the project declares a `.rep` dot (the replicate column of an experiment
+#'   table), as an argument or in `defaultDots`, `params$.globals$.rep` is set to its
+#'   value (as integer), so modules with a `.rep` parameter receive it. The value is the
+#'   one a dot resolves to: an object `.rep` the caller can see (e.g. the queue's
+#'   column in a worker) wins over the `defaultDots` entry. A `.rep` the project does
+#'   not declare, e.g. one left over in an interactive session, is ignored. A `.rep` set in `params$.globals`
+#'   is kept, and a module's own `params$<module>$.rep` overrides `.globals`, as for
+#'   any global parameter. No other dot is passed on in this way.
 #'   See [setup].
 #' @param sideEffects Optional. This can be an expression or one or more file names or
 #'   a code chunk surrounded by `{...}`.
@@ -197,12 +242,14 @@ NULL
 #'   then there will be a warning, indicating this won't persist. If the user is
 #'   using `Rstudio` and the `paths$projectPath` is not the root of the current
 #'   Rstudio project, then a warning will be given, indicating the .Rprofile may not
-#'   be read upon restart. Default is `getOption("SpaDES.project.updateRprofile", TRUE)`,
-#'   i.e., `TRUE` unless that option is set.
+#'   be read upon restart. Default is `getOption("SpaDES.project.updateRprofile", interactive())`,
+#'   i.e., `TRUE` in an interactive session and `FALSE` under `Rscript` or a batch job,
+#'   unless that option is set.
 #' @param setLinuxBinaryRepo Logical. Should the binary RStudio Package Manager be used
 #'   on Linux (ignored if Windows). Default is
 #'   `getOption("SpaDES.project.setLinuxBinaryRepo", TRUE)`, i.e., `TRUE` unless that
-#'   option is set.
+#'   option is set. The binary repository is used only for the packages that
+#'   `setupProject()` installs; `options("repos")` is restored afterwards.
 #' @param studyArea Optional. If a list, it will be passed to
 #'        `geodata::gadm`. To specify a country other than the default `"CAN"`,
 #'        the list must have a named element, `"country"`. All other named elements
@@ -221,6 +268,55 @@ NULL
 #'   only `setupModules` is currently responsive to a vector). To have fine grained control,
 #'   a user can just manually delete a file, then rerun. Default is
 #'   `getOption("SpaDES.project.overwrite", FALSE)`, i.e., `FALSE` unless that option is set.
+#' @param alreadyRun Optional. A run already done, archived with [outSaveTarUpload()], whose
+#'   modules this project does not need to fetch: `list(ledger = <ledger file name>, remote =
+#'   <its Google Drive or shared-disk folder>, scenario = list(<column> = <value>, ...))`. The
+#'   `scenario` must match exactly one row of the `reproducible::CacheGeoLedger()`. The run's
+#'   saved `simList` shell is read (not its objects or outputs) for the modules it ran. Each of
+#'   `modules` that ran there, matched by name, or that is a parent all of whose descendants
+#'   ran there, is not fetched, its packages are not installed, and it is not in the returned
+#'   `modules`. A parent some of whose descendants ran there is replaced by the others.
+#'   `alreadyRun$rerun` (optional) names modules that ran there but run again here (e.g.
+#'   with other parameters): they are fetched and run as usual, and an object they create
+#'   replaces the one replayed from the run. Their inputs are still replayed from the run,
+#'   including one that a module of the run made for them: a rerun `canClimateData` gets the
+#'   run's `studyArea` and `rasterToMatch` (good: the same grid) but also its
+#'   `climateVariables`, and then ignores its own parameters for them. Supply such an object
+#'   yourself (e.g. `climateVariables = list(...)` in `setupProject()`) to change it; what the
+#'   user supplies is never replayed. The result gains an `alreadyRun` element: `run` (the ledger row), `modules`
+#'   (the run's modules and versions), `parents` (each parent module's children, as the run
+#'   recorded them; `NULL` for a run saved before SpaDES.core recorded them), `matched`
+#'   (those of `modules` taken from the run), `sim` (the run's saved `simList` shell) and
+#'   `fetch` (fetches output files of the run from the remote archive).
+#'   [SpaDES.core::simInit()] takes it as its `alreadyRun` argument and loads the saved
+#'   outputs the new modules expect, so `simInitAndSpades2(out)` replays the run.
+#'   Arguments written after `paths` can use the run by the name `alreadyRun`, e.g.
+#'   `studyArea = alreadyRun$sim$studyArea` (only the objects used are fetched).
+#'   A study area that spans the runs of several ledger polygons (e.g. several ELFs):
+#'   `alreadyRun$studyArea` (an `sf` or `SpatVector`) chooses the runs whose polygon reaches it,
+#'   and `scenario` must then leave one run per polygon. The ledger's polygons should be each
+#'   run's footprint (the area it simulated, buffer included), so neighbouring runs overlap; a
+#'   run reaching less than 5 km into the study area (less for a small one) is not used. Their
+#'   saved outputs are joined on the study area, one saved year at a time, when
+#'   [SpaDES.core::simInit()] asks for them. In an overlap each pixel takes a whole stand from one
+#'   run (its `pixelGroup` and cohorts), never an average: `alreadyRun$seam = "graphcut"` (the
+#'   default) puts the seam where the runs' stands are most alike (biomass by species and age
+#'   class in `cohortData`), near the middle of the overlap, with a new seam each saved year;
+#'   `"hard"` cuts where the runs' footprints are equally far away. A list sets its `cost`
+#'   (default 50: higher, a shorter seam; lower, a patchier one), `smooth` (0.02), `seed` and
+#'   `ageBreaks` (`c(40, 100)`). Rasters follow the same seam; `pixelGroup`s are renumbered so
+#'   they are unique across runs. Another saved output, or object of the runs' `simList`s, is
+#'   taken only if it is the same in every run, else using it is an error that names it (supply
+#'   it yourself). Needs terra, sf and igraph.
+#'   Several runs, for modules that summarise replicates (e.g. `mode = "multi"`): a list, named
+#'   by run (unnamed: `"1"`, `"2"`, ...), whose elements are each a ledger run as above, the
+#'   path of a saved `simList` (e.g. `"<run>_3020.rds"`, its objects left on disk until used), or
+#'   `list(file = <that path>, pathRemap = c(old = <the run's folder when it ran>, new = <where it
+#'   is now>))` for a run moved since; a character vector of paths is the same. Each run's
+#'   `simList` is read; no module is skipped (the summary modules often ran inside each run
+#'   too), and `alreadyRun` in the result is the list of runs, each as above.
+#'   [SpaDES.core::simInit()] then gives the modules every run's saved outputs as `outputsDF`
+#'   and the objects that are the same in all runs. Default `NULL`.
 #' @param dots Any other named objects passed as a list a user might want for other elements.
 #' @param defaultDots A named list of any arbitrary R objects, written as a
 #'   literal `list(...)` or as a variable holding one.
@@ -472,6 +568,26 @@ NULL
 #' ```
 #' }
 #'
+#' @section Side effects:
+#' Setting up a project is the purpose of this function, so it changes the
+#' session and writes files, and it does not undo these on exit:
+#' \itemize{
+#'   \item the working directory is set to `paths$projectPath` (default: the current one);
+#'   \item `.libPaths()` is set to `paths$packagePath`, by default a folder under
+#'     `tools::R_user_dir(<project name>, "data")` (under `projectPath` when that is
+#'     inside `tempdir()`), and the packages the project and its
+#'     modules need are installed there;
+#'   \item the options given in `options`, and the `spades.*Path` options, are set;
+#'   \item the project folders (`modules`, `inputs`, `outputs`, `cache`, ...) are created
+#'     under `projectPath` and the modules are downloaded into `modulePath`;
+#'   \item if `updateRprofile` is `TRUE` (by default only in an interactive session), a
+#'     `.Rprofile` in `projectPath` gets a line that sets `.libPaths()` when R starts there;
+#'   \item if `projectPath` is a git repository, its `.gitignore` gets entries for the
+#'     modules folder, a project library inside `projectPath`, and R session files.
+#' }
+#' `options("repos")` is changed only while packages are installed (see `setLinuxBinaryRepo`).
+#' [teardownProject()] restores `.libPaths()` and removes the project's folders and library.
+#'
 #' @return
 #' `setupProject` will return a named list with elements `modules`, `paths`, `params`, and `times`.
 #' The goal of this list is to contain list elements that can be passed directly
@@ -507,12 +623,14 @@ NULL
 #' @seealso `vignette("i-getting-started", package = "SpaDES.project")`
 #'
 #' @examples
-#' ## For more examples:
-#' vignette("i-getting-started", package = "SpaDES.project")
+#' ## For more examples, see the vignette listed in "See Also".
 #'
 #' library(SpaDES.project)
 #'
 #' \dontshow{origDir <- getwd()
+#'           origLibPaths <- .libPaths()
+#'           origRepos <- getOption("repos")
+#'           origOpts <- options()
 #'           tmpdir <- Require::tempdir2() # for testing tempdir2 is better}
 #' \dontshow{
 #' if (is.null(getOption("repos"))) {
@@ -522,18 +640,23 @@ NULL
 #' }
 #'  ## simplest case; just creates folders
 #' out <- setupProject(
-#'   paths = list(projectPath = ".") #
+#'   paths = list(projectPath = ".", packagePath = file.path(tmpdir, "packages"))
 #' )
-#' \dontshow{setwd(origDir)}
+#' ## undo setupProject(): restore .libPaths() and remove the project folders
+#' teardownProject(out, origLibPaths)
+#' \dontshow{setwd(origDir)
+#'           newOpts <- setdiff(names(options()), names(origOpts))
+#'           options(setNames(vector("list", length(newOpts)), newOpts))
+#'           options(origOpts)}
 setupProject <- function(name, paths, modules, packages,
                          times, options, params, sideEffects, functions, config,
-                         require = NULL, studyArea = NULL,
+                         require = NULL, studyArea = NULL, alreadyRun = NULL,
                          Restart = getOption("SpaDES.project.Restart", FALSE),
                          useGit = getOption("SpaDES.project.useGit", FALSE),
                          setLinuxBinaryRepo = getOption("SpaDES.project.setLinuxBinaryRepo", TRUE),
                          standAlone = getOption("SpaDES.project.standAlone", TRUE),
                          libPaths = NULL,
-                         updateRprofile = getOption("SpaDES.project.updateRprofile", TRUE),
+                         updateRprofile = getOption("SpaDES.project.updateRprofile", interactive()),
                          overwrite = getOption("SpaDES.project.overwrite", FALSE), # envir = environment(),
                          verbose = getOption("Require.verbose", 1L),
                          defaultDots, envir = parent.frame(),
@@ -613,6 +736,9 @@ setupProject <- function(name, paths, modules, packages,
     if (!missing(defaultDots))
       bindDefaultDots(defaultDotExprs(defaultDotsSUB, function() defaultDots),
                       scope = envir, callerEnv = callerEnv, envirCur = envirCur)
+    ## `.rep` reaches params$.globals only when the project declares it (explicit dot or defaultDots)
+    repDeclared <- ".rep" %in% c(names(dotsSUB), if (!missing(dots)) names(dots),
+                                 if (!missing(defaultDots)) names(defaultDotExprs(defaultDotsSUB, function() defaultDots)))
     if (!missing(dots) && length(dots)) {
       # both, so the restore at the top of a second fullAttempt keeps them
       dotsSUB <- dotsSUBOrig <- append(dots, dotsSUB)
@@ -620,6 +746,7 @@ setupProject <- function(name, paths, modules, packages,
       list2env(dots, envir = envirCur)
     }
 
+    alreadyRunInfo <- NULL
     for (fullAttempt in 1:2) {
       if (fullAttempt == 2) {
         messageVerbose("Starting setupProject again with new packages installed", verbose = verbose)
@@ -676,12 +803,12 @@ setupProject <- function(name, paths, modules, packages,
       # This needs to be set to default before running setupOptions as it will unset it there if needed
       base::options("spades.useRequireOverride" = FALSE)
       optsFirst <- setupOptions(name, optionsSUB, pathsSUB, times, overwrite = isTRUE(overwrite),
-                                envir = envir, useGit = useGit,
+                                envir = envir, callingEnv = envirCur, useGit = useGit,
                                 updateRprofile = updateRprofile,
                                 verbose = verbose - 1)
 
       if (isTRUE(getOption("SpaDES.project.fast"))) {
-        base::options(fastOptions())
+        base::options(optionsFast())
         packages <- NULL
         useGit <- FALSE
       }
@@ -689,7 +816,7 @@ setupProject <- function(name, paths, modules, packages,
       paths <- setupPaths(name, pathsSUB, # inProject,
                           standAlone = standAlone, libPaths = libPaths,
                           Restart = Restart,
-                          useGit = useGit,
+                          useGit = useGit, callingEnv = envirCur,
                           updateRprofile = updateRprofile, verbose = verbose) # don't pass envir because paths aren't evaluated yet
       inProject <- isInProject(name, paths[["projectPath"]])
       assign("paths", paths, envir = envir)
@@ -709,19 +836,34 @@ setupProject <- function(name, paths, modules, packages,
 
       # this next puts them in this environment, returns NULL
       localsBefore <- ls(envirCur, all.names = TRUE)
-      functions <- setupFunctions(functionsSUB, paths = paths, envir = envirCur)
+      functions <- setupFunctions(functionsSUB, paths = paths, envir = envirCur, callingEnv = envirCur)
       # ... and into the scope, so dots written after `functions` can call them
       publishToScope(envir, envirCur, setdiff(ls(envirCur, all.names = TRUE), localsBefore))
 
+      alreadyRunSUB <- substitute(alreadyRun)
+      if (!is.null(alreadyRunSUB) && is.null(alreadyRunInfo)) {
+        alreadyRunVal <- evalSUB(val = alreadyRunSUB, valObjName = "alreadyRun", envir = envirCur, envir2 = envir)
+        if (!is.null(alreadyRunVal)) # e.g. `alreadyRun = if (report) <runs>`: NULL is none
+          alreadyRunInfo <- .alreadyRunRead(alreadyRunVal, destDir = file.path(paths[["inputPath"]], "alreadyRun"),
+                                            verbose = verbose)
+        # so later arguments can use the run, e.g. `studyArea = alreadyRun$sim$studyArea`
+        assign("alreadyRun", alreadyRunInfo, envir = envir)
+      }
       modulePackages <- setupModules(name, paths, modulesSUB, inProject = inProject, useGit = useGit,
                                      gitUserName = gitUserName, updateRprofile = updateRprofile,
-                                     overwrite = overwrite, envir = envir, verbose = verbose)
+                                     overwrite = overwrite, envir = envir, callingEnv = envirCur, verbose = verbose,
+                                     alreadyRun = if (!isTRUE(attr(alreadyRunInfo, "multi"))) alreadyRunInfo)
       modules <- extractModName(names(modulePackages))
       names(modules) <- names(modulePackages)
+      ## a module also listed as a child of another in `modules` reaches simInit() via its parent
+      desc <- unlist(lapply(modules, .descendantModules, modulePath = paths[["modulePath"]]))
+      modules <- modules[!modules %in% desc]
 
       m <- fileRelPathFromFullGHpath(names(modules))
       if (any(nzchar(m))) {
-        paths[["modulePath"]] <- unique(c(paths[["modulePath"]], file.path(paths[["modulePath"]], unique(m))))
+        nested <- nzchar(m)
+        nestedDirs <- file.path(whichModulePath(modules[nested], paths[["modulePath"]]), m[nested])
+        paths[["modulePath"]] <- unique(c(paths[["modulePath"]], nestedDirs))
       }
       assign("modules", modules, envir = envir)
       assign("paths", paths, envir = envir)
@@ -734,7 +876,7 @@ setupProject <- function(name, paths, modules, packages,
       setupPackages(packages, modulePackages, require = require, paths = paths,
                     setLinuxBinaryRepo = setLinuxBinaryRepo,
                     standAlone = standAlone,
-                    libPaths = paths[["packagePath"]], envir = envir, verbose = verbose)
+                    libPaths = paths[["packagePath"]], envir = envir, callingEnv = envirCur, verbose = verbose)
       # } else {
 
       # messageVerbose(yellow("skipping setupPackages because `options(spades.useRequire = FALSE)`"),
@@ -749,17 +891,17 @@ setupProject <- function(name, paths, modules, packages,
         terra::terraOptions(tempdir = paths$terraPath)
       }
       sideEffectsSUB <- setupSideEffects(name, sideEffectsSUB, paths, times, overwrite = isTRUE(overwrite),
-                                         envir = envir, verbose = verbose)
+                                         envir = envir, callingEnv = envirCur, verbose = verbose)
 
       # 2nd time
       opts <- setupOptions(name, optionsSUB, paths, times, overwrite = isTRUE(overwrite), envir = envir,
-                           useGit = useGit, updateRprofile = updateRprofile, verbose = verbose - 1)
+                           callingEnv = envirCur, useGit = useGit, updateRprofile = updateRprofile, verbose = verbose - 1)
       if (!is.null(opts$newOptions))
         opts <- mergeOpts(opts, optsFirst, verbose)
 
       if (isTRUE(getOption("SpaDES.project.fast"))) {
         message("Using fast options:")
-        df <- fastOptions()[!names(fastOptions()) %in% names(opts[["newOptions"]])]
+        df <- optionsFast()[!names(optionsFast()) %in% names(opts[["newOptions"]])]
         df <- df[!sapply(df, is.null)]
         if (requireNamespace("reproducible", quietly = TRUE) &&
             requireNamespace("qs2", quietly = TRUE))
@@ -791,7 +933,7 @@ setupProject <- function(name, paths, modules, packages,
       if (identical(ar, "params")) {
         params <- setupParams(name, paramsSUB, paths, modules, times, options = opts[["newOptions"]],
                               overwrite = isTRUE(overwrite), envir = envirCur,
-                              callingEnv = envir, verbose = verbose)
+                              callingEnv = envir, verbose = verbose, repDeclared = repDeclared)
         assign("params", params, envir = envir)
       } else if (identical(ar, "studyArea")){
         studyAreaSUB <- substitute(studyArea)
@@ -879,13 +1021,19 @@ setupProject <- function(name, paths, modules, packages,
     #   # we also lose projectPath --> but this is getwd()
     #   params = params,
     #   times = times), dotsSUB)
+    if (isTRUE(attr(alreadyRunInfo, "multi")))
+      out$alreadyRun <- structure(alreadyRunInfo, multi = NULL)
+    else if (!is.null(alreadyRunInfo))
+      out$alreadyRun <- c(alreadyRunInfo, list(matched = attr(modulePackages, "alreadyRun")))
     if (!is.null(options)) {
       attr(out, "projectOptions") <- opts$updates
     }
   }
   , message = function(m) {
-
+    # verbose = 0 shows only the key steps: each step's "setting up ..." line
+    level <- 1
     if (isTRUE(grepl(.txtSettingUp, m$message))) {
+      if (!grepl("done", m$message)) level <- 0
       if (grepl("done", m$message)) {
         m$message <- gsub("(done setting up)(.+)",
                           paste0("\\1", blue("\\2")), m$message)
@@ -894,7 +1042,7 @@ setupProject <- function(name, paths, modules, packages,
                           paste0("\\1", blue("\\2"), yellow("\\3")), m$message)
       }
     }
-    messageVerbose(yellow(m$message), verbose = verbose, appendLF = FALSE)
+    messageVerbose(yellow(m$message), verbose = verbose, verboseLevel = level, appendLF = FALSE)
     invokeRestart("muffleMessage")
   }, warning = function(w) {
 
@@ -913,6 +1061,7 @@ setupProject <- function(name, paths, modules, packages,
     }
   })
 
+  .checkProjectOnSetup(out, verbose = verbose)
   return(out)
 }
 
@@ -962,7 +1111,9 @@ setupProject <- function(name, paths, modules, packages,
 #'                                                             `Restart = FALSE`\cr
 #' `packagePath`\tab `getOption("spades.packagePath",
 #'                                file.path(tools::R_user_dir("data"), name, "packages",
-#'                                          version$platform, substr(getRversion(), 1, 3)))`
+#'                                          version$platform, substr(getRversion(), 1, 3)))`;
+#'                            for a `projectPath` inside `tempdir()`, the same folders under
+#'                            `projectPath` instead
 #'                                                    \tab appends this path to `.libPaths(packagePath)`,
 #'                                                         unless `standAlone = TRUE`, in which case,
 #'                                                         it will set `.libPaths(packagePath,
@@ -984,13 +1135,32 @@ setupProject <- function(name, paths, modules, packages,
 #' `tilePath`   \tab Not implemented yet \tab Not implemented yet \cr
 #' }
 #'
+#' @examples
+#' \donttest{
+#' \dontshow{origDir <- getwd()
+#'           origLibPaths <- .libPaths()
+#'           origOpts <- options()}
+#' prj <- file.path(tempdir(), "setupPathsExample")
+#' # setupPaths() sets the working directory, .libPaths() and the path options
+#' paths <- setupPaths(paths = list(projectPath = prj,
+#'                                  packagePath = file.path(prj, "packages")))
+#' paths$modulePath
+#' getOption("spades.outputPath")
+#' \dontshow{setwd(origDir)
+#'           .libPaths(origLibPaths)
+#'           newOpts <- setdiff(names(options()), names(origOpts))
+#'           options(origOpts)
+#'           options(setNames(vector("list", length(newOpts)), newOpts))}
+#' unlink(prj, recursive = TRUE)
+#' }
+#'
 #' @export
 #' @inheritParams setupProject
 #' @param inProject A logical. If `TRUE`, then the current directory is
 #'  inside the `paths[["projectPath"]]`.
-#' @param callingEnv The environment from which the function was called. Defaults to `sys.frame(-2)`
-#'   which represents the case where the inner `setup*` functions are called inside
-#'   `setupProject`, which was called by a user.
+#' @param callingEnv The environment from which the function was called, used to
+#'   evaluate the arguments. Defaults to `parent.frame()`; `setupProject()` passes
+#'   its own frame.
 #' @param envir An environment within which to look for objects. If called alone,
 #' the function should use its own internal environment. If called from another
 #' function, e.g., `setupProject`, then the `envir` should be the internal
@@ -998,9 +1168,9 @@ setupProject <- function(name, paths, modules, packages,
 #' @importFrom Require normPath checkPath
 #' @importFrom utils packageVersion
 setupPaths <- function(name, paths, inProject, standAlone = TRUE, libPaths = NULL,
-                       updateRprofile = getOption("SpaDES.project.updateRprofile", TRUE),
+                       updateRprofile = getOption("SpaDES.project.updateRprofile", interactive()),
                        Restart = getOption("SpaDES.project.Restart", FALSE),
-                       overwrite = FALSE, envir = parent.frame(), callingEnv = sys.frame(-2),
+                       overwrite = FALSE, envir = parent.frame(), callingEnv = parent.frame(),
                        useGit = getOption("SpaDES.project.useGit", FALSE),
                        verbose = getOption("Require.verbose", 1L), dots, defaultDots, ...) {
 
@@ -1037,23 +1207,33 @@ setupPaths <- function(name, paths, inProject, standAlone = TRUE, libPaths = NUL
   }
   #if (is.null(libPaths) || is.call(libPaths)) {
   if (is.null(paths[["packagePath"]])) {
-    paths[["packagePath"]] <- getOption("spades.packagePath", .libPathDefault(name))
+    # a throwaway project in tempdir() gets its library there too, so it goes with the
+    # session instead of staying in the user's R_user_dir()
+    projInTemp <- .inTempdir(paths[["projectPath"]])
+    paths[["packagePath"]] <- getOption(
+      "spades.packagePath",
+      if (projInTemp) file.path(paths[["projectPath"]], "packages", version$platform,
+                                substr(getRversion(), 1, 3))
+      else .libPathDefault(name))
   }
 
   defaultsSPO <- spadesProjectOptions() # uses projectPath
   if (is.null(paths[["modulePath"]]))
     paths[["modulePath"]] <- basename(defaultsSPO$spades.modulePath) # "modules"
 
-  isAbs <- unlist(lapply(paths, isAbsolutePath))
-  toMakeAbsolute <- isAbs %in% FALSE & rep(names(paths), lengths(paths)) != "projectPath"
+  # One value per element of `paths`: an element may hold several paths (packagePath, modulePath).
+  # Flattened, the logical index no longer lined up with the list once any element had two.
+  toMakeAbsolute <- vapply(paths, function(p) !any(isAbsolutePath(p)), logical(1)) &
+    names(paths) != "projectPath"
   if (isTRUE(any(toMakeAbsolute))) {
-    firstPart <- paste0("^", paths[["projectPath"]], "(/|\\\\)")
-    alreadyHasProjectPath <- unlist(lapply(paths[toMakeAbsolute], grepl, # value = TRUE,
-                                           pattern = firstPart))
-    if (isTRUE(any(alreadyHasProjectPath)))
-      paths[toMakeAbsolute][alreadyHasProjectPath] <-
-      gsub(firstPart, replacement = "", paths[toMakeAbsolute][alreadyHasProjectPath])
-
+    ## Strip a leading "<projectPath>/" as plain text: as a regex, a Windows path
+    ## such as D:\temp\2026_... has "\2", a back reference, and errors.
+    pp <- paths[["projectPath"]]
+    paths[toMakeAbsolute] <- lapply(paths[toMakeAbsolute], function(x) {
+      hit <- startsWith(x, paste0(pp, "/")) | startsWith(x, paste0(pp, "\\"))
+      x[hit] <- substring(x[hit], nchar(pp) + 2L)
+      x
+    })
   }
   if (inProject) {
     paths[["projectPath"]] <- normPath(".") # checkPaths will make an absolute
@@ -1113,55 +1293,19 @@ setupPaths <- function(name, paths, inProject, standAlone = TRUE, libPaths = NUL
 
   paths <- lapply(paths, normPath)
 
-  ## Kick off the showCache async background scan against the *real*
-  ## cachePath as soon as we know it. On large caches this lets the fork
-  ## complete during the rest of setupProject + simInit, so the first
-  ## interactive showCache() call returns in ~1 s instead of 60+ s.
-  ## Idempotent and ~10us when a job already exists; silently no-ops on
-  ## Windows, when reproducible is not loaded, or when the running
-  ## reproducible doesn't yet export prepopulateCacheAsync.
-  if (!is.null(paths[["cachePath"]]) &&
-      requireNamespace("reproducible", quietly = TRUE) &&
-      exists("prepopulateCacheAsync",
-             envir = asNamespace("reproducible"),
-             inherits = FALSE)) {
-    ## Use getExportedValue so that R CMD check does not flag a static
-    ## reference to a symbol that older reproducible versions don't export.
-    fn <- getExportedValue("reproducible", "prepopulateCacheAsync")
-    try(fn(paths[["cachePath"]]), silent = TRUE)
-  }
-
-  # Detect an R version change since the last setupProject run. The stale
-  # .Rprofile re-pins .libPaths()[1] to the previous R version's package dir,
-  # and Require::setLibPaths(updateRprofile = TRUE) silently skips rewriting
-  # an already-present block -- so without this, the new version would never
-  # be persisted to .Rprofile. Clear the block via Require::setupOff() and let
-  # the regular setLibPaths call below write a fresh one for the running R.
-  libPathLeaf <- basename(.libPaths()[1])
-  currentRMajMin <- paste0(version$major, ".",
-                           strsplit(version$minor, "[.]")[[1]][1])
-  if (grepl("^[0-9]+\\.[0-9]+$", libPathLeaf) &&
-      !identical(libPathLeaf, currentRMajMin)) {
-    messageVerbose(
-      yellow("R version change detected (", libPathLeaf, " -> ", currentRMajMin,
-             "); resetting project library via Require::setupOff()"),
-      verbose = verbose, verboseLevel = 0)
-    Require::setupOff(verbose = verbose)
-  }
-
-  changedLibPaths <- (!identical(normPath(.libPaths()[1]), paths[["packagePath"]]) &&
+  # every library given stays, in order (a worker's dev library, then the stable one; see ?devLibrary):
+  # setupProject() runs setupPaths() again with the paths returned here
+  nLib <- length(paths[["packagePath"]])
+  changedLibPaths <- (!identical(normPath(.libPaths()[seq_len(nLib)]), paths[["packagePath"]]) &&
                         (!identical(dirname(normPath(.libPaths()[1])), paths[["packagePath"]])))
   needSetLibPathsNow <- !Restart %in% TRUE || inProject %in% TRUE
   deps <- NULL
   if (isTRUE(changedLibPaths)) {
-    deps <- lapply(c("SpaDES.project", "Require"), function(pkg) {
-      PackagePath <- getNamespaceInfo(pkg, "path")
-      DESCinLibPaths <- file.path(PackagePath, "DESCRIPTION")
-      DESCRIPTIONFileDeps(DESCinLibPaths)
-    })
-
-    deps <- unique(c("SpaDES.project", Require::extractPkgName(unlist(deps))))
-    needTryInstall <- TRUE
+    # setupSpaDES.ProjectDeps() closes this under hard dependencies
+    deps <- c("SpaDES.project", "Require")
+    # setupSpaDES.ProjectDeps() copies packages into packagePath: not where nothing may be installed
+    # (a worker, whose libraries are a dev library and the stable one; see ?devLibrary)
+    needTryInstall <- .useRequire()
     # setupSpaDES.ProjectDeps(paths, verbose = verbose, deps = deps)
     needSetLibPaths <- TRUE
   } else {
@@ -1171,25 +1315,26 @@ setupPaths <- function(name, paths, inProject, standAlone = TRUE, libPaths = NUL
 
   prevLibPaths <- .libPaths()
   if (needSetLibPaths) {
-    setLPCall <- quote(Require::setLibPaths(paths[["packagePath"]], standAlone = standAlone,
-                                            updateRprofile = updateRprofile,
-                                            exact = FALSE, verbose = verbose))
-    prevLibPaths <- if (verbose < 0) {
-      out <- capture.output(type = "message", ret <- eval(setLPCall))
-      ret
-    } else {
-      eval(setLPCall)
-    }
     if (!useGit %in% FALSE) {
       # requireNamespace will find usethis in memory when devtools is used, but it fails because other
       #   deps of usethis are not in the deps of devtools --> can't use `require` b/c CRAN rules
-      #   so need to load before changing .libPaths
+      #   so need to load before changing .libPaths: a new library has neither usethis nor pak,
+      #   which Require::pkgDep() needs
       depsUseThis <- Require::pkgDep("usethis")
       depsSimple <- c("usethis", Require::extractPkgName(unname(unlist(depsUseThis))))
       loaded <- sapply(depsSimple, function(pkg) {
         requireNamespace(pkg, quietly = TRUE)
       })
       deps <- unique(c(deps, depsSimple))
+    }
+    setLPCall <- quote(Require::setLibPaths(paths[["packagePath"]], standAlone = standAlone,
+                                            updateRprofile = updateRprofile,
+                                            exact = !.useRequire(), verbose = verbose))
+    prevLibPaths <- if (verbose < 0) {
+      out <- capture.output(type = "message", ret <- eval(setLPCall))
+      ret
+    } else {
+      eval(setLPCall)
     }
     # setLibPaths will post-pend the R version number
 
@@ -1200,7 +1345,7 @@ setupPaths <- function(name, paths, inProject, standAlone = TRUE, libPaths = NUL
       # the just-completed setLibPaths above already wrote correctly.
       on.exit(Require::setLibPaths(prevLibPaths, updateRprofile = FALSE),
               add = TRUE)
-    paths[["packagePath"]] <- .libPaths()[1]
+    paths[["packagePath"]] <- .libPaths()[seq_len(nLib)]
     if (isTRUE(needTryInstall))
       setupSpaDES.ProjectDeps(paths, verbose = verbose, deps = deps,
                               prevLibPaths = prevLibPaths)
@@ -1215,7 +1360,7 @@ setupPaths <- function(name, paths, inProject, standAlone = TRUE, libPaths = NUL
   }
   do.call(setPaths, append(paths[spPaths], list(verbose = verbose)))
 
-  messageVerbose(yellow("  done setting up paths"), verbose = verbose, verboseLevel = 0)
+  messageVerbose(yellow("  done setting up paths"), verbose = verbose, verboseLevel = 1)
 
   paths <- paths[order(names(paths))]
   paths[[".previousLibPaths"]] <- prevLibPaths
@@ -1227,7 +1372,7 @@ setupPaths <- function(name, paths, inProject, standAlone = TRUE, libPaths = NUL
   if (needSetLibPaths) {
     if (!useGit %in% FALSE) {
       if (any(!loaded)) {
-        rlout <- readline("usethis package must be installed; install now? (y or n)")
+        rlout <- if (isInteractive()) readline("usethis package must be installed; install now? (y or n)") else "n"
         if (!identical(substr(tolower(rlout), start = 1, stop = 1), "n"))
           Require::Install("usethis")
         else
@@ -1261,6 +1406,9 @@ setupPaths <- function(name, paths, inProject, standAlone = TRUE, libPaths = NUL
 #' @examples
 #'
 #' \dontshow{origDir <- getwd()
+#'           origLibPaths <- .libPaths()
+#'           origRepos <- getOption("repos")
+#'           origOpts <- options()
 #'           tmpdir <- Require::tempdir2() # for testing tempdir2 is better}
 #' \dontshow{
 #' if (is.null(getOption("repos"))) {
@@ -1270,26 +1418,33 @@ setupPaths <- function(name, paths, inProject, standAlone = TRUE, libPaths = NUL
 #' }
 #'  ## simplest case; just creates folders
 #' out <- setupProject(
-#'   paths = list(projectPath = ".") #
+#'   paths = list(projectPath = ".", packagePath = file.path(tmpdir, "packages"))
 #' )
 #' # specifying functions argument, with a local file and a definition here
 #' tf <- tempfile(fileext = ".R")
 #' fnDefs <- c("fn <- function(x) x\n",
 #'             "fn2 <- function(x) x\n",
-#'             "fn3 <- function(x) terra::rast(x)")
+#'             "fn3 <- function(x) seq_len(x)")
 #' cat(text = fnDefs, file = tf)
 #' funHere <- function(y) y
-#' out <- setupProject(functions = list(a = function(x) return(x),
+#' out <- setupProject(paths = list(projectPath = ".",
+#'                                  packagePath = file.path(tmpdir, "packages")),
+#'                     functions = list(a = function(x) return(x),
 #'                                      tf,
 #'                                      funHere = funHere), # have to name it
 #'                     # now use the functions when creating objects
 #'                     drr = 1,
 #'                     b = a(drr),
 #'                     q = funHere(22),
-#'                     ddd = fn3(terra::ext(0,b,0,b)))
-#' \dontshow{setwd(origDir)}
+#'                     ddd = fn3(b))
+#' ## undo setupProject(): restore .libPaths() and remove the project folders
+#' teardownProject(out, origLibPaths)
+#' \dontshow{setwd(origDir)
+#'           newOpts <- setdiff(names(options()), names(origOpts))
+#'           options(setNames(vector("list", length(newOpts)), newOpts))
+#'           options(origOpts)}
 setupFunctions <- function(functions, name, sideEffects, paths, overwrite = FALSE,
-                           envir = parent.frame(), callingEnv = sys.frame(-2),
+                           envir = parent.frame(), callingEnv = parent.frame(),
                            verbose = getOption("Require.verbose", 1L),
                            dots, defaultDots, ...) {
 
@@ -1304,11 +1459,12 @@ setupFunctions <- function(functions, name, sideEffects, paths, overwrite = FALS
     functions <- evalSUB(functionsSUB, valObjName = "functions", envir = envir, envir2 = envir)
 
     functions <- parseFileLists(functions, paths = paths, namedList = TRUE,
-                                overwrite = isTRUE(overwrite), envir = envir, verbose = verbose)
+                                overwrite = isTRUE(overwrite), envir = envir, verbose = verbose,
+                                rCodeFor = "functions")
     isFuns <- vapply(functions, is.function, FUN.VALUE = logical(1))
     if (any(isFuns))
       list2env(functions[isFuns], envir = envir)
-    messageVerbose(yellow("  done setting up functions"), verbose = verbose, verboseLevel = 0)
+    messageVerbose(yellow("  done setting up functions"), verbose = verbose, verboseLevel = 1)
   }
 
 }
@@ -1320,12 +1476,12 @@ setupFunctions <- function(functions, name, sideEffects, paths, overwrite = FALS
 
 
 
-#' Run side-effect scripts (e.g., authentication, custom package options)
+#' @section `setupSideEffects()`:
+#' Run side-effect scripts (e.g., authentication, custom package options).
 #'
 #' Source the side-effect scripts or expressions supplied to [setupProject()];
 #' nothing is returned to the user.
 #'
-#' @details
 #' Most arguments in the family of `setup*` functions are run *sequentially*, even within
 #' the argument. Since most arguments take lists, the user can set values at a first
 #' value of a list, then use it in calculation of the 2nd value and so on. See
@@ -1338,19 +1494,18 @@ setupFunctions <- function(functions, name, sideEffects, paths, overwrite = FALS
 #'
 #' @inheritParams setupProject
 #' @inheritParams setupPaths
-#' @return
-#' `setupSideEffects` is run for its side effects (e.g., web authentication, custom package
+#' @return `setupSideEffects()`: `setupSideEffects` is run for its side effects (e.g., web authentication, custom package
 #' options that cannot use `base::options`), with deliberately nothing returned to user.
 #' This, like other parts of this function, attempts to prevent unwanted outcomes
 #' that occur when a user uses e.g., `source` without being very careful about
 #' what and where the objects are sourced to.
-#'
 #' @seealso [setupProject()] for the high-level wrapper, [setup_family] for an overview.
 #'
 #' @export
 #' @importFrom data.table data.table
+#' @rdname setup_family
 setupSideEffects <- function(name, sideEffects, paths, times, overwrite = FALSE,
-                             envir = parent.frame(), callingEnv = sys.frame(-2), verbose = getOption("Require.verbose", 1L),
+                             envir = parent.frame(), callingEnv = parent.frame(), verbose = getOption("Require.verbose", 1L),
                              dots, defaultDots, ...) {
   callerFrame <- parent.frame()
 
@@ -1376,22 +1531,23 @@ setupSideEffects <- function(name, sideEffects, paths, times, overwrite = FALSE,
     pathsSUB <- substitute(paths) # must do this in case the user passes e.g., `list(modulePath = paths$projectpath)`
     pathsSUB <- checkProjectPath(pathsSUB, name, envir = envirCur, envir2 = envir)
     paths <- setupPaths(paths = pathsSUB, # defaultDots = defaultDots,
-                        verbose = verbose - 2)
+                        callingEnv = callingEnv, verbose = verbose - 2)
 
     sideEffects <- parseFileLists(sideEffects, paths, namedList = FALSE,
-                                  overwrite = isTRUE(overwrite), envir = envir, verbose = verbose - 1)
-    messageVerbose(yellow("  done setting up sideEffects"), verbose = verbose, verboseLevel = 0)
+                                  overwrite = isTRUE(overwrite), envir = envir, verbose = verbose - 1,
+                                  rCodeFor = "sideEffects")
+    messageVerbose(yellow("  done setting up sideEffects"), verbose = verbose, verboseLevel = 1)
   }
 
 }
 
 
-#' Apply (and stage) project options
+#' @section `setupOptions()`:
+#' Apply (and stage) project options.
 #'
 #' Set the `options()` supplied to [setupProject()] and record the prior values
 #' so they can be restored.
 #'
-#' @details
 #' `setupOptions` can handle sequentially specified values, meaning a user can
 #' first create a list of default options, then a list of user-desired options that
 #' may or may not replace individual values. Thus final values will be based on the
@@ -1399,20 +1555,19 @@ setupSideEffects <- function(name, sideEffects, paths, times, overwrite = FALSE,
 #'
 #' @inheritParams setupProject
 #' @inheritParams setupPaths
-#' @return
-#' `setupOptions` is run for its side effects, namely, changes to the `options()`. The
+#' @return `setupOptions()`: `setupOptions` is run for its side effects, namely, changes to the `options()`. The
 #'   list of modified options will be added as an attribute (`attr(out, "projectOptions")`),
 #'   e.g., so they can be "unset" by user later.
-#'
 #' @seealso [setupProject()] for the high-level wrapper, [setup_family] for an overview.
 #'
 #' @export
 #' @importFrom data.table data.table
+#' @rdname setup_family
 setupOptions <- function(name, options, paths, times, overwrite = FALSE,
-                         envir = parent.frame(), callingEnv = sys.frame(-2),
+                         envir = parent.frame(), callingEnv = parent.frame(),
                          verbose = getOption("Require.verbose", 1L), dots, defaultDots,
                          useGit = getOption("SpaDES.project.useGit", FALSE),
-                         updateRprofile = getOption("SpaDES.project.updateRprofile", TRUE),
+                         updateRprofile = getOption("SpaDES.project.updateRprofile", interactive()),
                          ...) {
   callerFrame <- parent.frame()
 
@@ -1443,11 +1598,11 @@ setupOptions <- function(name, options, paths, times, overwrite = FALSE,
       pathsSUB <- checkProjectPath(pathsSUB, name, envir = envirCur, envir2 = envir)
       paths <- setupPaths(paths = pathsSUB, defaultDots = defaultDots,
                           updateRprofile = updateRprofile,
-                          useGit = useGit, verbose = verbose - 2)#, inProject = TRUE, standAlone = TRUE, libPaths,
+                          useGit = useGit, callingEnv = callingEnv, verbose = verbose - 2)#, inProject = TRUE, standAlone = TRUE, libPaths,
     }
 
     options <- parseFileLists(options, paths, overwrite = isTRUE(overwrite),
-                              envir = envir, verbose = verbose)
+                              envir = envir, verbose = verbose, rCodeFor = "options")
 
     postOptions <- base::options()
     newValues <- oldValues <- list()
@@ -1456,6 +1611,8 @@ setupOptions <- function(name, options, paths, times, overwrite = FALSE,
       if (any(unnamedOptions)) {
         options <- options[!unnamedOptions]
       }
+      if (anyDuplicated(names(options)))
+        options <- options[!duplicated(names(options), fromLast = TRUE)] # a name given twice: the later one wins
       newValuesComplete <- options
       oldValuesComplete <- Map(nam = names(options), function(nam) NULL)
       oldValuesComplete[names(options)] <- preOptions[names(options)]
@@ -1470,7 +1627,7 @@ setupOptions <- function(name, options, paths, times, overwrite = FALSE,
         messageDF(updates, verbose = verbose)
       }
     }
-    messageVerbose(yellow("  done setting up options"), verbose = verbose, verboseLevel = 0)
+    messageVerbose(yellow("  done setting up options"), verbose = verbose, verboseLevel = 1)
   }
 
   if (isTRUE(getOption("spades.useRequireOverride"))) {
@@ -1526,7 +1683,7 @@ parseListsSequentially <- function(files, parsed, curly, namedList = TRUE, envir
   } else {
     llOuter <- lapply(files, function(optFiles) {
       os <- optFiles # default -- in case the file doesn't exist
-      if (isTRUE(tools::file_ext(optFiles) %in% c("txt", "R")) && file.exists(optFiles)) {
+      if (isTRUE(tolower(tools::file_ext(optFiles)) %in% c("txt", "r")) && file.exists(optFiles)) {
         pp <- parse(optFiles)
         os <- parseListsSequentially(parsed = pp, namedList = namedList, envir = envir,
                                      verbose = verbose)
@@ -1647,12 +1804,12 @@ evalListElems <- function(l, envir, verbose = getOption("Require.verbose", 1L)) 
   l
 }
 
-#' Download (or git clone) SpaDES modules into the project's `modulePath`
+#' @section `setupModules()`:
+#' Download (or git clone) SpaDES modules into the project's `modulePath`.
 #'
 #' Materialise the modules requested in [setupProject()] beneath
 #' `paths[["modulePath"]]`, optionally as git submodules.
 #'
-#' @details
 #' `setupModules` will download all modules do not yet exist locally. The current
 #' test for "exists locally" is simply whether the directory exists. If a user
 #' wants to update the module, `overwrite = TRUE` must be set, or else the user can
@@ -1660,24 +1817,31 @@ evalListElems <- function(l, envir, verbose = getOption("Require.verbose", 1L)) 
 #'
 #' @inheritParams setupProject
 #' @inheritParams setupPaths
-#' @return
-#' `setupModules` is run for its side effects, i.e., downloads modules and puts them
+#' @return `setupModules()`: `setupModules` is run for its side effects, i.e., downloads modules and puts them
 #' into the `paths[["modulePath"]]`. It will return a named list, where the names are the
 #' full module names and the list elemen.ts are the R packages that the module
 #' depends on (`reqsPkgs`)
-#'
 #' @param gitUserName The GitHub account name. Used with git clone git@github.com:*gitHuserName*/name
+#' @param alreadyRun `NULL` (default), or the run already done that [setupProject()] read for
+#'   its own `alreadyRun` argument: `list(run = <ledger row>, modules = data.frame(module,
+#'   version), parents = <optional list of each parent module's children>)`. The `modules` it
+#'   ran (by name), and parents all of whose descendants it ran, are not fetched and have no
+#'   entry in the result, which then has an attribute `"alreadyRun"` naming them. A parent
+#'   not held locally is judged from `parents` (the run's record, kept by
+#'   `SpaDES.core::simInit()` in `sim$._modulesGiven`) when it names that parent, else from
+#'   its .R file fetched from GitHub.
 #'
 #' @seealso [setupProject()] for the high-level wrapper, [setup_family] for an overview.
 #'
 #' @export
 #' @importFrom tools file_ext
+#' @rdname setup_family
 setupModules <- function(name, paths, modules, inProject, useGit = getOption("SpaDES.project.useGit", FALSE),
-                         overwrite = FALSE, envir = parent.frame(), callingEnv = sys.frame(-2),
+                         overwrite = FALSE, envir = parent.frame(), callingEnv = parent.frame(),
                          gitUserName,
                          verbose = getOption("Require.verbose", 1L), dots, defaultDots,
-                         updateRprofile = getOption("SpaDES.project.updateRprofile", TRUE),
-                         ...) {
+                         updateRprofile = getOption("SpaDES.project.updateRprofile", interactive()),
+                         alreadyRun = NULL, ...) {
   callerFrame <- parent.frame()
 
   envirCur <- environment()
@@ -1686,6 +1850,7 @@ setupModules <- function(name, paths, modules, inProject, useGit = getOption("Sp
   dotsSUB <- as.list(substitute(list(...)))[-1]
   dotsSUB <- evalDots(dots, dotsSUB, defaultDots, envir = envir, callingEnv = callingEnv)
 
+  alreadyRunMods <- character()
   if (missing(modules)) {
     modulesOrig <- character()
     packages <- list()
@@ -1694,7 +1859,7 @@ setupModules <- function(name, paths, modules, inProject, useGit = getOption("Sp
       pathsSUB <- substitute(paths) # must do this in case the user passes e.g., `list(modulePath = paths$projectpath)`
       pathsSUB <- checkProjectPath(pathsSUB, name, envir = envirCur, envir2 = envir)
       paths <- setupPaths(paths = pathsSUB, updateRprofile = updateRprofile, useGit = useGit,
-                          defaultDots = defaultDots)#, inProject = TRUE, standAlone = TRUE, libPaths,
+                          defaultDots = defaultDots, callingEnv = callingEnv)#, inProject = TRUE, standAlone = TRUE, libPaths,
     }
     if (missing(inProject))
       inProject <- isInProject(name, projectPath = paths[["projectPath"]])
@@ -1716,6 +1881,19 @@ setupModules <- function(name, paths, modules, inProject, useGit = getOption("Sp
       modules <- parseFileLists(modules, paths, namedList = FALSE, overwrite = isTRUE(overwrite),
                                 envir = envir, verbose = verbose)
     }
+    modules <- .escapeSlashBranches(modules, modulePath = paths[["modulePath"]]) # `@feature/x` -> `@feature%2Fx`
+
+    if (!is.null(alreadyRun)) {
+      each <- lapply(unname(modules), .alreadyRunKeep, ran = alreadyRun$modules$module,
+                     modulePath = paths[["modulePath"]], parents = alreadyRun$parents,
+                     rerun = alreadyRun$rerun, scratch = file.path(tempdir(), "alreadyRunParents"))
+      alreadyRunMods <- unlist(lapply(each, `[[`, "skipped"))
+      modules <- unique(unlist(lapply(each, `[[`, "keep")))
+      messageVerbose("From the run already done, ", alreadyRun$run$runName, " (not fetched, packages not installed): ",
+                     paste(extractModName(alreadyRunMods), collapse = ", "), "; fetched: ",
+                     if (length(modules)) paste(extractModName(modules), collapse = ", ") else "none",
+                     verbose = verbose)
+    }
 
     anyfailed <- character()
 
@@ -1725,8 +1903,9 @@ setupModules <- function(name, paths, modules, inProject, useGit = getOption("Sp
     modulesOrigNestedName <- extractModName(modulesOrig)
     ## check that we keep only the modules needed
     # This also flattens them if they were nested modules
-    actualModPaths <- normPath(file.path(paths$modulePath, m, modulesOrigNestedName))
-    wantedModPath <- normPath(file.path(paths$modulePath, modulesOrigNestedName))
+    modPath <- whichModulePath(modulesOrigNestedName, paths$modulePath)
+    actualModPaths <- normPath(file.path(modPath, m, modulesOrigNestedName))
+    wantedModPath <- normPath(file.path(modPath, modulesOrigNestedName))
     isNested <- which(!actualModPaths %in% wantedModPath)
 
     if (useGit %in% FALSE) {
@@ -1738,7 +1917,8 @@ setupModules <- function(name, paths, modules, inProject, useGit = getOption("Sp
       out <- getModule(modules, paths[["modulePath"]], overwrite = overwrite, verbose = verbose)
       if (isTRUE(offlineMode))
         base::options(opt)
-      anyfailed <- out$failed
+      ## a module missing from a repository that did download: a git clone would not help
+      anyfailed <- setdiff(out$failed, out$notInRepository)
       modules <- anyfailed
     }
 
@@ -1798,7 +1978,7 @@ setupModules <- function(name, paths, modules, inProject, useGit = getOption("Sp
             needsGitIdentity <- !any(nzchar(un)) || !any(nzchar(em))
           }
           if (needsGitIdentity) {
-            rl <- readline("Global git user.name/user.email not set. Edit ~/.gitconfig now ? (Y or N): ")
+            rl <- if (isInteractive()) readline("Global git user.name/user.email not set. Edit ~/.gitconfig now ? (Y or N): ") else "n"
             if (startsWith(tolower(rl), "y") ) {
               system(paste0("git config --global --edit "))
 
@@ -1823,92 +2003,131 @@ setupModules <- function(name, paths, modules, inProject, useGit = getOption("Sp
 
       }
 
-      gitSplit <- splitGitRepo(modules)
-      # `Require::invertList()` is first-wins for duplicate keys: when two
-      # `modules` entries share a repo name (e.g. one pulled in via a
-      # module's `.depend`, the other an explicit user override), the
-      # FIRST entry's `acct` / `br` / etc. silently overwrite both output
-      # slots and the override is lost.  Dedup BEFORE invertList, taking
-      # the LAST occurrence per repo name -- standard "later writes win"
-      # semantics so a user's explicit spec at the end of `modules`
-      # overrides an earlier dependency-driven default.
-      gitSplit <- .dedupGitSplitLastWins(gitSplit, modules, verbose)
-      gitSplit <-try(Require::invertList(gitSplit), silent = TRUE)
-      if (is(gitSplit, "try-error"))
-        stop("Did you specify the modules correctly? Is this correct:\n",
-             paste(modules, collapse = "\n"))
+      ## clone, or add as a submodule, each repository in `mods`; returns, as getModule()'s
+      ## fetchers do, the specs whose module folder is now there
+      gitFetch <- function(mods, ...) {
+        gitSplit <- splitGitRepo(mods)
+        # `Require::invertList()` is first-wins for duplicate keys: when two
+        # `modules` entries share a repo name (e.g. one pulled in via a
+        # module's `.depend`, the other an explicit user override), the
+        # FIRST entry's `acct` / `br` / etc. silently overwrite both output
+        # slots and the override is lost.  Dedup BEFORE invertList, taking
+        # the LAST occurrence per repo name -- standard "later writes win"
+        # semantics so a user's explicit spec at the end of `modules`
+        # overrides an earlier dependency-driven default.
+        gitSplit <- .dedupGitSplitLastWins(gitSplit, mods, verbose)
+        gitSplit <-try(Require::invertList(gitSplit), silent = TRUE)
+        if (is(gitSplit, "try-error"))
+          stop("Did you specify the modules correctly? Is this correct:\n",
+               paste(mods, collapse = "\n"))
 
-      gitSplit <- unique(gitSplit) # there could be several modules within the same repository; only clone once
-      mapply(split = gitSplit, function(split) {
-        modPath <- file.path(split$acct, split$repo)
-        localPath <- file.path(paths[["modulePath"]], split$repo)
-        localPathRelative <- file.path(basename(paths[["modulePath"]]), basename(modPath))
-        dotGit <- file.path(localPath, ".git")
+        gitSplit <- unique(gitSplit) # there could be several modules within the same repository; only clone once
+        notPulled <- character()
+        mapply(split = gitSplit, i = seq_along(gitSplit), function(split, i) {
+          modPath <- file.path(split$acct, split$repo)
+          # the modulePath already holding this repo, else the first one
+          repoModulePath <- whichModulePath(split$repo, paths[["modulePath"]])
+          localPath <- file.path(repoModulePath, split$repo)
+          localPathRelative <- file.path(basename(repoModulePath), basename(modPath))
+          dotGit <- file.path(localPath, ".git")
 
-        reportBranch <- TRUE
+          reportBranch <- TRUE
+          # an existing clone, not one made below; a half-made one (no commit) is not
+          wasClone <- .isUsableClone(localPath)
 
-        for(attempt in 1:2) {
-          dirExistsButNotGit <- dir.exists(localPath) && !file.exists(dotGit)
-          if (!dir.exists(localPath) || dirExistsButNotGit) {
+          for(attempt in 1:2) {
+            dirExistsButNotGit <- dir.exists(localPath) && !.isUsableClone(localPath)
+            if (!dir.exists(localPath) || dirExistsButNotGit) {
 
-            prev <- setwd(file.path(paths[["modulePath"]]))
-            cloneOrSubmodule <- if (isTRUE(isLocalGitRepoAlready)) {
-              gert::git_submodule_add
-              # "submodule add"
-            } else {
-              gert::git_clone
-              # "clone"
-            }
-            if (dirExistsButNotGit) {
-              dirExistsButNotAGitFolder(paths[["projectPath"]], modPath, localPath, localPathRelative)
-            }
-
-            out <- try(cloneOrSubmodule(paste0("https://github.com/", modPath),
-                                    path = localPathRelative))
-            checkPath(localPath, create = TRUE)
-            setwd(localPath)
-            gert::git_branch_checkout(split$br)
-            curBr <- gert::git_branch()
-            setUpstreamWithTry(split, curBr)
-            break
-
-          } else {
-
-            if (file.exists(dotGit)) {
-              messageVerbose("module exists at ", localPath, "; not cloning", verbose = verbose)
-            } else {
-              setwd(dirname(paths[["modulePath"]]))
-              submod <- file.path(basename(paths[["modulePath"]]), split$repo)
-              gsi <- try(gert::git_submodule_init(submod))#)
-              if (is(gsi, "try-error")) {
-                if (dirExistsButNotGit) {
-                  dirExistsButNotAGitFolder(paths[["projectPath"]], modPath, localPath, localPathRelative)
-                }
-                next
+              prev <- setwd(repoModulePath)
+              # a submodule path is relative to the project's git root; a clone's
+              # is relative to the working directory, i.e., `repoModulePath`
+              if (isTRUE(isLocalGitRepoAlready)) {
+                cloneOrSubmodule <- gert::git_submodule_add
+                clonePath <- localPathRelative
+              } else {
+                cloneOrSubmodule <- gert::git_clone
+                clonePath <- split$repo
+              }
+              if (dirExistsButNotGit &&
+                  length(setdiff(dir(localPath, all.files = TRUE, no.. = TRUE), ".git"))) {
+                dirExistsButNotAGitFolder(paths[["projectPath"]], modPath, localPath, localPathRelative)
+              } else {
+                # nothing of the user's here: what an interrupted clone left, if anything
+                .removeCloneRemnants(paths[["projectPath"]], localPath, localPathRelative)
               }
 
-              out <- try(gert::git_submodule_fetch(submodule = submod))
-              if (is(out, 'try-error')) {
-                if (nzchar(Sys.which("git"))) {
-                  cmd <- paste0("git submodule update --recursive")
-                  system(cmd)
-                } else {
-                  stop("This setup requires git; ", .messages$pleaseInstall())
-                }
+              messageVerbose("Cloning ", split$acct, "/", split$repo, "@", split$br,
+                             " (", i, " of ", length(gitSplit), ") into ", localPath,
+                             verbose = verbose)
+              out <- try(cloneOrSubmodule(.gh_url(split$acct, split$repo),
+                                      path = clonePath))
+              if (is(out, "try-error") || !.isUsableClone(localPath)) {
+                # without this, the checkout below ran in an empty folder, i.e., in the project
+                .removeCloneRemnants(paths[["projectPath"]], localPath, localPathRelative)
+                stop("Could not clone ", split$acct, "/", split$repo, "@", split$br, " into ",
+                     localPath, if (is(out, "try-error")) paste0(": ", conditionMessage(attr(out, "condition"))),
+                     "\nRun again to retry.", call. = FALSE)
               }
+              checkPath(localPath, create = TRUE)
+              setwd(localPath)
+              .checkoutRef(split$br)
+              curBr <- gert::git_branch()
+              setUpstreamWithTry(split, curBr)
+              break
 
+            } else {
+
+              if (file.exists(dotGit)) {
+                messageVerbose("module exists at ", localPath, "; not cloning", verbose = verbose)
+              } else {
+                setwd(dirname(repoModulePath))
+                submod <- localPathRelative
+                gsi <- try(gert::git_submodule_init(submod))#)
+                if (is(gsi, "try-error")) {
+                  if (dirExistsButNotGit) {
+                    dirExistsButNotAGitFolder(paths[["projectPath"]], modPath, localPath, localPathRelative)
+                  }
+                  next
+                }
+
+                out <- try(gert::git_submodule_fetch(submodule = submod))
+                if (is(out, 'try-error')) {
+                  if (nzchar(Sys.which("git"))) {
+                    cmd <- paste0("git submodule update --recursive")
+                    system(cmd)
+                  } else {
+                    stop("This setup requires git; ", .messages$pleaseInstall())
+                  }
+                }
+
+              }
+              break
             }
-            break
           }
-        }
 
-        prev <- setwd(file.path(paths[["modulePath"]], split$repo))
-        curBr <- gert::git_branch()
-        split <- setUpstreamWithTry(split, curBr)
+          prev <- setwd(localPath)
+          curBr <- gert::git_branch()
+          split <- .updateModuleClone(split, curBr, modSpec = .specOfRepo(mods, split$repo),
+                                      verbose = verbose)
+          if (wasClone && isTRUE(attr(split, "notPulled")))
+            notPulled <<- c(notPulled, paste0(split$acct, "/", split$repo, "@", split$br))
 
-        if (reportBranch)
-          messageVerbose("\b ... on ", split$br, " branch")
-      })
+          if (reportBranch)
+            messageVerbose("\b ... on ", split$br, " branch")
+        })
+        setwd(origDir)
+        if (length(notPulled))
+          message(.messages$notPulled(notPulled))
+        modName <- extractModName(mods)
+        here <- dir.exists(file.path(whichModulePath(modName, paths[["modulePath"]]),
+                                     fileRelPathFromFullGHpath(mods), modName))
+        list(success = mods[here], failed = mods[!here])
+      }
+      fetched <- gitFetch(modules)
+      ## a parent's children (and theirs), as getModule() finds them, fetched the same way
+      .getChildModules(fetched$success, explicit = modules, modulePath = paths[["modulePath"]],
+                       overwrite = overwrite, verbose = verbose, fetch = gitFetch)
       setwd(origDir)
 
       curBr <- gert::git_branch()
@@ -1929,6 +2148,11 @@ setupModules <- function(name, paths, modules, inProject, useGit = getOption("Sp
 
     }
 
+    ## neither getModule() nor the git fallback found these (#182); stop once the others are in place
+    notFound <- !dir.exists(Require::trimVersionNumber(actualModPaths)) &
+      !dir.exists(Require::trimVersionNumber(wantedModPath))
+    isNested <- setdiff(isNested, which(notFound))
+
     # Need full path
     m <- fileRelPathFromFullGHpath(modulesOrig)
     # m <- gsub("@[[:alnum:]_-]+$", "", modulesOrig)
@@ -1939,14 +2163,17 @@ setupModules <- function(name, paths, modules, inProject, useGit = getOption("Sp
     # Must try both `m` and original `modulePath` if they were flatteend
     modulePackages <- Map(mo = modulesOrigNestedName, di = m,
                           MoreArgs = list(modulePath = paths$modulePath), function(di, mo, modulePath) {
-                            modPathLocal <- file.path(paths[["modulePath"]], di)
-                            if (!dir.exists(modPathLocal)) {
-                              modPathLocal <- paths[["modulePath"]]
-                            }
+                            modPathLocal <- whichModulePath(mo, c(file.path(modulePath, di), modulePath))
 
                             modulePackages <-
                               unlist(packagesInModules(modulePath = modPathLocal,
-                                                       modules = mo), use.names = FALSE)})
+                                                       modules = mo), use.names = FALSE)
+                            ## a parent's children are not in `modules`; their packages go with it
+                            kids <- .descendantModules(mo, modulePath)
+                            kidPackages <- lapply(kids, function(kid)
+                              packagesInModules(modulePath = whichModulePath(kid, modulePath),
+                                                modules = kid))
+                            c(modulePackages, unlist(kidPackages, use.names = FALSE))})
     # modulePackages <- packagesInModules(modulePath = file.path(paths[["modulePath"]], dirname(m)),
     #                                     modules = modulesOrigNestedName)
     packages <- modulePackages[modulesOrigNestedName]
@@ -1973,15 +2200,16 @@ setupModules <- function(name, paths, modules, inProject, useGit = getOption("Sp
       wantedModPath2 <- wantedModPath[isNested]
       modulesOrigNestedName2 <- modulesOrigNestedName[isNested]
       modulesOrigPkgName2 <- modulesOrigPkgName[isNested]
+      modPath2 <- modPath[isNested]
 
-      moduleSuperFolder <- unique(normPath(file.path(paths$modulePath, modulesOrigPkgName2)))
+      moduleSuperFolder <- unique(normPath(file.path(modPath2, modulesOrigPkgName2)))
 
       ## modules were probably nested in a GH repo
       actualModFiles <- sapply(actualModPaths2, list.files, recursive = TRUE, all.files = TRUE, full.names = TRUE, USE.NAMES = FALSE) |>
         unlist()
       newModFiles <- actualModFiles
-      for (ddir in dirname(actualModPaths2)) {
-        newModFiles <- sub(ddir, paths$modulePath, newModFiles)
+      for (i in seq_along(actualModPaths2)) {
+        newModFiles <- sub(dirname(actualModPaths2[i]), modPath2[i], newModFiles)
       }
 
       invisible(sapply(unique(dirname(newModFiles)), dir.create, recursive = TRUE, showWarnings = FALSE))
@@ -1990,7 +2218,10 @@ setupModules <- function(name, paths, modules, inProject, useGit = getOption("Sp
 
       if (notUsingGit) {
         if (all(file.exists(newModFiles)) & all(dir.exists(wantedModPath2))) {
-          unlink(moduleSuperFolder, recursive = TRUE)
+          ## keep a repository folder that is itself a requested module (a parent at its
+          ## root, e.g. both scfm and scfm/modules/scfmRegime listed); else remove it
+          isRequested <- moduleSuperFolder %in% wantedModPath[-isNested]
+          unlink(moduleSuperFolder[!isRequested], recursive = TRUE)
         } else {
           warnings("Could not copy module files to 'modulePath', leaving in original, potentially nested directory")
           unlink(dirname(newModFiles), recursive = TRUE)
@@ -2003,20 +2234,26 @@ setupModules <- function(name, paths, modules, inProject, useGit = getOption("Sp
       }
     }
 
-    messageVerbose(yellow("  done setting up modules"), verbose = verbose, verboseLevel = 0)
+    if (any(notFound))
+      stop("These modules could not be found: ", paste(modulesOrig[notFound], collapse = ", "),
+           "\nDoes each one exist at that path on that branch?", call. = FALSE)
+
+    messageVerbose(yellow("  done setting up modules"), verbose = verbose, verboseLevel = 1)
   }
   names(packages) <- modulesOrig
+  if (!is.null(alreadyRun))
+    attr(packages, "alreadyRun") <- alreadyRunMods
   return(packages)
 
 }
 
 
-#' Install module + user-supplied R packages into the project library
+#' @section `setupPackages()`:
+#' Install module + user-supplied R packages into the project library.
 #'
 #' Combine the modules' `reqdPkgs` with the user-supplied `packages` and
 #' install all of them into `paths[["packagePath"]]` via `Require::Install()`.
 #'
-#' @details
 #' `setupPackages` will read the modules' metadata `reqdPkgs` element. It will combine
 #' these with any packages passed manually by the user to `packages`, and pass all
 #' these packages to `Require::Install(...)`.
@@ -2025,22 +2262,29 @@ setupModules <- function(name, paths, modules, inProject, useGit = getOption("Sp
 #' @inheritParams setupPaths
 #' @param modulePackages A named list, where names are the module names, and the elements
 #'   of the list are packages in a form that `Require::Require` accepts.
-#' @param verbose Numeric or logical indicating how verbose the function should be.
-#'   At `verbose >= 2`, the combined `reqdPkgs` are printed grouped by module. At
-#'   `verbose >= 3`, additionally the `dput()` of the exact package vector passed to
-#'   `Require::Require` is printed, which can be copy-pasted to reproduce the install
-#'   call. If not supplied, defaults to `getOption("Require.verbose")`.
+#' @param verbose Numeric. `-1` prints nothing, `0` only each step's
+#'   "setting up ..." line, `1` the normal messages. In `setupPackages()`, `2` also
+#'   prints the combined `reqdPkgs` grouped by module, and `3` the `dput()` of the
+#'   package vector passed to `Require::Require`, which can be copy-pasted to
+#'   reproduce the install call. Defaults to `getOption("Require.verbose")`.
 #'
-#' @return
-#' `setupPackages` is run for its side effects, i.e., installing packages to
+#' @section Skipping `Require`:
+#' When a call asks for the same package specs as an earlier successful call, and
+#' those packages and all their Depends/Imports/LinkingTo dependencies are installed at
+#' the same versions (and, for GitHub packages, the same `RemoteSha`) in the same
+#' `libPaths`, `Require::Require` is skipped; `(HEAD)` packages are still passed to it.
+#' This needs `reproducible` and `qs2`. Turn it off with
+#' `options(SpaDES.project.skipIdenticalRequire = FALSE)`; the default is `TRUE`.
+#'
+#' @return `setupPackages()`: `setupPackages` is run for its side effects, i.e., installing packages to
 #' `paths[["packagePath"]]`.
-#'
 #' @seealso [setupProject()] for the high-level wrapper, [setup_family] for an overview.
 #'
 #' @export
+#' @rdname setup_family
 setupPackages <- function(packages, modulePackages = list(), require = list(), paths, libPaths,
                           setLinuxBinaryRepo = TRUE,
-                          standAlone, envir = parent.frame(), callingEnv = sys.frame(-2),
+                          standAlone, envir = parent.frame(), callingEnv = parent.frame(),
                           verbose = getOption("Require.verbose"),
                           dots, defaultDots, ...) {
 
@@ -2048,13 +2292,17 @@ setupPackages <- function(packages, modulePackages = list(), require = list(), p
   dotsSUB <- as.list(substitute(list(...)))[-1]
   dotsSUB <- evalDots(dots, dotsSUB, defaultDots, envir = envir, callingEnv = callingEnv)
 
-  if (isTRUE(setLinuxBinaryRepo))
+  if (isTRUE(setLinuxBinaryRepo)) {
+    # Use the binary repository for these installs only; the user's repos come back on exit.
+    origRepos <- getOption("repos")
+    on.exit(options(repos = origRepos), add = TRUE)
     tryCatch(Require::setLinuxBinaryRepo(), error = function(e) NULL)
+  }
 
   if (missing(packages))
     packages <- character()
 
-  if (getOption("spades.useRequire", TRUE)) {
+  if (.useRequire()) {
     if (
       (length(packages) || length(unlist(modulePackages)) || length(require)) &&
       !is.null(packages)
@@ -2100,36 +2348,33 @@ setupPackages <- function(packages, modulePackages = list(), require = list(), p
 
         warns <- list()
 
-        ip <- installed.packages()
         nonHEADs <- grep("\\(HEAD\\)", packagesToTry, value = TRUE, invert = TRUE)
         needToAssessPoss <- grep("\\(HEAD\\)", packagesToTry, value = TRUE)
-        # needToAssessPoss <- unique(c(needToAssessPoss, requirePkgNames))
-        needToAssessPoss <- c(needToAssessPoss, requirePkgNames[!requirePkgNames %in% ip[, "Package"]])
-        ll <- list(ip, nonHEADs, requirePkgNames, standAlone, libPaths, verbose)
         needToAssess <- unique(c(needToAssessPoss, nonHEADs))
-        # if (requireNamespace("reproducible", quietly = TRUE) &&
-        #      requireNamespace("qs2", quietly = TRUE)) {
-        #   # run annonymous function to see if it is new list; Cache needs a function
-        #   llCached <- tryCatch(
-        #     reproducible::Cache((function(x) {x})(ll), verbose = 1, .functionName = "checkIfNeedRequire"),
-        #     error = function(e) NULL
-        #   )
-        #   if (!is.null(llCached)) {
-        #     ll <- llCached
-        #     if (!isTRUE(attr(ll, ".Cache")$newCache)) {
-        #       message("Package requirements are identical to previous")
-        #       haveHEAD <- grepl("HEAD", needToAssessPoss)
-        #       if (any(haveHEAD)) {
-        #         message("...however, there are ", sum(haveHEAD), " packages with `HEAD` specification; ",
-        #                 "checking/installing if needed ...")
-        #       } else {
-        #         message("...skipping Require...")
-        #       }
-        #       needToAssess <- needToAssessPoss # revert to using the smaller list
-        #     }
-        #   }
-        # }
-        # needToAssess <- packagesToTry
+        requireKey <- NULL
+        if (isTRUE(getOption("SpaDES.project.skipIdenticalRequire", TRUE)) &&
+            requireNamespace("reproducible", quietly = TRUE)) {
+          requireKey <- tryCatch(
+            .requireKey(nonHEADs, requirePkgNames, standAlone, libPaths),
+            error = function(e) NULL)
+          if (!is.null(requireKey)) {
+            identicalReq <- tryCatch(.requireKeyIsKnown(requireKey), error = function(e) FALSE)
+            if (isTRUE(identicalReq)) {
+              messageVerbose("Package requirements are identical to a previous successful call, and ",
+                             "all requested packages and their dependencies are installed at the same versions",
+                             verbose = verbose)
+              haveHEAD <- length(needToAssessPoss)
+              if (haveHEAD) {
+                messageVerbose("...however, there are ", haveHEAD, " packages with `HEAD` specification; ",
+                               "checking/installing if needed ...", verbose = verbose)
+              } else {
+                messageVerbose("...skipping Require...", verbose = verbose)
+              }
+              needToAssess <- needToAssessPoss # revert to using the smaller list
+              requireKey <- NULL # nothing to record after this call
+            }
+          }
+        }
 
         if (verbose >= 3) {
           messageVerbose("Packages passed to Require::Require:", verbose = verbose, verboseLevel = 3)
@@ -2176,6 +2421,14 @@ setupPackages <- function(packages, modulePackages = list(), require = list(), p
           base::options("spades.useRequireOverride" = TRUE)
         }
 
+        if (!is.null(requireKey) && !is(out, "try-error")) {
+          # record the library as it is now (Require may have installed things), so the next call can skip
+          tryCatch({
+            keyAfter <- .requireKey(nonHEADs, requirePkgNames, standAlone, libPaths)
+            if (!is.null(keyAfter)) .requireKeyRecord(keyAfter)
+          }, error = function(e) NULL)
+        }
+
         if (length(warns)) {
           warns <- warns[!duplicated(warns)]
           Map(fail = warns$packageFail, depOf = warns$whPkg, mod = names(warns$whPkg),
@@ -2201,10 +2454,10 @@ setupPackages <- function(packages, modulePackages = list(), require = list(), p
           continue <- 0L
         }
       }
-      messageVerbose(yellow("  done setting up packages"), verbose = verbose, verboseLevel = 0)
+      messageVerbose(yellow("  done setting up packages"), verbose = verbose, verboseLevel = 1)
 
     } else {
-      messageVerbose(yellow("no packages to set up"), verbose = verbose, verboseLevel = 0)
+      messageVerbose(yellow("no packages to set up"), verbose = verbose, verboseLevel = 1)
     }
   } else {
     messageVerbose(yellow("skipping setupPackages because `options(spades.useRequire = FALSE)`"),
@@ -2232,25 +2485,29 @@ setupPackages <- function(packages, modulePackages = list(), require = list(), p
   invisible(NULL)
 }
 
-#' Prepare module parameter lists for `simInit()`
+#' @section `setupParams()`:
+#' Prepare module parameter lists for `simInit()`.
 #'
 #' Build the nested `params` list that [SpaDES.core::simInit()] consumes from
 #' the user-supplied `params` argument to [setupProject()].
 #'
 #' @inheritParams setupProject
 #' @inheritParams setupPaths
-#' @return
-#' `setupParams` prepares a named list of named lists, suitable to be passed to
+#' @param repDeclared Logical. `TRUE` when the project declares a `.rep` dot (an
+#'   argument or a `defaultDots` entry of [setupProject()], which sets it); then a
+#'   `.rep` the caller can see becomes `params$.globals$.rep` even when the default was
+#'   not bound. `FALSE` (default, for direct calls) only uses a `.rep` in `callingEnv`.
+#' @return `setupParams()`: `setupParams` prepares a named list of named lists, suitable to be passed to
 #' the `params` argument of `simInit`.
-#'
 #' @seealso [setupProject()] for the high-level wrapper, [setup_family] for an overview.
 #'
 #' @export
 #' @importFrom data.table data.table
+#' @rdname setup_family
 setupParams <- function(name, params, paths, modules, times, options, overwrite = FALSE,
-                        envir = parent.frame(), callingEnv = sys.frame(-2),
+                        envir = parent.frame(), callingEnv = parent.frame(),
                         verbose = getOption("Require.verbose", 1L), dots, defaultDots,
-                        ...) {
+                        repDeclared = FALSE, ...) {
 
   envirCur <- environment()
   dotsSUB <- as.list(substitute(list(...)))[-1]
@@ -2265,12 +2522,16 @@ setupParams <- function(name, params, paths, modules, times, options, overwrite 
     paramsSUB <- substitute(params) # must do this in case the user passes e.g., `list(fireStart = times$start)`
     params <- evalSUB(val = paramsSUB, valObjName = "params", envir = callingEnv, envir2 = envir)
     params <- parseFileLists(params, paths, overwrite = isTRUE(overwrite),
-                             envir = envir, verbose = verbose)
+                             envir = envir, verbose = verbose, rCodeFor = "params")
 
     if (length(params)) {
 
       # If the path is nested within a repository, the module will already be stripped of the @
       modulesSimple <- simplifyModuleName(modules)
+      ## a parent's children take params too
+      if (!missing(paths) && length(paths[["modulePath"]]))
+        modulesSimple <- unique(c(modulesSimple, unlist(lapply(
+          modulesSimple, .descendantModules, modulePath = paths[["modulePath"]]))))
       # modulesSimple1 <- Require::extractPkgName(modules)
       # modulesSimple2 <- Require::extractPkgName(unname(modules))
       # take1st <- grepl("@", modulesSimple2)
@@ -2330,18 +2591,31 @@ setupParams <- function(name, params, paths, modules, times, options, overwrite 
       messageVerbose(blue("The following params were created: "), verbose = verbose, verboseLevel = 2)
       oo <- capture.output(params)
       messageVerbose(blue(paste(oo, collapse = "\n")), verboseLevel = 2, verbose = verbose)
-      messageVerbose(yellow("  done setting up params"), verbose = verbose, verboseLevel = 0)
+      messageVerbose(yellow("  done setting up params"), verbose = verbose, verboseLevel = 1)
     }
   }
 
-  params <- Require::modifyList2(list(.globals = list(.studyAreaName = DEFAULT)),
-                                 params)
+  ## `.rep` (the replicate column of an experiment table) is the one dot that
+  ## becomes a default `.globals` parameter, under the same SpaDES-aware name, as
+  ## `.studyAreaName` is; user-set values win
+  globalsDefaults <- list(.studyAreaName = DEFAULT)
+  ## only a declared `.rep` (an explicit dot, or a defaultDots entry): its value is the
+  ## resolution scope's, or, when the caller has its own `.rep` (so the default was not
+  ## bound), the caller's. A stray `.rep` the project never declared is ignored.
+  .rep <- get0(".rep", envir = callingEnv, inherits = FALSE)
+  if (is.null(.rep) && isTRUE(repDeclared)) {
+    .repEnv <- .userEnvOf(".rep", callingEnv)
+    if (!is.null(.repEnv)) .rep <- get(".rep", envir = .repEnv, inherits = FALSE)
+  }
+  if (!is.null(.rep))
+    globalsDefaults$.rep <- as.integer(.rep)
+  params <- Require::modifyList2(list(.globals = globalsDefaults), params)
   return(params)
 }
 
 
 parseFileLists <- function(obj, paths, namedList = TRUE, overwrite = FALSE, envir,
-                           verbose = getOption("Require.verbose", 1L), dots, ...) {
+                           verbose = getOption("Require.verbose", 1L), dots, rCodeFor = NULL, ...) {
   if (is(obj, "list")) {
     nams <- names(obj)
     if (is.null(nams)) {
@@ -2357,10 +2631,12 @@ parseFileLists <- function(obj, paths, namedList = TRUE, overwrite = FALSE, envi
       newObjs <- Map(objInner = obj[notNamed],
                      function(objInner)
                        parseFileLists(objInner, paths, namedList, overwrite,
-                                      envir, verbose, dots, ...))
-      # check which ones changed; the ones that don't are files that don't exist
+                                      envir, verbose, dots, rCodeFor = rCodeFor, ...))
+      # check which ones changed; the ones that don't are files that don't exist.
+      # A list (or NULL, e.g. `if (FALSE) list()`) is content to merge, not a file
       isChanged <- mapply(SIMPLIFY = TRUE, oldObj = obj[notNamed], newObj = newObjs,
-                          function(newObj, oldObj) !identical(newObj, oldObj))
+                          function(newObj, oldObj)
+                            is.list(newObj) || is.null(newObj) || !identical(newObj, oldObj))
       obj[notNamed] <- newObjs
 
       if (any(named))
@@ -2390,7 +2666,7 @@ parseFileLists <- function(obj, paths, namedList = TRUE, overwrite = FALSE, envi
       } else {
         obj <- Filter(is.list, obj)
         if (length(obj) > 1)
-          obj <- Reduce(f = modifyList, obj)
+          obj <- do.call(Require::modifyList2, unname(obj))
         else if (length(obj) == 1)
           obj <- obj[[1]]
         else
@@ -2400,8 +2676,9 @@ parseFileLists <- function(obj, paths, namedList = TRUE, overwrite = FALSE, envi
   }
 
   if (is.character(obj)) {
+    unnamed <- if (is.null(names(obj))) rep(TRUE, length(obj)) else !nzchar(names(obj))
     obj <- mapply(opt = obj, function(opt) {
-      opt <- convertHTTPsToGH(opt)
+      opt <- .escapeSlashBranches(convertHTTPsToGH(opt), isFile = TRUE)
       isGH <- isGitHub(opt) && grepl("@", opt) # the default isGitHub allows no branch
       if (isGH) {
         rem <- opt
@@ -2486,6 +2763,8 @@ parseFileLists <- function(obj, paths, namedList = TRUE, overwrite = FALSE, envi
         obj[areAbs %in% FALSE] <- file.path(paths[["projectPath"]], obj[areAbs %in% FALSE])
       }
     }
+    if (!is.null(rCodeFor))
+      .stopIfNotRCode(obj[unnamed], rCodeFor)
 
   }
   if (is.character(obj)) {
@@ -2499,12 +2778,28 @@ parseFileLists <- function(obj, paths, namedList = TRUE, overwrite = FALSE, envi
   return(obj)
 }
 
+## An unnamed file in `options`, `params`, `sideEffects` or `functions` is read as R code
+## (parseListsSequentially); any other file would be silently dropped, so stop instead.
+## `files` are the local files, named by what the user supplied (a remote file's source).
+.stopIfNotRCode <- function(files, rCodeFor) {
+  notR <- file.exists(files) & !dir.exists(files) &
+    !tolower(tools::file_ext(files)) %in% c("r", "txt")
+  if (any(notR)) {
+    src <- names(files)[notR]
+    from <- ifelse(is.null(src) | src == files[notR], "", paste0(" (downloaded from ", src, ")"))
+    stop("`", rCodeFor, "` reads each unnamed file as R code (.R or .txt), but ",
+         paste0(files[notR], from, collapse = ", "), " is not an R file. ",
+         "To use a data file, read it inside an R expression or give its path as a named element.",
+         call. = FALSE)
+  }
+  invisible(NULL)
+}
+
 checkProjectPath <- function(paths, name, envir, envir2) {
 
-  userProjectPath <- getOption("spades.projectPath", NULL) # capture before spadesProjectOptions() side effects
-  # spadesProjectOptions() sets options(spades.projectPath = ".") as a side effect when unset,
-  # so once it has run anywhere in the session the option reads as ".". Treat that sentinel as
-  # "not user-set" -- a user setting "." literally is behaviorally identical to the default anyway.
+  userProjectPath <- getOption("spades.projectPath", NULL)
+  # Earlier versions of spadesProjectOptions() set options(spades.projectPath = ".") when unset. Treat "."
+  # as "not user-set" -- a user setting "." literally is behaviorally identical to the default anyway.
   if (identical(userProjectPath, ".")) userProjectPath <- NULL
   defaults <- spadesProjectOptions()
   if (missing(paths)) {
@@ -2800,6 +3095,16 @@ evalSUB <- function(val, valObjName, envir, envir2) {
 #'
 #' @seealso [setupProject()] for the high-level wrapper, [setup_family] for an overview.
 #'
+#' @examples
+#' prj <- file.path(tempdir(), "setupGitIgnoreExample")
+#' dir.create(file.path(prj, ".git"), recursive = TRUE)   # a git repository
+#' setupGitIgnore(paths = list(projectPath = prj,
+#'                             packagePath = file.path(prj, "packages"),
+#'                             modulePath = file.path(prj, "modules")),
+#'                verbose = 0)
+#' readLines(file.path(prj, ".gitignore"))
+#' unlink(prj, recursive = TRUE)
+#'
 #' @export
 setupGitIgnore <- function(paths, gitignore = getOption("SpaDES.project.gitignore", TRUE),
                            verbose) {
@@ -2829,9 +3134,9 @@ setupGitIgnore <- function(paths, gitignore = getOption("SpaDES.project.gitignor
       # gitIgnoreInitials() already uses.
       pkgPrel <- as.character(fs::path_rel(pkgP, prjP))
       isPackagePathInside <- !startsWith(pkgPrel, "..")
-      if (isTRUE(isPackagePathInside)) {
+      # packagePath may be several libraries (?devLibrary)
+      for (pkgP in pkgPrel[isPackagePathInside]) {
         updatedPP <- TRUE
-        pkgP <- pkgPrel
         lineWithPkgPath <- which(gif == pkgP)
         insertLine <- if (length(lineWithPkgPath)) lineWithPkgPath[1] else length(gif) + 1
         gif[insertLine] <- file.path(pkgP, "*")
@@ -3059,7 +3364,7 @@ messageWarnStop <- function(..., type = getOption("SpaDES.project.messageWarnSto
   type %in% c("message", "warning", "stop")
   msg <- paste0(...)
 
-  typeFun <- utils::getFromNamespace(type, "base")
+  typeFun <- switch(type, message = message, warning = warning, stop = stop)
   typeFunArgs <- list(
     msg,
     call. = FALSE
@@ -3075,40 +3380,45 @@ messageWarnStop <- function(..., type = getOption("SpaDES.project.messageWarnSto
 }
 
 
-#' Resolve a study area from a `studyArea` spec via `geodata::gadm()`
+#' @section `setupStudyArea()`:
+#' Resolve a study area from a `studyArea` spec via `geodata::gadm()`.
 #'
 #' Convenience wrapper that returns an `sf` polygon for the requested
 #' country / subregion using `geodata::gadm()`.
 #'
-#' @inheritParams setupProject
-#' @inheritParams setupPaths
-#'
-#' @details
 #' `setupStudyArea` calls `[geodata::gadm()]` to get an `sf` polygon or set of polygons
 #' of a country or a subdivision of a country. The user can pass a named `list` of character elements
 #' that match entries in the columns "NAME_1" and "NAME_2" of the `sf` object. If passing
 #' `NAME_2`, the user must pass `level = 2`. If passing `NAME_1` and `level = 2` all subdivision polygons under
 #' `NAME_1` will be returned, which can be useful to explore subdivision names.
 #' `setupStudyArea` only uses `inputPath` within its `paths` argument, which will
-#' be passed to `path` argument of `gadm`.
+#' be passed to `path` argument of `gadm`. Without `paths`, the files go to
+#' `getOption("spades.inputPath")`, or else to `tools::R_user_dir("SpaDES.project", "cache")`,
+#' so they are reused after R restarts.
 #'
 #' ```
 #' setupStudyArea(list(NAME_1 = "Alberta", "NAME_2" = "Division No. 17", level = 2))
 #' ```
 #'
-#' @return
-#' `setupStudyArea` will return an `sf` class object coming from `geodata::gadm`,
-#' with subregion specification as described in the `studyArea` argument.
+#' @inheritParams setupProject
+#' @inheritParams setupPaths
 #'
+#' @return `setupStudyArea()`: `setupStudyArea` will return an `sf` class object coming from `geodata::gadm`,
+#' with subregion specification as described in the `studyArea` argument.
 #' @seealso [setupProject()] for the high-level wrapper, [setup_family] for an overview.
 #'
 #' @export
 #' @importFrom rstudioapi getActiveProject getSourceEditorContext
+#' @rdname setup_family
 setupStudyArea <- function(studyArea, paths, envir = parent.frame(),
-                           callingEnv = sys.frame(-2), verbose = getOption("Require.verbose", 1L)) {
+                           callingEnv = parent.frame(), verbose = getOption("Require.verbose", 1L)) {
 
-  if (missing(paths))
-    paths <- list(inputPaths = ".")
+  if (missing(paths)) {
+    # a user folder, not tempdir(), so a boundary is not downloaded again after a restart
+    paths <- list(inputPath = getOption("spades.inputPath",
+                                        tools::R_user_dir("SpaDES.project", "cache")))
+    dir.create(paths$inputPath, recursive = TRUE, showWarnings = FALSE)
+  }
   # evalSUB(val = studyArea, valObjName = "paths", envir = envirCur, envir2 = envir)
   studyArea <- evalSUB(studyArea, valObjName = "studyArea", envir2 = envir, envir = callingEnv)
   if (is.call(studyArea)) {
@@ -3262,7 +3572,7 @@ setupRestart <- function(updateRprofile, paths, name, inProject,
                 message("specify path to the 'global' script (the one that has this setupProject call).")
                 message("Please provide name here of that file (e.g., global.R )")
                 message("(If it isn't saved, please save it now):")
-                Restart <- readline("")
+                Restart <- if (isInteractive()) readline("") else ""
                 if (!file.exists(Restart))
                   stop("That file does not exist. Please rerun, specifying the global file. This",
                        " will be copied to the new project folder.")
@@ -3523,6 +3833,13 @@ setupSpaDES.ProjectDeps <- function(paths,
   # the library to the isolated project lib; we need it to find packages that
   # live in the user's default library.
   searchLibs <- unique(c(.libPaths(), prevLibPaths))
+  # Close `deps` under its hard dependencies (recursively), using only what is
+  # already installed: nothing can be installed into the new library yet, and
+  # this must work offline. Copying e.g. processx without ps left the next
+  # step failing with ".onLoad failed in loadNamespace() for 'processx'".
+  deps <- unique(c(deps, unlist(tools::package_dependencies(
+    deps, db = utils::installed.packages(lib.loc = searchLibs),
+    which = c("Depends", "Imports", "LinkingTo"), recursive = TRUE))))
   nsPaths <- vapply(deps, FUN.VALUE = character(1),
                     function(pkg) {
                       path <- tryCatch(
@@ -3554,12 +3871,13 @@ setupSpaDES.ProjectDeps <- function(paths,
   if (length(needCopy)) {
     pkgs <- names(depsAlreadyInstalled)[needCopy]
     messageVerbose("Copying ", paste(pkgs, collapse = ", "), " packages to ",
-                   paths[["packagePath"]], "", verbose = verbose)
+                   paths[["packagePath"]][1], "", verbose = verbose)
 
+    # a packagePath of several paths: the first is the new, writable library
     Map(pkg = pkgs, from = nsPaths[needCopy], function(pkg, from) {
-      isInstalled <- file.exists(file.path(from, pkg, "INDEX"))
+      isInstalled <- file.exists(file.path(from, pkg, "Meta", "package.rds"))
       if (isInstalled)
-        copyPackages(pkg, from = from, to = paths[["packagePath"]], verbose = 0)
+        copyPackages(pkg, from = from, to = paths[["packagePath"]][1], verbose = 0)
     })
     messageVerbose("If you have difficulties, please restart R", verbose = verbose)
   }
@@ -3766,7 +4084,7 @@ mergeOpts <- function(opts, optsFirst, verbose = getOption("Require.verbose", 1L
     a <- b[a, on = "optionName"]
   if (!is.null(a)) {
     if (NROW(a)) {
-      messageVerbose(yellow("  options changed:"), verbose = verbose, verboseLevel = 0)
+      messageVerbose(yellow("  options changed:"), verbose = verbose, verboseLevel = 1)
       if (!is.null(b)) {
         anyNew <- which(unlist(lapply(a$newValue, is.null)))
         if (length(anyNew)) {
@@ -3778,7 +4096,7 @@ mergeOpts <- function(opts, optsFirst, verbose = getOption("Require.verbose", 1L
       messageDF(a, verbose = verbose)
     }
   } else {
-    messageVerbose(yellow("  no options changed"), verbose = verbose, verboseLevel = 0)
+    messageVerbose(yellow("  no options changed"), verbose = verbose, verboseLevel = 1)
   }
 
   opts$updates <- a
@@ -3817,22 +4135,23 @@ stop_quietly <- function(mess) {
 }
 
 
+# Copies, never hard-links: a hard link shares one file between libraries, so a file damaged in
+# place in the user's library was damaged in every project library too (2026-11-25).
+# Require copies into a 00CLONE-* folder in `to`, then renames, so a failed copy leaves no
+# partial package folder.
 copyPackages <- function(pkgs, from = .libPaths()[1], to, verbose) {
   messageVerbose("Copying ", paste(pkgs, collapse = ", "), " packages to ",
                  to, "", verbose = verbose)
 
   if (!identical(normPath(from), to) &&
-      (!identical(dirname(normPath(from)), to)))
-    for (pkg in pkgs) {
-      pkgDir <- file.path(from, pkg)
-      de <- dir.exists(pkgDir)
-      pkgDir <- pkgDir[de][1]
-      files1 <- dir(pkgDir, all.files = TRUE, recursive = TRUE)
-      newFiles <- file.path(to, pkg, files1)
-      lapply(unique(dirname(newFiles)), dir.create, recursive = TRUE, showWarnings = FALSE)
-      oldFiles <- file.path(pkgDir, files1)
-      linkOrCopy(oldFiles, newFiles)
-    }
+      (!identical(dirname(normPath(from)), to))) {
+    copied <- copyPackageFilesInner(pkgs, fromLib = from, toLib = to)
+    failed <- pkgs[!unlist(copied)]
+    if (length(failed))
+      warning("Could not copy ", paste(failed, collapse = ", "), " from ", from, " into ", to,
+              call. = FALSE)
+  }
+  invisible()
 }
 
 
@@ -4026,26 +4345,6 @@ checkGitRemote <- function(useGit, name, paths, verbose = getOption("Require.ver
 }
 
 
-fastOptions <- function() {
-  list(reproducible.useMemoise = TRUE,                 # For caching
-       reproducible.inputPaths = getOption("reproducible.inputPaths"),
-       reproducible.objSize = FALSE,
-       Require.cloneFrom = Sys.getenv("R_LIBS_USER"),  # For package installs
-       spades.recoveryMode = FALSE,
-       spades.moduleCodeChecks = FALSE,
-       spades.sessionInfo = FALSE,
-       spades.testMemoryLeaks = FALSE,
-       spades.useRequire = FALSE,
-       spades.allowSequentialCaching = FALSE,
-       reproducible.memoisePersist = TRUE,
-       reproducible.cacheSaveFormat = "qs2",
-       LandR.assertions = FALSE,
-       reproducible.cacheSpeed = "fast",
-       reproducible.gdalwarp = TRUE,
-       spades.recoveryMode = 1
-  )
-}
-
 makeUpdateRprofileSticky <- function(updateRprofile) {
   if (isTRUE(updateRprofile) && !getOption("Require.updateRprofile") %in% TRUE)
     base::options(Require.updateRprofile = updateRprofile)
@@ -4083,12 +4382,21 @@ extractModName <- function(modules) {
   return(modNam)
 }
 
+## Whether `path` is inside tempdir(). Both are compared as given and resolved: a path
+## that does not exist yet is not resolved, so on macOS (/var -> /private/var) or with
+## Windows short names (RUNNER~1) only the raw forms match.
+.inTempdir <- function(path) {
+  td <- tempdir()
+  isTRUE(fs::path_has_parent(path, td)) ||
+    isTRUE(fs::path_has_parent(normPath(path), normPath(td)))
+}
+
 #' SpaDES.project default .libPaths() directory
 #'
 #' For a given `name`, this will return the default library for packages.
 #'
 #' @param name A text string. When used in `setupProject`, this is the `projectName`
-#' @export
+#' @keywords internal
 #' @return
 #' A path where the packages will be installed.
 .libPathDefault <- function(name) {
@@ -4108,8 +4416,9 @@ msgNeedGitUserName <- function(gitUserNamePoss) {
 
 
 fileRelPathFromFullGHpath <- function(pathGH) {
-  m <- gsub("@[[:alnum:]_-]+$", "", pathGH)
-  m <- gsub("@[[:alnum:]_]+/", "/", m)
+  ## a ref is anything up to the next "/": a branch, or a tag such as v2.1.0
+  m <- gsub("@[^/]+$", "", pathGH)
+  m <- gsub("@[^/]+/", "/", m)
   m <- lapply(strsplit(m, "/"), function(r) r[-c(1, length(r))])
   m <- vapply(m, paste, collapse = "/", FUN.VALUE = character(1))
   m
@@ -4124,17 +4433,13 @@ simplifyModuleName <- function(modules) {
   modulesSimple
 }
 
-#' Parse a list of (possibly remote) R / config files
+#' @section `setupFiles()`:
+#' Parse a list of (possibly remote) R / config files.
 #'
 #' Convenience helper, intended primarily for interactive use, that parses
 #' each file (local path or `github.com` URL with `@branch` notation) into a
 #' named list.
 #'
-#' @inheritParams setupProject
-#' @inheritParams setupPaths
-#' @param files A vector or list of files to parse. These can be remote github.com files.
-#'
-#' @details
 #' `setupFiles` is a convenience function intended for interactive use to verify the files being parsed.
 #' This is similar to `parse`, but each element must be a named list or a named object, such as a function.
 #' It uses the same specification for \url{https://github.com}
@@ -4144,12 +4449,15 @@ simplifyModuleName <- function(modules) {
 #' setupFiles("PredictiveEcology/PredictiveEcology.org@main/tutos/castorExample/params.R")
 #' ```
 #'
-#' @return
-#' `setupFiles` a named list with each element that was parsed.
+#' @inheritParams setupProject
+#' @inheritParams setupPaths
+#' @param files A vector or list of files to parse. These can be remote github.com files.
 #'
+#' @return `setupFiles()`: `setupFiles` a named list with each element that was parsed.
 #' @seealso [setupProject()] for the high-level wrapper, [setup_family] for an overview.
 #'
 #' @export
+#' @rdname setup_family
 setupFiles <- function(files, paths, envir = parent.frame(), verbose = getOption("Require.verbose", 1L)) {
   messageVerbose(yellow(paste0(.txtSettingUp, " and parsing files ...")), verbose = verbose, verboseLevel = 0)
   envirCur = environment()
@@ -4177,6 +4485,13 @@ assignDefaults <- function(checkDefaults = c("Restart", "useGit", "setLinuxBinar
   "please install git command line e.g., git for Windows"
 }
 
+## setupProject() used to `git pull` every existing module clone on every call; since this
+## version it pulls only for `(HEAD)` or a `(>= x)` that the clone fails
+.messages$notPulled <- function(specs) {
+  paste0("Existing module clone(s) not pulled: ", paste(specs, collapse = ", "), ".\n",
+         "setupProject() no longer runs `git pull` on module clones every time. ",
+         "Add (HEAD) to a module to get the previous behaviour, e.g., \"", specs[1], " (HEAD)\"")
+}
 .messages$gitRepoExistsCloneNowTxt <- function(repo, to = getwd()) {
   paste0("The github repository already exists: ", repo,
          "\nWould you like to clone it now to ", to, "\nType (y)es or any other key for no: ")
@@ -4190,17 +4505,17 @@ gitIgnoreInitials <- function(paths) {
               ".Rdata", ".RData", ".secret", ".secrets", ".Rprofile", ".Restart*")
     prjP <- paths[["projectPath"]]
     igs <- c("cachePath", "inputPath", "outputPath", "packagePath", "rasterPath", "terraPath", "scratchPath")
-    igs <- vapply(igs, FUN.VALUE = character(1), function(ig) {
+    # unlist(lapply()), not vapply(): packagePath may be several libraries (?devLibrary)
+    igs <- unlist(lapply(igs, function(ig) {
       igRel <- if (!is.null(paths[[ig]])) {
-        rel <- fs::path_rel(paths[[ig]], prjP)
-        if (startsWith(rel, ".."))
-          rel <- ""
+        rel <- as.character(fs::path_rel(paths[[ig]], prjP))
+        rel[startsWith(rel, "..")] <- ""
         rel
       } else {
         ig
       }
       igRel
-    })
+    }))
     igs <- igs[nzchar(igs)]
     igs <- c(igs, igs1)
   } else {
@@ -4227,72 +4542,8 @@ studyAreaName2 <- function(projectPath, studyArea = NULL, rasterToMatch = NULL,
 }
 
 
-## Fewest trailing path segments that make `paths` mutually distinct, returned
-## as relative paths. Terminates by construction: bounded by the longest path,
-## and a single path needs no disambiguation.
-.uniqueTrailingPath <- function(paths) {
-  segs <- strsplit(paths, .Platform$file.sep, fixed = TRUE)
-  segs <- lapply(segs, function(s) s[nzchar(s)])
-  joinLast <- function(n) {
-    vapply(segs, function(s) paste(utils::tail(s, n), collapse = "/"), character(1))
-  }
-  n <- 1L
-  maxN <- max(c(1L, lengths(segs)))
-  while (n < maxN && anyDuplicated(joinLast(n))) n <- n + 1L
-  joinLast(n)
-}
-
-linkOrCopyFiles <- function(fromDirs, toBaseDir = tempfile(), fromFilesList, toFilesList) {
-
-  if (missing(fromFilesList)) {
-    dirCreated <- dir.create(toBaseDir, showWarnings = FALSE, recursive = TRUE)
-
-    # Destination sub-path for each source directory: the fewest trailing path
-    # segments that tell them apart. file.copy() semantics -- the destination
-    # has to preserve enough of the source path to stay distinct.
-    #
-    # The previous loop climbed to an ANCESTOR's basename instead, which both
-    # discards path information (/x/mod/sub and /y/mod/sub staged as x/ and y/,
-    # losing mod/sub) and could not terminate: it re-derived from `fromDirs`
-    # every pass, so it only ever reached one level up, and any collision that
-    # survived that level spun forever.
-    fromDirsRel <- .uniqueTrailingPath(fromDirs)
-
-    fromFilesList <- lapply(fromDirs, function(path) dir(path, recursive = TRUE, full.names = TRUE))
-    filesRel <- lapply(fromDirs, function(path) dir(path, recursive = TRUE, full.names = FALSE))
-    dirsToCreateRel <- Map(fls = filesRel, drs = fromDirsRel, function(fls, drs) {
-      dtc <- file.path(drs, unique(dirname(fls)))
-    })
-    dirsToCreateAbs <- Map(dtc = dirsToCreateRel, function(dtc) {
-      file.path(toBaseDir, dtc)
-    })
-    toFilesList <- Map(flsRel = filesRel, drs = fromDirsRel, function(flsRel, drs) {
-      file.path(toBaseDir, drs, flsRel)})
-
-  } else {
-    dirsToCreateAbs <- dirname(unique(unlist(toFilesList)))
-  }
-
-  Map(dtc = unlist(dirsToCreateAbs), function(dtc) dir.create(dtc, showWarnings = FALSE, recursive = TRUE))
-
-  Map(fls = fromFilesList, newFls = toFilesList, function(fls, newFls) {
-    done <- NULL
-    if (length(fls)) {
-      done <- suppressWarnings(file.link(fls, newFls))
-      if (any(!done))
-        done[!done] <- file.copy(fls[!done], newFls[!done], overwrite = TRUE)
-    }
-    done
-  })
-
-  list(fromFilesList = fromFilesList, toFilesList = toFilesList)
-}
-
-
-
 checkGithubComCreateOrClone <- function(gitUserName, name, paths, verbose) {
   cloned <- FALSE
-  host <- "https://github.com"
   pp <- path.expand(paths[["projectPath"]])
   basenameName <- basename(name)
   tf <- tempfile2();
@@ -4309,20 +4560,14 @@ checkGithubComCreateOrClone <- function(gitUserName, name, paths, verbose) {
     }
     usethis::create_project(pp, open = FALSE, rstudio = isRstudio())
   } else {
-    repo <- file.path(host, gitUserName, basenameName)
-    messageVerbose(.messages$gitRepoExistsCloneNowTxt(repo))
-    # messageVerbose(paste0("The github repository already exists: ", repo),
-    #                "\nWould you like to clone it now to ", getwd(), "\nType (y)es or any other key for no: ")
+    repo <- .gh_url(gitUserName, basenameName)
+    messageVerbose(.messages$gitRepoExistsCloneNowTxt(repo, to = pp))
     out <- if (isInteractive() && getOption("SpaDES.project.ask", TRUE)) readline() else "yes"
     if (grepl("y|yes", tolower(out))) {
-      setwd(dirname(getwd()))
-      unlink(basenameName, recursive = TRUE)
-      gert::git_clone(repo, path = basenameName)
-      setwd(basenameName)
-      Require::Install("utf8", verbose = FALSE)
-      submods <- gert::git_submodule_list()
-      Map(nam = submods$name, function(nam) gert::git_submodule_init(nam))
-      Map(nam = submods$name, function(nam) gert::git_submodule_fetch(nam))
+      .connectExistingRepo(repo, pp)
+      submods <- gert::git_submodule_list(repo = pp)
+      Map(nam = submods$name, function(nam) gert::git_submodule_init(nam, repo = pp))
+      Map(nam = submods$name, function(nam) gert::git_submodule_fetch(nam, repo = pp))
       cloned <- TRUE
       setwd(paths[["projectPath"]])
     } else {
@@ -4334,6 +4579,31 @@ checkGithubComCreateOrClone <- function(gitUserName, name, paths, verbose) {
 }
 
 
+
+## Make `pp` a working copy of the existing repository at `url`, on its default branch,
+## without removing anything already in `pp` (e.g., the global.R that Restart copied there).
+## A local file the repository also has would be overwritten: stop, naming it, and leave
+## `pp` as it was. The check uses a bare clone in a temporary folder, so nothing is written
+## to `pp` until it passes (deleting a just-made .git fails on Windows while git holds it open).
+.connectExistingRepo <- function(url, pp) {
+  tmp <- tempfile2()
+  on.exit(unlink(tmp, recursive = TRUE), add = TRUE)
+  gert::git_clone(url, path = tmp, bare = TRUE, verbose = FALSE)
+  br <- gert::git_branch(repo = tmp)
+  clash <- gert::git_ls(repo = tmp, ref = br)$path
+  clash <- clash[file.exists(file.path(pp, clash))]
+  if (length(clash))
+    stop("These files in ", pp, " are also in ", url, ": ", paste(clash, collapse = ", "),
+         "\nMove them out of ", pp, " and rerun; the repository's copies will be used.",
+         call. = FALSE)
+  gert::git_init(pp)
+  gert::git_remote_add(url, name = "origin", repo = pp)
+  gert::git_fetch("origin", repo = pp, verbose = FALSE)
+  ref <- paste0("origin/", br)
+  gert::git_branch_create(br, ref = ref, checkout = TRUE, repo = pp)
+  gert::git_branch_set_upstream(ref, branch = br, repo = pp)
+  invisible(br)
+}
 
 getGitUserName <- function() {
   # options(usethis.protocol = "ssh")
@@ -4353,21 +4623,164 @@ getGitUserName <- function() {
 }
 
 
-# TRUE iff `pp` is neither already an RStudio project nor already a git
-# working copy.  A `.git/` directory or an `.Rproj` file is sufficient
-# proof that the project is already laid out, so prompting "would you
-# like to clone it now to <pp>?" would be wrong (and will fail if the
-# user answers "no", since checkGithubComCreateOrClone() then stops
-# with "Can't proceed: ...").
+# TRUE iff `pp` is not already a git working copy, so GitHub must be checked
+# for an existing repository. An `.Rproj` file does not count: RStudio makes
+# one when the folder is opened, and skipping the check then sent the project
+# to use_github(), which fails with "Repo ... already exists".
 .shouldOfferClone <- function(pp) {
-  !rprojroot::is_rstudio_project$testfun[[1]](pp) &&
-    !rprojroot::is_git_root$testfun[[1]](pp)
+  !rprojroot::is_git_root$testfun[[1]](pp)
 }
 
 # Build the canonical github HTTPS URL for an account / repo pair.
 # Factored out so tests can mock it with a local file:// path.
 .gh_url <- function(acct, repo) {
   paste0("https://github.com/", acct, "/", repo)
+}
+
+## A "/" after "@" in a module or file spec can be part of the branch (`@feature/x`) or start a
+## subfolder (`@development/modules/scfmRegime`); the text cannot say which. Git does not
+## allow a branch `a` beside a branch `a/b`, so at most one leading run of the segments
+## after "@" is a branch: find it, and write its "/" as "%2F", which Require's
+## splitGitRepo() decodes and the other spec parsers read as one segment.
+## Unchanged: specs with no "/" after "@" or already holding "%2F". With a subfolder
+## before "@" (`Acct/repo/sub@fix/x`), all of the ref is the branch. With `isFile`, the
+## last segment is a file name, never part of the branch, so `@branch/file.R` is left alone.
+## The branch lists are tried in order, stopping at the first that matches, so the
+## network is used only when nothing local does: a clone of the repo under `modulePath`
+## (its local and remote-tracking branches), the list kept for this R session, the list
+## kept on disk from an earlier session, then `git ls-remote` (skipped offline or
+## without git), whose list is kept for later. Specs are left alone when no list matches
+## and the remote can't be listed.
+.escapeSlashBranches <- function(modules, isFile = FALSE, modulePath = NULL) {
+  hasSlashRef <- grepl("^[^@ ]+@[^ /]+/", modules) & !grepl("%2F", modules, ignore.case = TRUE)
+  if (!any(hasSlashRef)) return(modules)
+  canList <- !isTRUE(getOption("Require.offlineMode")) && nzchar(Sys.which("git"))
+  modules[hasSlashRef] <- vapply(modules[hasSlashRef], function(spec) {
+    beforeAt <- sub("@.*$", "", spec)
+    afterAt <- sub("^[^@]*@", "", spec)
+    ref <- sub(" .*$", "", afterAt) # a version spec follows a space
+    versionPart <- substring(afterAt, nchar(ref) + 1L)
+    segs <- strsplit(ref, "/", fixed = TRUE)[[1]]
+    if (!isFile && length(strsplit(beforeAt, "/", fixed = TRUE)[[1]]) > 2L)
+      return(paste0(beforeAt, "@", paste(segs, collapse = "%2F"), versionPart))
+    nCand <- length(segs) - isFile # how many leading segments could be the branch
+    if (nCand < 2L) return(spec)
+    gr <- lapply(splitGitRepo(beforeAt)[c("acct", "repo")], unlist)
+    key <- paste0(gr$acct, "/", gr$repo)
+    prefixes <- vapply(seq_len(nCand), function(k) paste(segs[seq_len(k)], collapse = "/"), "")
+    sources <- list(
+      function() .cloneRefs(gr$acct, gr$repo, modulePath),
+      function() .keptRefs(key),
+      function() if (canList) .keepRefs(key, .remoteRefs(gr$acct, gr$repo)))
+    hit <- integer()
+    listed <- NULL
+    for (src in sources) {
+      refs <- src()
+      if (is.null(refs)) next
+      hit <- c(which(prefixes %in% refs$heads), which(prefixes %in% refs$tags))
+      if (length(hit)) break
+      listed <- refs
+    }
+    if (!length(hit)) {
+      ## no list could be had, or a commit then a subfolder: leave it to the fetch
+      if (is.null(listed) || grepl("^[0-9a-f]{7,40}$", segs[1])) return(spec)
+      near <- listed$heads[startsWith(listed$heads, segs[1])]
+      stop(call. = FALSE, "No branch or tag of ", key, " matches '", ref, "' in spec '", spec, "'",
+           if (length(near)) paste0("; branches starting with '", segs[1], "': ",
+                                    paste(near, collapse = ", ")))
+    }
+    k <- hit[1]
+    paste0(beforeAt, "@", paste(segs[seq_len(k)], collapse = "%2F"),
+           if (k < length(segs)) paste0("/", paste(segs[-seq_len(k)], collapse = "/")),
+           versionPart)
+  }, character(1), USE.NAMES = FALSE)
+  modules
+}
+
+## The branches and tags of an existing clone of `acct/repo` under `modulePath` (where
+## setupModules(useGit = TRUE) puts it): its local branches plus those it knows on the
+## remote. NULL when there is no such clone, or its remote is another repository.
+.cloneRefs <- function(acct, repo, modulePath) {
+  if (!length(modulePath) || !requireNamespace("gert", quietly = TRUE)) return(NULL)
+  path <- file.path(whichModulePath(repo, modulePath), repo)
+  if (!file.exists(file.path(path, ".git"))) return(NULL)
+  tryCatch({
+    rem <- gert::git_remote_list(repo = path)
+    sameRepo <- rem$url == .gh_url(acct, repo) |
+      grepl(paste0("[/:]", acct, "/", repo, "(\\.git)?/?$"), rem$url, ignore.case = TRUE)
+    if (!any(sameRepo)) return(NULL)
+    bl <- gert::git_branch_list(repo = path)
+    remPrefix <- paste0("^(", paste(rem$name[sameRepo], collapse = "|"), ")/")
+    list(heads = unique(c(bl$name[bl$local], sub(remPrefix, "", grep(remPrefix, bl$name[!bl$local], value = TRUE)))),
+         tags = gert::git_tag_list(repo = path)$name)
+  }, error = function(e) NULL)
+}
+
+## A remote's branch list, kept for the R session (`.pkgEnv$remoteRefs`) and on disk
+## (`.refsFile()`) for later sessions. `.keepRefs()` returns `refs`.
+.keptRefs <- function(key) {
+  refs <- .pkgEnv$remoteRefs[[key]]
+  if (is.null(refs)) {
+    f <- .refsFile(key)
+    refs <- if (length(f) && file.exists(f)) tryCatch(readRDS(f), error = function(e) NULL)
+    if (!is.null(refs)) .pkgEnv$remoteRefs[key] <- list(refs)
+  }
+  refs
+}
+.keepRefs <- function(key, refs) {
+  if (is.null(refs)) return(NULL)
+  .pkgEnv$remoteRefs[key] <- list(refs)
+  f <- .refsFile(key)
+  if (length(f))
+    try(silent = TRUE, {
+      dir.create(dirname(f), recursive = TRUE, showWarnings = FALSE)
+      saveRDS(refs, f)
+    })
+  refs
+}
+## In Require's GitHub cache folder; NULL if it can't be found.
+.refsFile <- function(key) {
+  d <- tryCatch(utils::getFromNamespace("RequireGitHubCacheDir", "Require")(),
+                error = function(e) NULL)
+  if (length(d)) file.path(d, "branchLists", paste0(sub("/", "@", key, fixed = TRUE), ".rds"))
+}
+
+## The branch and tag names of a remote repository, or NULL if it can't be listed.
+.remoteRefs <- function(acct, repo) {
+  ## no credential prompt for a private or missing repo. Not system2(env = ): on
+  ## Windows that puts "GIT_TERMINAL_PROMPT=0" on git's command line.
+  oldPrompt <- Sys.getenv("GIT_TERMINAL_PROMPT", unset = NA)
+  Sys.setenv(GIT_TERMINAL_PROMPT = "0")
+  on.exit(if (is.na(oldPrompt)) Sys.unsetenv("GIT_TERMINAL_PROMPT")
+          else Sys.setenv(GIT_TERMINAL_PROMPT = oldPrompt))
+  out <- suppressWarnings(tryCatch(
+    system2("git", c("ls-remote", "--heads", "--tags", shQuote(.gh_url(acct, repo))),
+            stdout = TRUE, stderr = FALSE),
+    error = function(e) NULL))
+  if (!length(out) || !is.null(attr(out, "status"))) return(NULL)
+  refs <- sub("\\^\\{\\}$", "", sub("^\\S+\\s+refs/", "", out))
+  list(heads = sub("^heads/", "", grep("^heads/", refs, value = TRUE)),
+       tags = unique(sub("^tags/", "", grep("^tags/", refs, value = TRUE))))
+}
+
+## Is `ref` a commit (a hex SHA, full or abbreviated) of the repository in the working
+## directory, rather than a branch name?
+.isCommitRef <- function(ref) {
+  if (!grepl("^[0-9a-f]{7,40}$", ref)) return(FALSE)
+  bl <- gert::git_branch_list()
+  !ref %in% ifelse(bl$local, bl$name, sub("^[^/]+/", "", bl$name)) && # "origin/x" is branch x
+
+    !is(try(gert::git_commit_info(ref), silent = TRUE), "try-error")
+}
+
+## Check out a branch, or a commit (detached; gert has no detached checkout).
+.checkoutRef <- function(ref) {
+  if (.isCommitRef(ref)) {
+    if (!identical(system2("git", c("checkout", "--quiet", "--detach", ref)), 0L))
+      stop("Could not check out commit ", ref)
+  } else {
+    gert::git_branch_checkout(ref)
+  }
 }
 
 # Dedup a `splitGitRepo()` output ($acct / $repo / $br / $versionSpec, each a
@@ -4454,7 +4867,7 @@ setupGitHub <- function(useGit, name, paths, verbose) {
     if (length(moduleFiles)) {
       messageVerbose("It seems there are already module files; to clone these from github, ",
                      "these need to be removed first. Would you like to remove these now? Y or N ")
-      removeModules <- readline()
+      removeModules <- if (isInteractive()) readline() else "n"
       if (startsWith(tolower(removeModules), "y"))
         unlink(paths$modulePath, recursive = TRUE)
       else
@@ -4536,7 +4949,68 @@ setupGitHub <- function(useGit, name, paths, verbose) {
 
 
 
-setUpstreamWithTry <- function(split, curBr = NULL, verbose = getOption("Require.verbose")) {
+## The last of `mods` that is in repository `repo`: the spec the user wrote for it.
+.specOfRepo <- function(mods, repo) {
+  mods <- mods[extractPkgName(mods) %in% repo]
+  if (length(mods)) mods[length(mods)] else NA_character_
+}
+
+## Bring a module's existing clone (the working directory) to what `modSpec` asks, pulling only when
+## it asks for it, so that local work is not touched by every run:
+##  * no version spec, on the requested branch: nothing (a "(HEAD)" branch, or none, is the current one);
+##  * another branch: check it out and pull; a failed pull is a message, with git's words;
+##  * "(HEAD)": pull; a failed pull (local edits it would overwrite, ...) stops, with git's words;
+##  * "(>= x)": nothing if the local version meets it; else pull, and stop if it still does not;
+##  * a commit: as setUpstreamWithTry().
+.updateModuleClone <- function(split, curBr, modSpec = NA_character_, verbose = getOption("Require.verbose")) {
+  if (length(split$br) && .isCommitRef(split$br))
+    return(setUpstreamWithTry(split, curBr, verbose = verbose))
+  modName <- split$repo
+  isHEAD <- extractVersionNumber(modSpec) %in% "HEAD"
+  if (identical(split$br, "HEAD")) split$br <- curBr
+  pulled <- FALSE
+  pullIt <- function(mustWork) {
+    gpull <- try(gert::git_pull(), silent = TRUE)
+    if (is(gpull, "try-error")) { # a branch checked out from a remote may have no upstream yet
+      try(gert::git_branch_set_upstream(paste0("origin/", split$br), branch = split$br), silent = TRUE)
+      gpull <- try(gert::git_pull(), silent = TRUE)
+    }
+    if (is(gpull, "try-error")) {
+      err <- paste0("Module ", modName, ": git pull failed: ", conditionMessage(attr(gpull, "condition")))
+      if (mustWork) stop(err, call. = FALSE) else message(err)
+    }
+    pulled <<- TRUE
+  }
+  hasVersion <- !is.na(modSpec) && !isHEAD && !is.na(extractVersionNumber(modSpec))
+  versionOK <- function() {
+    checkModuleVersion(data.table(moduleFullName = modSpec, versionSpec = extractVersionNumber(modSpec),
+                                  modPath = dirname(getwd()), sufficient = NA, hasVersionSpec = TRUE),
+                       verbose = -1)
+  }
+
+  if (!identical(split$br, curBr)) {
+    split <- setUpstreamWithTry(split, curBr, verbose = verbose, pull = FALSE)
+    if (!identical(split$br, curBr)) # the checkout worked
+      pullIt(mustWork = isHEAD || hasVersion)
+  } else if (isHEAD) {
+    pullIt(mustWork = TRUE)
+  } else if (hasVersion && !versionOK()$sufficient) {
+    pullIt(mustWork = TRUE)
+  } else if (!hasVersion && !isHEAD) {
+    attr(split, "notPulled") <- TRUE # gitFetch() says once that these were not pulled
+  }
+  if (hasVersion && pulled) {
+    chk <- versionOK()
+    if (!chk$sufficient)
+      stop("Module ", modName, " is version ", chk$version, ", after pulling its branch '", split$br,
+           "'; ", modSpec, " needs ", chk$inequ, " ", chk$versionSpec, call. = FALSE)
+  }
+  split
+}
+
+## With `pull = FALSE` the branch is checked out (and found, if need be, on other remotes) but not pulled:
+## .updateModuleClone() pulls, and reports a failure.
+setUpstreamWithTry <- function(split, curBr = NULL, verbose = getOption("Require.verbose"), pull = TRUE) {
   if (is.null(curBr))
     curBr <- gert::git_branch()
   # A freshly initialised repo with no commits yet sits on an "unborn" branch:
@@ -4545,6 +5019,12 @@ setUpstreamWithTry <- function(split, curBr = NULL, verbose = getOption("Require
   # length-0 branch name blow up the `split$br %in% masterMain` test below.
   if (length(curBr) == 0L || isTRUE(is.na(curBr)) || !nzchar(curBr))
     return(split)
+  # A commit pin: no branch to pull or track. Move to it if not already there.
+  if (length(split$br) && .isCommitRef(split$br)) {
+    if (!startsWith(gert::git_info()$commit, split$br))
+      .checkoutRef(split$br)
+    return(split)
+  }
   for (trySetUpstream in 1:2) {
 
     if (!identical(split$br, curBr)) {
@@ -4659,6 +5139,7 @@ setUpstreamWithTry <- function(split, curBr = NULL, verbose = getOption("Require
       # would hit the same gpull/set_upstream errors a second time).
       curBr <- split$br
     }
+    if (!pull) break
     gpull <- try(gert::git_pull(), silent = TRUE)
     if (is(gpull, "try-error")) {
       setUpstreamTry <- try(
@@ -4731,35 +5212,56 @@ messageDirExistsButNotAGitFolder <- function(localPath) {
 }
 
 readLineYoNDelFolder <- function() {
+  if (!isInteractive()) return("n")
   substr(tolower(readline("Y(es) or N(o)? ")), start = 1, stop = 1)
 }
 
 
 cleanUpFailedGitSubrepo <- function(projectPath, modPath, localPath, localPathRelative) {
+  .removeCloneRemnants(projectPath, localPath, localPathRelative)
+}
+
+## TRUE if `path` is a git repository of its own (not a folder in another one) with a commit.
+## An interrupted clone leaves a `.git` with no commit, which is not one.
+.isUsableClone <- function(path) {
+  info <- try(gert::git_info(repo = path), silent = TRUE)
+  !is(info, "try-error") && !is.na(info$commit) &&
+    identical(normPath(info$path), normPath(path))
+}
+
+## Remove what a failed or interrupted clone of a module left: its folder and, when the module
+## is a submodule of the project, its registration (.gitmodules, .git/config, the index) and its
+## git directory. Without all of these, the next clone stops ("already exists", "attempt to
+## reinitialize"). A git directory that holds commits is renamed, not deleted.
+.removeCloneRemnants <- function(projectPath, localPath, localPathRelative) {
   unlink(localPath, recursive = TRUE, force = TRUE)
-  dotGitModulesFile <- file.path(projectPath, ".gitmodules")
-  rl <- readLines(dotGitModulesFile)
-  rl <- grep(paste0(modPath, "|", localPathRelative), value = TRUE, rl, invert = TRUE)
-  writeLines(rl, dotGitModulesFile)
-  # usethis::use_git()
-  gitEvalWithGitConfigOnError(quote(gert::git_commit_all(message = "Delete folder")))
-  # for (iii in 1:2) {
-  #   bbb <- try(gert::git_commit_all(message = "Delete folder"))
-  #   if (is(bbb, "try-error")) {
-  #     if (any(grepl("user.name", bbb))) {
-  #       message("Your git account is missing information; either quit",
-  #               "and set username and email in the git global config, or specify here:",
-  #               "What is your git username: ")
-  #       un <- readline()
-  #       em <- readline("What is your git email for github.com: ")
-  #       usethis::use_git_config(user.name = un, user.email = em, scope = "project")
-  #     }
-  #   } else {
-  #     break
-  #   }
-  # }
-  unlink(file.path(projectPath, ".git/modules", localPathRelative),
-         recursive = TRUE, force = TRUE)
+  if (!dir.exists(file.path(projectPath, ".git")))
+    return(invisible())
+  gm <- file.path(projectPath, ".gitmodules")
+  if (file.exists(gm)) {
+    rl <- readLines(gm)
+    block <- cumsum(grepl("^\\s*\\[", rl)) # 0: lines before the first section
+    mine <- tapply(trimws(rl), block, function(b)
+      any(b %in% c(sprintf('[submodule "%s"]', localPathRelative),
+                   paste0("path = ", localPathRelative))))
+    writeLines(rl[!block %in% as.numeric(names(mine)[mine])], gm)
+  }
+  for (key in c("url", "active", "branch"))
+    try(gert::git_config_set(paste0("submodule.", localPathRelative, ".", key), NULL,
+                             repo = projectPath), silent = TRUE)
+  try(gert::git_rm(localPathRelative, repo = projectPath), silent = TRUE)
+  gitDir <- file.path(projectPath, ".git", "modules", localPathRelative)
+  if (dir.exists(gitDir)) {
+    head <- try(gert::git_info(repo = gitDir)$commit, silent = TRUE)
+    if (!is(head, "try-error") && !is.na(head)) {
+      kept <- paste0(gitDir, ".bak-", format(Sys.time(), "%Y%m%d%H%M%S"))
+      file.rename(gitDir, kept)
+      message("Kept the git directory of ", localPathRelative, ", which holds commits, as ", kept)
+    } else {
+      unlink(gitDir, recursive = TRUE, force = TRUE)
+    }
+  }
+  invisible()
 }
 
 
@@ -4789,6 +5291,8 @@ gitEvalWithGitConfigOnError <- function(expr, tryError, envir = parent.frame()) 
         message("Your git account is missing information; either quit",
                 "and set username and email in the git global config, or specify here:",
                 "What is your git username: ")
+        if (!isInteractive())
+          stop("Set user.name and user.email in your git config, then run this again.", call. = FALSE)
         un <- readline()
         em <- readline("What is your git email for github.com: ")
         usethis::use_git_config(user.name = un, user.email = em, scope = "project")
@@ -4851,4 +5355,63 @@ pathsOverrideIfInTemp <- function(paths, defaultsSPO, override = c("inputPath", 
       }
     }
   }
+}
+
+
+#' Key for the "identical package requirements" shortcut in `setupPackages()`
+#'
+#' Digest inputs: the requested package specs as given, the name, version and (GitHub)
+#' `RemoteSha` of each requested package and its recursive hard dependencies
+#' (Depends, Imports, LinkingTo) as installed in `libPaths`, plus `libPaths`,
+#' `standAlone` and the R version. Unrelated packages in the library do not matter.
+#'
+#' @return A list, or `NULL` if any requested package or dependency is not installed
+#'   (Require must run).
+#' @keywords internal
+#' @noRd
+.requireKey <- function(specs, requirePkgNames, standAlone, libPaths) {
+  specs <- unique(c(as.character(unlist(specs)), as.character(unlist(requirePkgNames))))
+  specs <- specs[nzchar(specs)]
+  pkgs <- unique(Require::extractPkgName(specs))
+  libs <- unique(normalizePath(c(libPaths, .Library.site, .Library), mustWork = FALSE))
+  libs <- libs[dir.exists(libs)]
+  ip <- utils::installed.packages(lib.loc = libs, fields = "RemoteSha", noCache = TRUE)
+  ip <- ip[!duplicated(ip[, "Package"]), , drop = FALSE] # first library on the path wins
+  if (!all(pkgs %in% ip[, "Package"])) return(NULL)
+  deps <- tools::package_dependencies(pkgs, db = ip, which = c("Depends", "Imports", "LinkingTo"),
+                                      recursive = TRUE)
+  allPkgs <- sort(unique(c(pkgs, unlist(deps, use.names = FALSE))))
+  allPkgs <- setdiff(allPkgs, "R")
+  if (!all(allPkgs %in% ip[, "Package"])) return(NULL)
+  ## a version spec the library does not meet (e.g., the package was loaded, so Require could not
+  ## replace it) must never be recorded as satisfied, nor match a recorded key
+  vs <- Require::extractVersionNumber(specs)
+  hasVs <- !is.na(vs)
+  if (any(hasVs)) {
+    inst <- ip[match(Require::extractPkgName(specs[hasVs]), ip[, "Package"]), "Version"]
+    met <- Require::compareVersion2(inst, vs[hasVs], Require::extractInequality(specs[hasVs]))
+    if (!all(met %in% TRUE)) return(NULL)
+  }
+  ipSub <- ip[match(allPkgs, ip[, "Package"]), c("Package", "Version", "RemoteSha"), drop = FALSE]
+  list(specs = sort(specs), installed = unname(ipSub), libPaths = libPaths, standAlone = standAlone,
+       R = R.version.string)
+}
+
+.requireKeyHash <- function(key)
+  reproducible::CacheDigest(list(key))$outputHash
+
+# The record of `key` is a cache entry whose cacheId is the key's hash, so clearCache() removes it.
+# It is looked up by that cacheId, which reads only that entry. A lookup by userTags reads every
+# entry's metadata, which took 55 minutes on a 520,000-entry cache from a cold disk, at the start
+# of every job.
+.requireKeyIsKnown <- function(key, cachePath = getOption("reproducible.cachePath")) {
+  sc <- reproducible::showCache(cachePath, cacheId = .requireKeyHash(key), verbose = -1)
+  NROW(sc) > 0L
+}
+
+# Record `key` in the reproducible cache
+.requireKeyRecord <- function(key) {
+  reproducible::Cache((function(x) {x})(key), cacheId = .requireKeyHash(key),
+                      .functionName = "checkIfNeedRequire", userTags = "requireKey", verbose = -1)
+  invisible(NULL)
 }

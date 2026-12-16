@@ -54,7 +54,7 @@
 #'   `SpaDES.project.standAlone` \tab `TRUE` \tab
 #'      Passed to the `standAlone` argument in `setupProject` \cr
 #'
-#'   `SpaDES.project.updateRprofile` \tab `TRUE` \tab
+#'   `SpaDES.project.updateRprofile` \tab `interactive()` \tab
 #'      Passed to the `updateRprofile` argument in `setupProject` \cr
 #'
 #'   `SpaDES.project.overwrite` \tab `FALSE` \tab
@@ -67,16 +67,22 @@
 #'      Whether `setupProject` manages a `.gitignore` for the project \cr
 #'
 #'   `SpaDES.project.fast` \tab `FALSE` \tab
-#'      If `TRUE`, use `fastOptions()` and skip package/git checks (see `setupProject`) \cr
+#'      If `TRUE`, use [optionsFast()] and skip package/git checks (see `setupProject`) \cr
+#'
+#'   `SpaDES.project.checkProject` \tab `FALSE` \tab
+#'      If `TRUE`, `setupProject()` runs `checkProject()` at its end (messages only) \cr
+#'
+#'   `SpaDES.project.checkProject.minFreeGB` \tab `50` \tab
+#'      Free disk space (GB) below which `checkProject()` warns \cr
 #'
 #' }
 #'
+#' @examples
+#' opts <- spadesProjectOptions()
+#' names(opts)
+#' opts$spades.modulePath
 spadesProjectOptions <- function() {
-  pp <- getOption("spades.projectPath")
-  if (is.null(pp))
-    options("spades.projectPath" = ".")
-
-  ppBasename <- normalizePath(basename(getOption("spades.projectPath")),
+  ppBasename <- normalizePath(basename(getOption("spades.projectPath", ".")),
                               mustWork = FALSE, winslash = "/")
   defaults <- list( # nolint
     reproducible.cachePath = file.path(ppBasename, "cache"),
@@ -94,9 +100,11 @@ spadesProjectOptions <- function() {
     SpaDES.project.gitignore = TRUE,
     SpaDES.project.setLinuxBinaryRepo = TRUE,
     SpaDES.project.standAlone = TRUE,
-    SpaDES.project.updateRprofile = TRUE,
+    SpaDES.project.updateRprofile = interactive(),
     SpaDES.project.overwrite = FALSE,
-    SpaDES.project.fast = FALSE
+    SpaDES.project.fast = FALSE,
+    SpaDES.project.checkProject = FALSE,
+    SpaDES.project.checkProject.minFreeGB = 50
   )
   defaults <- Map(def = defaults, function(def) normPath(def))
   defaults <- append(defaults, defaults2)

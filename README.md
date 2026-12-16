@@ -1,10 +1,10 @@
 <!-- badges: start -->
 [![CRAN_Status_Badge](https://www.r-pkg.org/badges/version/SpaDES.project)](https://cran.r-project.org/package=SpaDES.project)
 [![Downloads](https://cranlogs.r-pkg.org/badges/grand-total/SpaDES.project)](https://cran.r-project.org/package=SpaDES.project)
-[![R build status](https://github.com/PredictiveEcology/SpaDES.project/workflows/R-CMD-check/badge.svg)](https://github.com/PredictiveEcology/SpaDES.project/actions)
+[![R build status](https://github.com/PredictiveEcology/SpaDES.project/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/PredictiveEcology/SpaDES.project/actions)
 <!-- badges: end -->
 
-<img align="right" width="80" pad="20" src="https://github.com/PredictiveEcology/SpaDES/raw/master/man/figures/SpaDES.png">
+<img align="right" width="80" pad="20" src="https://github.com/PredictiveEcology/SpaDES/raw/main/man/figures/SpaDES.png">
 
 # SpaDES.project
 
@@ -45,10 +45,10 @@ Users can certainly attempt to address these issues individually, but we've deve
 
 The [package website](https://spades-project.predictiveecology.org) is the best place to start. We would suggest these vignettes, roughly in this order:
 
-1. [Getting started](articles/i-getting-started.html)
-2. [Using `git` and GitHub](articles/iii-using-git-github.html)
-3. [Installing R](articles/iv-Installing-R.html)
-4. [Finding other SpaDES modules](articles/v-finding-other-modules.html)
+1. [Getting started](https://spades-project.predictiveecology.org/articles/i-getting-started.html)
+2. [Using `git` and GitHub](https://spades-project.predictiveecology.org/articles/iii-using-git-github.html)
+3. [Installing R](https://spades-project.predictiveecology.org/articles/iv-Installing-R.html)
+4. [Finding other SpaDES modules](https://spades-project.predictiveecology.org/articles/v-finding-other-modules.html)
 
 **Package website:** [https://spades-project.predictiveecology.org](https://spades-project.predictiveecology.org)
 
@@ -60,7 +60,7 @@ The [package website](https://spades-project.predictiveecology.org) is the best 
 
 ### Current stable release
 
-[![R build status](https://github.com/PredictiveEcology/SpaDES.project/workflows/R-CMD-check/badge.svg?branch=main)](https://github.com/PredictiveEcology/SpaDES.project/actions)
+[![R build status](https://github.com/PredictiveEcology/SpaDES.project/actions/workflows/R-CMD-check.yaml/badge.svg?branch=main)](https://github.com/PredictiveEcology/SpaDES.project/actions)
 [![Codecov test coverage](https://codecov.io/gh/PredictiveEcology/SpaDES.project/branch/main/graph/badge.svg)](https://app.codecov.io/gh/PredictiveEcology/SpaDES.project?branch=main)
 
 **Install from CRAN:**
@@ -72,7 +72,7 @@ The [package website](https://spades-project.predictiveecology.org) is the best 
 
 ### Development version (unstable)
 
-[![R build status](https://github.com/PredictiveEcology/SpaDES.project/workflows/R-CMD-check/badge.svg?branch=development)](https://github.com/PredictiveEcology/SpaDES.project/actions)
+[![R build status](https://github.com/PredictiveEcology/SpaDES.project/actions/workflows/R-CMD-check.yaml/badge.svg?branch=development)](https://github.com/PredictiveEcology/SpaDES.project/actions)
 [![Codecov test coverage](https://codecov.io/gh/PredictiveEcology/SpaDES.project/branch/development/graph/badge.svg)](https://app.codecov.io/gh/PredictiveEcology/SpaDES.project?branch=development)
 
 ```r
@@ -132,8 +132,8 @@ out <- SpaDES.project::setupProject(
 snippsim <- do.call(SpaDES.core::simInitAndSpades, out)
 
 ```
-See [Getting Started Vignette](articles/i-getting-started.html)
+See [Getting Started Vignette](https://spades-project.predictiveecology.org/articles/i-getting-started.html)
 
 ## Contributions
 
-Please see [CONTRIBUTING.md](CONTRIBUTING.md) for information on how to contribute to this project.
+Please see [CONTRIBUTING.md](https://github.com/PredictiveEcology/SpaDES.project/blob/development/CONTRIBUTING.md) for information on how to contribute to this project.

@@ -20,3 +20,13 @@ Method-specific arguments (\code{mapping}, \code{name_col}, \code{fields},
 \code{withFieldLabel}) are forwarded via \code{...} to the dispatched method;
 see the method definitions in \code{R/scenario.R}.
 }
+\examples{
+old <- scenarioFields()
+# from a queue-like data.frame: the non-queue columns are the fields
+q <- data.frame(.ELF = c("6.5", "7.1"), .rep = 1:2, status = "PENDING")
+scens <- as_scenario(q)
+scens[[2]]
+# back from a path, using the fields found above
+as_scenario("outputs/7.1/2")
+scenarioFieldsSet(old)
+}
