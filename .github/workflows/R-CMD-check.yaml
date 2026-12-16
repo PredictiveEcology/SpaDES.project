@@ -23,6 +23,9 @@ jobs:
     # See test-coverage.yaml: inherit the org-level Drive credential.
     secrets: inherit
     with:
+      # A merge into development runs only ubuntu-latest (release): the code already
+      # passed the full matrix on its pull request. Saves runners.
+      reduced-matrix-on-push-to: development
       ## R 4.3 is the oldest R tested, so it sets the R floor in DESCRIPTION.
       ## Pinned rather than oldrel-3: the oldrel ladder is platform-dependent.
       extra-config: '[{"config":{"os":"ubuntu-latest","nosuggests":false,"r":"oldrel-2"}},{"config":{"os":"windows-latest","nosuggests":false,"r":"oldrel-2"}},{"config":{"os":"ubuntu-latest","nosuggests":false,"r":"4.3"}},{"config":{"os":"windows-latest","nosuggests":false,"r":"4.3"}}]'
