@@ -144,9 +144,4 @@ Collate:
     'upload.R'
     'workerResources.R'
     'zzz.R'
-Remotes:
-    PredictiveEcology/Require@development,
-    PredictiveEcology/reproducible@development,
-    PredictiveEcology/SpaDES.core@development,
-    PredictiveEcology/SpaDES.tools@development
 Config/roxygen2/version: 8.1.0
