@@ -5,11 +5,13 @@ mockTerra <- function(gdalCurrent = 51480, env = parent.frame()) {
   testthat::skip_if_not_installed("terra")   # a Suggests; absent in the nosuggests check
   rec <- new.env()
   rec$todisk <- NULL; rec$cache <- NULL; rec$proj <- NULL
-  testthat::local_mocked_bindings(
+  mocks <- list(
     terraOptions = function(todisk, ...) rec$todisk <- todisk,
-    gdalCache    = function(size = NA) { if (is.na(size)) gdalCurrent else rec$cache <- size },
-    projNetwork  = function(enable, url = "") rec$proj <- enable,
-    .package = "terra", .env = env)
+    gdalCache    = function(size = NA) { if (is.na(size)) gdalCurrent else rec$cache <- size })
+  ## projNetwork() is only in terra >= 1.8-91
+  if (SpaDES.project:::.terraHasProjNetwork())
+    mocks$projNetwork <- function(enable, url = "") rec$proj <- enable
+  do.call(testthat::local_mocked_bindings, c(mocks, list(.package = "terra", .env = env)))
   rec
 }
 
@@ -20,7 +22,17 @@ test_that(".workerResourceDefaults sets each value when the user has not", {
   expect_message(SpaDES.project:::.workerResourceDefaults(1L, ramMB = 1e6), "todisk")
   expect_true(rec$todisk)
   expect_identical(rec$cache, 50000)        # 5% of 1e6 MB, one worker
-  expect_false(rec$proj)
+  if (SpaDES.project:::.terraHasProjNetwork()) expect_false(rec$proj)
+})
+
+test_that(".workerResourceDefaults skips projNetwork on a terra without it (< 1.8-91)", {
+  testthat::skip_if_not_installed("terra")
+  withr::local_options(terra_default = list(todisk = TRUE))
+  withr::local_envvar(GDAL_CACHEMAX = "256", PROJ_NETWORK = NA)
+  testthat::local_mocked_bindings(.terraHasProjNetwork = function() FALSE)
+  expect_message(set <- SpaDES.project:::.workerResourceDefaults(1L, ramMB = 1e6),
+                 "projNetwork not set")
+  expect_identical(set, "projNetwork not set (needs terra >= 1.8-91)")
 })
 
 test_that(".workerResourceDefaults divides the cache by the workers on the host", {

@@ -38,7 +38,7 @@
 #' is set), `terra::gdalCache()` set to 5% of this host's RAM divided by the
 #' number of workers on it and never raised above GDAL's current value (skipped if
 #' environment variable `GDAL_CACHEMAX` is set), and `terra::projNetwork(FALSE)`
-#' (skipped if `PROJ_NETWORK` is set). One line says what was set.
+#' (skipped if `PROJ_NETWORK` is set, or if terra is older than 1.8-91). One line says what was set.
 #'
 #' @param nWorkersOnHost Number of workers the launcher runs on this host.
 #' @param ramMB RAM of this host in MB; `NA` skips the cache setting.
@@ -65,10 +65,21 @@
   }
 
   if (!nzchar(Sys.getenv("PROJ_NETWORK"))) {
-    terra::projNetwork(FALSE)
-    set <- c(set, "projNetwork = FALSE")
+    ## projNetwork() is in terra >= 1.8-91; older terra (e.g. the last R 4.3
+    ## Windows binary, 1.8-29) lacks it, so skip the setting there.
+    if (.terraHasProjNetwork()) {
+      getExportedValue("terra", "projNetwork")(FALSE)
+      set <- c(set, "projNetwork = FALSE")
+    } else {
+      set <- c(set, "projNetwork not set (needs terra >= 1.8-91)")
+    }
   }
 
   message("Worker resource defaults: ", if (length(set)) paste(set, collapse = "; ") else "none needed (set by user)")
   invisible(set)
+}
+
+## Whether terra has projNetwork() (terra >= 1.8-91). A seam for the tests.
+.terraHasProjNetwork <- function() {
+  "projNetwork" %in% getNamespaceExports("terra")
 }
