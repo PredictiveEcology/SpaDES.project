@@ -11,6 +11,7 @@ test_that(".jobText keeps the block's comments when R kept the source, else writ
 })
 
 test_that("job and a non-default global_path cannot both be given", {
+  skip_if_not_installed("future")   # sequential = TRUE needs it
   td <- withr::local_tempdir()
   expect_error(experimentFuture(data.frame(a = 1, b = 1), global_path = file.path(td, "g.R"),
                                 job = { 1 }, sequential = TRUE, queue_path = file.path(td, "q.rds")),
@@ -55,5 +56,7 @@ test_that("experimentSBATCH(job = ) points the Slurm job scripts at job.R beside
   jobFile <- normalizePath(file.path(td, "job.R"))
   expect_true(file.exists(jobFile))
   expect_true(any(grepl("message(\"hello\")", readLines(jobFile), fixed = TRUE)))
-  expect_true(any(grepl(jobFile, readLines(unlist(es$job_scripts)[[1]]), fixed = TRUE)))
+  # the script escapes the path for R and again for the shell; compare without separators
+  noSep <- function(x) gsub("[\\\\/]", "", x)
+  expect_true(any(grepl(noSep(jobFile), noSep(readLines(unlist(es$job_scripts)[[1]])), fixed = TRUE)))
 })
