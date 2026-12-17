@@ -134,8 +134,8 @@ testthat::test_that("experimentFuture(sequential = TRUE) runs every job in this 
   # each job records its process, and whether an object made by an earlier job is visible
   writeLines(sprintf(
     'saveRDS(list(pid = Sys.getpid(), sawOther = exists("madeByJob", inherits = TRUE)),
-             file.path("%s", paste0(.place, ".rds")))
-     madeByJob <- .place', outdir), global)
+             file.path(%s, paste0(.place, ".rds")))
+     madeByJob <- .place', deparse(outdir)), global)   # deparse escapes Windows backslashes
   df <- data.frame(.place = c("A", "B"), .rep = 1, check.names = FALSE)
 
   oplan <- future::plan()
