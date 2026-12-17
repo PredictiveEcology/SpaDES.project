@@ -1,5 +1,6 @@
 # SpaDES.project (development version)
 
+- `experimentTmux()` local workers (`pane_mode = "killAndNewPane"`) start every job from the libraries they were given. A worker restarting for its next job took them from its own `.libPaths()`, where that job's library snapshot had replaced the project library, so after a job or two it ran from, and snapshotted, the next library on the path (e.g., the user library), in ever deeper `_snapshots` folders. `test-tmux-respawn-libpaths.R`.
 - `setupProject(useGit = )` stops when `gert` can't read the project's `.git` folder, e.g. because `gert` doesn't load. It took the error to mean "not a git repository yet", then committed the folder's changes, renamed the current branch to `main` and pushed it. `test-setupGitHub.R`.
 - `experimentFuture()` and `experimentSBATCH()` pass their `...` to the jobs again, as documented. The worker loop's `reuse` mode, which both use, never loaded them, so a `global.R` that used one stopped with "object not found". `experimentTmux()` was not affected.
 - `experimentFuture()`, `experimentSBATCH()` and tmux workers no longer error with terra older than 1.8-91 ("'projNetwork' is not an exported object"); the PROJ network setting is skipped there and the message says so. `test-workerResources.R`.

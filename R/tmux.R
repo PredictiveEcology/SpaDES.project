@@ -2088,12 +2088,12 @@ tmuxRunWorkerLoop <- function(queue_path, global_path,
                    email             = email,
                    cache_path        = cache_path,
                    dots_path         = dots_path,
-                   lib_path          = .libPaths(),
+                   lib_path          = .workerLibPaths(),
                    snapshot_library  = snapshot_library,
                    dev_library       = dev_library,
                    n_workers_on_host = n_workers_on_host,
                    group             = group
-                 ), .respawn_script, file.path(.libPaths()[1L], ".spades_github_pat"))
+                 ), .respawn_script, file.path(.workerLibPaths()[1L], ".spades_github_pat"))
       # Clear inherited test-harness env vars (R_TESTS / R_BROWSER /
       # R_PDFVIEWER from `R CMD check` / `R CMD test`) for parity with the
       # local-worker startup at the top of experimentTmux(). Without this,
@@ -2346,6 +2346,17 @@ tmuxSetPaneTitle <- function(oldTitle, newTitle) {
   normalizePath(p, mustWork = FALSE)
 }
 
+## A worker's libraries, as experimentTmux() gave them: the code sets them and records them in
+## SPADES_PROJECT_WORKER_LIBS. The next job's R starts from the record, not from .libPaths(), which by then
+## has this job's library snapshot in place of the project library (and whatever global.R changed).
+.workerLibCode <- function(lib_path)
+  sprintf(".libPaths(c(%s, .libPaths())); Sys.setenv(SPADES_PROJECT_WORKER_LIBS = %s); ",
+          deparse1(lib_path), deparse1(paste(lib_path, collapse = .Platform$path.sep)))
+.workerLibPaths <- function() {
+  rec <- Sys.getenv("SPADES_PROJECT_WORKER_LIBS")
+  if (nzchar(rec)) strsplit(rec, .Platform$path.sep, fixed = TRUE)[[1L]] else .libPaths()
+}
+
 .build_worker_r_expr <- function(queue_path, global_path, on_interrupt, runNameLabel,
                                   activeRunningPath, ss_id, pane_mode, email, cache_path,
                                   dots_path, lib_path = .libPaths(), snapshot_library = TRUE,
@@ -2368,8 +2379,7 @@ tmuxSetPaneTitle <- function(oldTitle, newTitle) {
   # queue worker itself. That happened on a respawned pane: each climateData PSOCK
   # worker claimed a queue row and ran a whole simulation, whose own PSOCK workers
   # did the same.
-  lib_pre <- sprintf("Sys.unsetenv('R_PROFILE_USER'); .libPaths(c(%s, .libPaths())); ",
-                     deparse1(lib_path))
+  lib_pre <- paste0("Sys.unsetenv('R_PROFILE_USER'); ", .workerLibCode(lib_path))
   # Give this job its own copy of the library before anything is
   # loaded from it, so an install into the shared library cannot corrupt the
   # running job (see ?librarySnapshot).
