@@ -989,7 +989,10 @@ setupProject <- function(name, paths, modules, packages,
 
     pathsOrig <- paths
     extras <- setdiff(names(paths), spPaths)
-    paths <- paths[spPaths]
+    ## SpaDES.core >= 3.3.0.9009 keeps any named path, e.g., projectPath and packagePath, in the
+    ## simList; older versions stop on a path name they don't know
+    keep <- if (.spadesCoreKeepsAnyPath()) setdiff(extras, ".previousLibPaths") else character()
+    paths <- paths[c(spPaths, keep)]
     attr(paths, "extraPaths") <- pathsOrig[extras]
 
     out <- dotsSUB
@@ -1089,12 +1092,12 @@ setupProject <- function(name, paths, modules, packages,
 #' side effect which is to call `setPaths`, with each of these paths as an argument.
 #' See table for details. If a user supplies extra paths not useable by `SpaDES.core::simInit`,
 #' these will added as an attribute ("extraPaths") to the `paths` element
-#' in the returned object. These will still exist directly in the returned list
-#' if a user uses `setupPaths` directly, but these will not be returned with
-#' `setupProject` because `setupProject` is intended to be used with `SpaDES.core::simInit`.
-#' In addition, three paths will be added to this same attribute automatically:
-#' `projectPath`, `packagePath`, and `.prevLibPaths` which is the previous value for
-#' `.libPaths()` before changing to `packagePath`.
+#' in the returned object. In addition, three paths will be added to this same attribute
+#' automatically: `projectPath`, `packagePath`, and `.prevLibPaths` which is the previous
+#' value for `.libPaths()` before changing to `packagePath`. With `SpaDES.core` >= 3.3.0.9009,
+#' which keeps any named path in the `simList` (see `SpaDES.core::setPaths()`), `setupProject`
+#' also returns these extra paths (except the previous `.libPaths()`) in `paths` itself, so
+#' `projectPath` and `packagePath` reach `simInit` and `paths(sim)`.
 #'
 #' @seealso [setupProject()] for the high-level wrapper, [setup_family] for an overview.
 #'
@@ -3315,6 +3318,10 @@ setPaths <- function(cachePath, inputPath, modulePath, outputPath, rasterPath, s
   } else {
     optionDefault
   }
+}
+
+.spadesCoreKeepsAnyPath <- function() {
+  isTRUE(tryCatch(utils::packageVersion("SpaDES.core") >= "3.3.0.9009", error = function(e) FALSE))
 }
 
 # These are the setPaths paths that are available
