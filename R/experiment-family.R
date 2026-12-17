@@ -205,8 +205,10 @@
 #'     \code{devtools::load_all()}, the source tree is rsynced and
 #'     \code{R CMD INSTALL}-ed). \code{Require} is version- and
 #'     \code{RemoteSha}-checked and rsynced if it's older or comes from a
-#'     different source than locally. Then \code{Require::Install()}
-#'     installs every package in \code{SpaDES.project}'s \code{Imports} /
+#'     different source than locally. When the remote has the same
+#'     platform, R version and OS release, the installed dependencies are
+#'     rsynced too. Then \code{Require::Install()}
+#'     installs whatever is still missing of every package in \code{SpaDES.project}'s \code{Imports} /
 #'     \code{Depends} / \code{LinkingTo}, plus any \code{Suggests}
 #'     installed locally (so optional runtime dependencies like
 #'     \code{googlesheets4}, \code{cli}, etc. follow along but the dev

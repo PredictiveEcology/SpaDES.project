@@ -220,7 +220,14 @@ Memory accumulates across jobs  -- useful for lightweight simulations.
 \subsection{Remote machine setup (\code{cores})}{
 
 Supplying a hostname in \code{cores} triggers \code{.setup_remote_machine()} once per
-unique host before any workers start.  Steps run in this order:
+unique host, in that host's first pane; the host's other panes wait for it
+(up to 60 minutes). It runs with this session's \code{.libPaths()}, and asks
+about writes to the remote's home folder (see below) before the panes start.
+Remote panes stop once the R session that called \code{experimentTmux()} has
+ended: a waiting pane stops at once, a working pane after its current job.
+Keep that session open (e.g., in tmux) while the remote workers run.
+Setup first creates the project library (\code{.libPaths()[1]}, the same path as
+here) on the remote, so nothing is installed elsewhere. Then, in this order:
 \enumerate{
 \item \strong{Guard \code{BASH_ENV}}  -- wraps the remote \verb{$BASH_ENV} file's existing
 content in a subshell (\verb{( ... ) 2>/dev/null || true}) so that any \code{exit}
@@ -240,8 +247,11 @@ the PredictiveEcology r-universe; and an SSL block that sets
 SSH sessions where \verb{/etc/profile.d/} is not sourced.
 \item \strong{Verify/install \code{Require}}  -- compares the remote \code{Require} version and
 git commit SHA to the local installation.  If they differ, rsyncs the
-installed directory (GitHub source) or runs \code{install.packages("Require")}
-(CRAN source).
+installed directory.
+Then, if the remote has the same platform, R version (x.y) and OS
+release as here, \code{SpaDES.project}'s dependencies and \code{usethis} (with
+theirs) are rsynced from the project library, so steps 5 and 9 find
+them installed.
 \item \strong{Install \code{usethis}} on the remote via \code{Require::Install()}.
 \item \strong{Propagate GitHub credentials}  -- reads the local token via
 \code{gitcreds::gitcreds_get()} and pipes it into \verb{git credential approve} on
@@ -264,13 +274,10 @@ git (\code{libgit2-dev}), fonts/graphics (\code{libfontconfig1-dev},
 \code{libharfbuzz-dev}, \code{libfribidi-dev}, \code{libpng-dev}, \code{libjpeg-dev},
 \code{libtiff-dev}, \code{libfreetype6-dev}), protobuf (\code{libabsl-dev}), and R
 compilation headers (\code{r-base-dev}).
-8. \strong{Ensure remote lib path exists}  -- \code{mkdir -p} the project library path
-on the remote (must match localhost exactly so installed file paths are
-identical).
-9. \strong{Rsync \code{SpaDES.project}}  -- copies the locally installed \code{SpaDES.project}
+8. \strong{Rsync \code{SpaDES.project}}  -- copies the locally installed \code{SpaDES.project}
 directory to the same path on the remote.  Both machines must share the
 same platform and R version so compiled lazy-load databases are compatible.
-10. \strong{Install \code{SpaDES.project} dependencies} via \code{Require::Install()}.
+9. \strong{Install \code{SpaDES.project} dependencies} that are still missing, via \code{Require::Install()}.
 Spatial packages (\code{terra}, \code{sf}, \code{rgdal}, \code{rgeos}, \code{lwgeom}) are compiled
 from source so they link against the remote's actual GDAL/GEOS/PROJ
 versions.  All other hard dependencies (Imports/Depends/LinkingTo) plus
@@ -279,9 +286,7 @@ any Suggests packages installed locally are installed as binaries via
 requirements (\verb{purrr >= 1.2.1}, \verb{rlang >= 1.1.7}, \verb{cli >= 3.6.0},
 \verb{vctrs >= 0.6.0}) are pre-installed to the project library to avoid
 stale system-library versions being picked up during compilation.
-11. \strong{Rsync \code{Require} package cache} (\code{Require::cachePkgDir()}) to the
-remote to accelerate future package installations.
-12. \strong{Rsync gargle OAuth cache} (\code{cache_path} or
+10. \strong{Rsync gargle OAuth cache} (\code{cache_path} or
 \code{getOption("gargle_oauth_cache")}) to the remote so the worker can
 authenticate with Google APIs (Sheets, Drive) without a browser prompt.
 }

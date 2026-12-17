@@ -54,9 +54,10 @@ tmuxSetMouse <- function(on = TRUE) {
 
 .setup_remote_machine <- function(host, global_path, queue_path, extra_args_path = NULL,
                                    cache_path = NULL, sp_dev_path = NULL,
-                                   local_pat_file = NULL, module_path = NULL) {
+                                   local_pat_file = NULL, module_path = NULL,
+                                   homeOK = .remoteHomeWritesOK(host)) {
   message("Setting up remote machine: ", host)
-  homeOK <- .remoteHomeWritesOK(host)
+  force(homeOK)
 
   # Derive remote working directory: same relative path from ~ as local
   # NOTE: steps below use .ssh_r() which runs Rscript via non-PTY SSH.
@@ -83,6 +84,11 @@ tmuxSetMouse <- function(on = TRUE) {
   # Repos: local option + r-universe prepended (remote machines won't have this set)
   install_repos <- unique(c("https://predictiveecology.r-universe.dev", getOption("repos")))
   local_lib     <- .libPaths()[1L]
+
+  # Create the library first: every .ssh_r() call puts it first in .libPaths(), and R drops a
+  # library folder that does not exist, so installs would go to the remote's default library.
+  message("  Ensuring remote lib path exists: ", local_lib)
+  system2("ssh", c(host, paste0("mkdir -p ", shQuote(local_lib))))
 
   # Internal helper: write R code to a local temp file, scp it to remote,
   # run it with Rscript (no shell quoting of R expressions needed), then delete.
@@ -277,19 +283,68 @@ tmuxSetMouse <- function(on = TRUE) {
             "\n  (remote has: ", remote_req_ver,
             " sha=", substr(remote_req_sha, 1L, 7L),
             " / ", remote_req_src, ")")
-    if (grepl("/", local_req_src)) {
-      # GitHub source: rsync the installed directory directly  -- faster than
-      # re-cloning via pak, and guarantees byte-for-byte identity with local.
-      local_req_path <- find.package("Require", lib.loc = local_lib)
-      message("  rsyncing Require (", local_req_ver, ") to ", host, ":", local_lib, "/")
-      system(paste0(
-        "rsync -a --delete ",
-        shQuote(paste0(normalizePath(local_req_path), "/")),
-        " ", host, ":", file.path(local_lib, "Require"), "/"
-      ))
-    } else {
-      .ssh_r("install.packages('Require')")
+    # rsync the installed directory, wherever it came from: the remote gets the same Require
+    # as here (Require is pure R).
+    local_req_path <- find.package("Require", lib.loc = local_lib)
+    message("  rsyncing Require (", local_req_ver, ") to ", host, ":", local_lib, "/")
+    system(paste0(
+      "rsync -a --delete ",
+      shQuote(paste0(normalizePath(local_req_path), "/")),
+      " ", host, ":", file.path(local_lib, "Require"), "/"
+    ))
+  }
+
+  # 3b. SpaDES.project's dependencies: copied here when the builds match, installed in step 9.
+  # For Imports/Depends/LinkingTo: install all (hard requirements).
+  # For Suggests: only those installed on localhost  -- avoids pulling in dev/test
+  # packages (testthat, knitr, ...) while still propagating runtime Suggests like
+  # googlesheets4/googledrive/cli.
+  .parse_desc_pkgs <- function(fields) {
+    desc_path <- if (!is.null(sp_dev_path) && file.exists(file.path(sp_dev_path, "DESCRIPTION")))
+      file.path(sp_dev_path, "DESCRIPTION")
+    else
+      system.file("DESCRIPTION", package = "SpaDES.project")
+    dsc <- read.dcf(desc_path, fields = fields)
+    raw  <- paste(dsc[!is.na(dsc)], collapse = ",")
+    pkgs <- trimws(unlist(strsplit(raw, ",")))
+    pkgs <- trimws(sub("\\s*\\(.*", "", pkgs))
+    pkgs[nzchar(pkgs) & pkgs != "R"]
+  }
+  hard_pkgs      <- .parse_desc_pkgs(c("Imports", "Depends", "LinkingTo"))
+  suggests_all   <- .parse_desc_pkgs("Suggests")
+  local_inst     <- basename(dirname(Sys.glob(file.path(local_lib, "*", "DESCRIPTION"))))
+  suggests_local <- intersect(suggests_all, local_inst)
+  all_pkgs       <- unique(c(hard_pkgs, suggests_local))
+  # Packages whose pre-compiled binaries link against specific system library
+  # versions (e.g. libgdal.so.37) that may differ on the remote  -- compile from
+  # source so they link against whatever version the remote actually has.
+  src_pkgs  <- c("terra", "sf", "rgdal", "rgeos", "lwgeom")
+  src_pkgs  <- intersect(src_pkgs, all_pkgs)
+  bin_pkgs  <- setdiff(all_pkgs, src_pkgs)
+
+  # Copy the packages already installed here, with their dependencies, instead of installing them
+  # on the remote: an rsync of a few hundred MB, not a download and install of each. Only when both
+  # machines have the same platform, R x.y and OS release; otherwise Require::Install() below does it.
+  # src_pkgs are left out: they link to system libraries, so they are built on the remote.
+  build_expr   <- "cat(R.version$platform, paste(R.version$major, sub('\\\\..*', '', R.version$minor)), utils::osVersion)"
+  local_build  <- utils::capture.output(eval(parse(text = build_expr)))
+  remote_build <- trimws(paste(collapse = "", .ssh_r(build_expr, intern = TRUE)))
+  if (identical(remote_build, local_build)) {
+    ip   <- utils::installed.packages(lib.loc = .libPaths())
+    deps <- tools::package_dependencies(c(all_pkgs, "usethis"), db = ip, which = c("Depends", "Imports", "LinkingTo"),
+                                        recursive = TRUE)
+    copy <- setdiff(unique(c(all_pkgs, "usethis", unlist(deps))), src_pkgs)
+    copy <- copy[dir.exists(file.path(local_lib, copy))]
+    if (length(copy)) {
+      message("  rsyncing ", length(copy), " installed packages to ", host, ":", local_lib, "/")
+      ret <- system(paste0("rsync -a --delete ",
+                           paste(shQuote(file.path(local_lib, copy)), collapse = " "),
+                           " ", host, ":", local_lib, "/"))
+      if (ret != 0L) warning("rsync of installed packages to '", host, "' failed; installing them instead.",
+                             call. = FALSE)
     }
+  } else {
+    message("  ", host, " has a different platform, R or OS (", remote_build, "); installing packages there")
   }
 
   # 4. Install usethis
@@ -391,10 +446,6 @@ tmuxSetMouse <- function(on = TRUE) {
             "  To install them, run on ", host, ":\n",
             "    sudo apt-get install -y --no-install-recommends ", paste(missing, collapse = " "))
 
-  # 8. Ensure remote lib path exists (must match localhost so installed paths are identical).
-  message("  Ensuring remote lib path exists: ", local_lib)
-  system2("ssh", c(host, paste0("mkdir -p ", shQuote(local_lib))))
-
   # Rsync SpaDES.project to remote.
   # sp_dev_path: set by experimentTmux when SpaDES.project is loaded via
   # devtools::load_all() (dev version newer than installed). In dev mode we
@@ -446,33 +497,6 @@ tmuxSetMouse <- function(on = TRUE) {
       stop("rsync of SpaDES.project to '", host, "' failed.", call. = FALSE)
   }
 
-  # 9. Install SpaDES.project's dependencies on remote via Require::Install.
-  # For Imports/Depends/LinkingTo: install all (hard requirements).
-  # For Suggests: only those installed on localhost  -- avoids pulling in dev/test
-  # packages (testthat, knitr, ...) while still propagating runtime Suggests like
-  # googlesheets4/googledrive/cli.
-  .parse_desc_pkgs <- function(fields) {
-    desc_path <- if (!is.null(sp_dev_path) && file.exists(file.path(sp_dev_path, "DESCRIPTION")))
-      file.path(sp_dev_path, "DESCRIPTION")
-    else
-      system.file("DESCRIPTION", package = "SpaDES.project")
-    dsc <- read.dcf(desc_path, fields = fields)
-    raw  <- paste(dsc[!is.na(dsc)], collapse = ",")
-    pkgs <- trimws(unlist(strsplit(raw, ",")))
-    pkgs <- trimws(sub("\\s*\\(.*", "", pkgs))
-    pkgs[nzchar(pkgs) & pkgs != "R"]
-  }
-  hard_pkgs      <- .parse_desc_pkgs(c("Imports", "Depends", "LinkingTo"))
-  suggests_all   <- .parse_desc_pkgs("Suggests")
-  local_inst     <- basename(dirname(Sys.glob(file.path(local_lib, "*", "DESCRIPTION"))))
-  suggests_local <- intersect(suggests_all, local_inst)
-  all_pkgs       <- unique(c(hard_pkgs, suggests_local))
-  # Packages whose pre-compiled binaries link against specific system library
-  # versions (e.g. libgdal.so.37) that may differ on the remote  -- compile from
-  # source so they link against whatever version the remote actually has.
-  src_pkgs  <- c("terra", "sf", "rgdal", "rgeos", "lwgeom")
-  src_pkgs  <- intersect(src_pkgs, all_pkgs)
-  bin_pkgs  <- setdiff(all_pkgs, src_pkgs)
   # Ensure pak is installed  -- newer versions of Require use it as a backend.
   .ssh_r("if (!requireNamespace('pak', quietly = TRUE)) install.packages('pak')")
 
@@ -497,21 +521,6 @@ tmuxSetMouse <- function(on = TRUE) {
   ))
   .ssh_r(paste0("Require::setLinuxBinaryRepo(); Require::Install(", deparse1(bin_pkgs),
                 ", libPaths = .libPaths()[1L])"))
-
-  # 10. Rsync Require package binary cache to speed up future installations on remote.
-  local_cache <- Require::cachePkgDir()
-  if (nzchar(local_cache) && dir.exists(local_cache)) {
-    message("  Ensuring remote Require cache exists: ", local_cache)
-    system2("ssh", c(host, paste0("mkdir -p ", shQuote(local_cache))))
-    message("  rsyncing Require package cache to ", host, ":", local_cache)
-    cache_rsync_ret <- system(paste0(
-      "rsync -a ",
-      shQuote(paste0(local_cache, "/")),
-      " ", host, ":", local_cache, "/"
-    ))
-    if (cache_rsync_ret != 0L)
-      warning("rsync of Require cache to '", host, "' may have failed.")
-  }
 
   # 11. Rsync gargle OAuth cache so the remote can authenticate without a browser prompt.
   # Use the explicitly-passed cache_path first (must match what the worker uses),
@@ -573,7 +582,14 @@ tmuxSetMouse <- function(on = TRUE) {
 #'
 #' ## Remote machine setup (`cores`)
 #' Supplying a hostname in `cores` triggers `.setup_remote_machine()` once per
-#' unique host before any workers start.  Steps run in this order:
+#' unique host, in that host's first pane; the host's other panes wait for it
+#' (up to 60 minutes). It runs with this session's `.libPaths()`, and asks
+#' about writes to the remote's home folder (see below) before the panes start.
+#' Remote panes stop once the R session that called `experimentTmux()` has
+#' ended: a waiting pane stops at once, a working pane after its current job.
+#' Keep that session open (e.g., in tmux) while the remote workers run.
+#' Setup first creates the project library (`.libPaths()[1]`, the same path as
+#' here) on the remote, so nothing is installed elsewhere. Then, in this order:
 #'
 #' 0. **Guard `BASH_ENV`**  -- wraps the remote `$BASH_ENV` file's existing
 #'    content in a subshell (`( ... ) 2>/dev/null || true`) so that any `exit`
@@ -593,8 +609,11 @@ tmuxSetMouse <- function(on = TRUE) {
 #'    SSH sessions where `/etc/profile.d/` is not sourced.
 #' 4. **Verify/install `Require`**  -- compares the remote `Require` version and
 #'    git commit SHA to the local installation.  If they differ, rsyncs the
-#'    installed directory (GitHub source) or runs `install.packages("Require")`
-#'    (CRAN source).
+#'    installed directory.
+#'    Then, if the remote has the same platform, R version (x.y) and OS
+#'    release as here, `SpaDES.project`'s dependencies and `usethis` (with
+#'    theirs) are rsynced from the project library, so steps 5 and 9 find
+#'    them installed.
 #' 5. **Install `usethis`** on the remote via `Require::Install()`.
 #' 6. **Propagate GitHub credentials**  -- reads the local token via
 #'    `gitcreds::gitcreds_get()` and pipes it into `git credential approve` on
@@ -616,13 +635,10 @@ tmuxSetMouse <- function(on = TRUE) {
 #'    `libharfbuzz-dev`, `libfribidi-dev`, `libpng-dev`, `libjpeg-dev`,
 #'    `libtiff-dev`, `libfreetype6-dev`), protobuf (`libabsl-dev`), and R
 #'    compilation headers (`r-base-dev`).
-#' 8. **Ensure remote lib path exists**  -- `mkdir -p` the project library path
-#'    on the remote (must match localhost exactly so installed file paths are
-#'    identical).
-#' 9. **Rsync `SpaDES.project`**  -- copies the locally installed `SpaDES.project`
+#' 8. **Rsync `SpaDES.project`**  -- copies the locally installed `SpaDES.project`
 #'    directory to the same path on the remote.  Both machines must share the
 #'    same platform and R version so compiled lazy-load databases are compatible.
-#' 10. **Install `SpaDES.project` dependencies** via `Require::Install()`.
+#' 9. **Install `SpaDES.project` dependencies** that are still missing, via `Require::Install()`.
 #'     Spatial packages (`terra`, `sf`, `rgdal`, `rgeos`, `lwgeom`) are compiled
 #'     from source so they link against the remote's actual GDAL/GEOS/PROJ
 #'     versions.  All other hard dependencies (Imports/Depends/LinkingTo) plus
@@ -631,9 +647,7 @@ tmuxSetMouse <- function(on = TRUE) {
 #'     requirements (`purrr >= 1.2.1`, `rlang >= 1.1.7`, `cli >= 3.6.0`,
 #'     `vctrs >= 0.6.0`) are pre-installed to the project library to avoid
 #'     stale system-library versions being picked up during compilation.
-#' 11. **Rsync `Require` package cache** (`Require::cachePkgDir()`) to the
-#'     remote to accelerate future package installations.
-#' 12. **Rsync gargle OAuth cache** (`cache_path` or
+#' 10. **Rsync gargle OAuth cache** (`cache_path` or
 #'     `getOption("gargle_oauth_cache")`) to the remote so the worker can
 #'     authenticate with Google APIs (Sheets, Drive) without a browser prompt.
 #'
@@ -1170,8 +1184,7 @@ experimentTmux <- function(df,
   # Clean up any stale ready-flags from a previous run
   .unique_remote_hosts <- setdiff(unique(cores), .localHostNames())
   for (.host in .unique_remote_hosts) {
-    flag <- .setup_flag_path(.host)
-    if (file.exists(flag)) unlink(flag)
+    unlink(.setup_flag_path(.host, activeRunningPath, c("ready", "failed")))
   }
 
   if (inTmux) {
@@ -1348,9 +1361,15 @@ experimentTmux <- function(df,
       NULL
     }
 
+    # Ask about writes to each remote's home folder here, where an interactive session can ask;
+    # the setup Rscript below is not interactive, and does not see this session's options.
+    .homeOK <- if (pane_mode == "killAndNewPane")
+      vapply(setdiff(unique(cores_full), "localhost"), .remoteHomeWritesOK, logical(1))
     setup_expr_for <- function(host) {
       sprintf(
-        "SpaDES.project:::.setup_remote_machine(%s, %s, %s, extra_args_path=%s, cache_path=%s, sp_dev_path=%s, local_pat_file=%s, module_path=%s)",
+        ## this session's libraries, so setup runs the same SpaDES.project and copies the same packages
+        ".libPaths(%s); SpaDES.project:::.setup_remote_machine(%s, %s, %s, extra_args_path=%s, cache_path=%s, sp_dev_path=%s, local_pat_file=%s, module_path=%s, homeOK=%s)",
+        deparse1(.libPaths()),
         deparse1(host),
         deparse1(normalizePath(global_path, mustWork = FALSE)),
         deparse1(normalizePath(queue_path,  mustWork = FALSE)),
@@ -1359,10 +1378,13 @@ experimentTmux <- function(df,
         deparse1(.normalizeCachePath(cache_path)),
         deparse1(.sp_dev_path),
         deparse1(.local_pat_file),
-        deparse1(.module_path)
+        deparse1(.module_path),
+        deparse1(.homeOK[[host]])
       )
     }
-    # bash snippet: run setup and write flag, or wait for flag (600s timeout).
+    # Remote panes stop when this R session has ended: while waiting for setup, and between jobs.
+    launcher_alive    <- .launcher_alive_bash(Sys.getpid())
+    launcher_gone_msg <- .launcher_gone_bash(Sys.getpid())
     # Probe passwordless SSH; if it fails, copy the local public key to the
     # remote (~/.ssh/authorized_keys) via ssh-copy-id.
     ssh_ready_bash <- function(host)
@@ -1370,15 +1392,12 @@ experimentTmux <- function(df,
         "ssh -o BatchMode=yes -o ConnectTimeout=5 %s true 2>/dev/null || ssh-copy-id %s",
         host, host
       )
-    setup_bash_for <- function(host, first) {
-      flag <- shQuote(.setup_flag_path(host))
-      if (first)
-        sprintf("%s && env R_DEFAULT_PACKAGES=datasets,utils,grDevices,graphics,stats,methods Rscript -e %s && touch %s",
-                ssh_ready_bash(host), shQuote(setup_expr_for(host)), flag)
-      else
-        sprintf("%s && i=0; until [ -f %s ] || [ $i -gt 300 ]; do sleep 2; i=$((i+1)); done; [ -f %s ]",
-                ssh_ready_bash(host), flag, flag)
-    }
+    setup_bash_for <- function(host, first)
+      paste(ssh_ready_bash(host), "&&",
+            .setup_bash(host, activeRunningPath, Sys.getpid(),
+                        setup_cmd = if (first) paste(
+                          "env R_DEFAULT_PACKAGES=datasets,utils,grDevices,graphics,stats,methods Rscript -e",
+                          shQuote(setup_expr_for(host)))))
 
     # -- Merged loop: create each pane, retile, and immediately send its
     # startup command.  Pane 1's remote setup starts running while pane 2 is
@@ -1535,9 +1554,9 @@ experimentTmux <- function(df,
           sprintf("BASH_ENV= ssh -t -o SendEnv=BASH_ENV -o ServerAliveInterval=60 -o ServerAliveCountMax=120 %s bash -c %s",
                   cores_full[i], shQuote(inner))
         }
-        bash_cmd <- sprintf("trap '' INT; if %s%s; then %s; _st=$?; while [ $_st -ne 0 ]; do sleep 2; %s; _st=$?; done; fi",
-                            setup_pre, scp_pre,
-                            r_run(remote_first), r_run(remote_loop))
+        bash_cmd <- sprintf("trap '' INT; if %s%s && { %s || { %s; false; }; }; then %s; _st=$?; while [ $_st -ne 0 ]; do sleep 2; if ! %s; then %s; break; fi; %s; _st=$?; done; fi",
+                            setup_pre, scp_pre, launcher_alive, launcher_gone_msg,
+                            r_run(remote_first), launcher_alive, launcher_gone_msg, r_run(remote_loop))
         remote_node <- tryCatch(
           trimws(system2("ssh", c(cores_full[i], "hostname -s"), stdout = TRUE,
                          stderr = FALSE)[1L]),
@@ -2472,8 +2491,29 @@ tmuxSetPaneTitle <- function(oldTitle, newTitle) {
 
 #' @keywords internal
 #' @noRd
-.setup_flag_path <- function(host) {
-  file.path(tempdir(), paste0(".spades_ready_", gsub("[^a-zA-Z0-9]", "_", host)))
+.setup_flag_path <- function(host, dir, state = "ready") {
+  file.path(dir, paste0(".spades_", state, "_", gsub("[^a-zA-Z0-9]", "_", host)))
+}
+
+## bash: does the R session with this pid still run? And the message when it does not.
+.launcher_alive_bash <- function(pid) sprintf("kill -0 %d 2>/dev/null", pid)
+.launcher_gone_bash <- function(pid)
+  sprintf("echo 'The R session that started these workers (pid %d) has ended; stopping.'", pid)
+
+## bash for a remote host's pane before its worker starts. With `setup_cmd` (the host's first pane),
+## run it, then leave a "ready" or "failed" flag in `dir`. Without, wait for one of those flags,
+## for `wait_secs` at most, or until the R session `launcher_pid` has ended. Succeeds only when ready.
+.setup_bash <- function(host, dir, launcher_pid, setup_cmd = NULL, wait_secs = 3600) {
+  flag <- shQuote(.setup_flag_path(host, dir, "ready"))
+  fail <- shQuote(.setup_flag_path(host, dir, "failed"))
+  if (!is.null(setup_cmd))
+    return(sprintf("{ %s && touch %s || { touch %s; false; }; }", setup_cmd, flag, fail))
+  alive <- .launcher_alive_bash(launcher_pid)
+  sprintf(paste0("{ i=0; until [ -f %s ] || [ -f %s ] || [ $i -ge %d ] || ! %s; do sleep 2; i=$((i+1)); done; ",
+                 "[ -f %s ] || { if [ -f %s ]; then echo 'Setup of %s failed; see its first pane.'; ",
+                 "elif ! %s; then %s; else echo 'Setup of %s took over %d minutes; stopping.'; fi; false; }; }"),
+          flag, fail, ceiling(wait_secs / 2), alive,
+          flag, fail, host, alive, .launcher_gone_bash(launcher_pid), host, wait_secs %/% 60)
 }
 
 .workerDefaultPackagesEnv <- "R_DEFAULT_PACKAGES=datasets,utils,grDevices,graphics,stats,methods"
