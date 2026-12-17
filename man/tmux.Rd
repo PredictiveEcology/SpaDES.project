@@ -176,7 +176,8 @@ used with \code{ss_id}. It is passed on to the workers.}
 \item{cache_path}{Optional path to the gargle OAuth token cache, used for
 Google Sheets and Drive. It is passed on to the workers.}
 
-\item{dots_path}{Path to \code{.tmux_dots.rds} holding extra \code{...} args; forwarded to
+\item{dots_path}{Path to the \code{.rds} holding the launcher's extra \code{...} args, loaded into
+\code{.GlobalEnv} before the first job (\code{reuse}); forwarded to
 replacement panes so they can reload complex objects before sourcing.}
 
 \item{snapshot_library}{Logical (default \code{TRUE}). Each worker session takes a

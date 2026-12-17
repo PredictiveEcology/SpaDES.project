@@ -160,3 +160,36 @@ testthat::test_that("experimentFuture(sequential = TRUE) refuses cores and devPa
   testthat::expect_error(experimentFuture(df = data.frame(a = 1, b = 1), sequential = TRUE,
                                           devPackages = "x"), "cannot be used with `devPackages`")
 })
+
+testthat::test_that("experimentFuture passes `...` to every job (the worker loop's reuse mode loads them)", {
+  testthat::skip_on_cran() # starts a callr worker
+  testthat::skip_if_not_installed("callr")
+  testthat::skip_on_os("windows")
+  td <- tempfile("efdots"); dir.create(td)
+  on.exit(unlink(td, recursive = TRUE), add = TRUE)
+  out <- file.path(td, "out"); dir.create(out)
+  global <- file.path(td, "global.R")
+  writeLines('saveRDS(outDir, file.path(outDir, paste0(.place, ".rds")))', global)
+  ef <- experimentFuture(df = data.frame(.place = c("A", "B"), .rep = 1, check.names = FALSE),
+                         global_path = global, n_workers = 1L, queue_path = file.path(td, "q.rds"),
+                         log_dir = file.path(td, "logs"), outDir = out) |> suppressMessages()
+  awaitExperimentFuture(ef, verbose = FALSE) |> suppressMessages()
+  testthat::expect_true(all(readRDS(file.path(td, "q.rds"))$status == "DONE"))
+  testthat::expect_setequal(list.files(out), c("A.rds", "B.rds"))
+})
+
+testthat::test_that("tmuxRunWorkerLoop(pane_mode = 'reuse'), as Slurm workers run it, loads dots_path", {
+  testthat::skip_on_cran() # sources a global.R per job
+  td <- withr::local_tempdir()
+  withr::defer(if (exists("outDir", envir = globalenv())) rm("outDir", envir = globalenv()))
+  out <- file.path(td, "out"); dir.create(out)
+  global <- file.path(td, "global.R")
+  writeLines('saveRDS(outDir, file.path(outDir, paste0(.place, ".rds")))', global)
+  qp <- file.path(td, "q.rds")
+  tmuxPrepareQueueFromDF(data.frame(.place = c("A", "B"), .rep = 1, check.names = FALSE), qp)
+  dp <- file.path(td, "dots.rds"); saveRDS(list(outDir = out), dp)
+  withr::with_envvar(c(TMUX = ""), suppressMessages(
+    tmuxRunWorkerLoop(qp, global, dots_path = dp, pane_mode = "reuse",
+                      activeRunningPath = file.path(td, "active"), snapshot_library = FALSE)))
+  testthat::expect_setequal(list.files(out), c("A.rds", "B.rds"))
+})

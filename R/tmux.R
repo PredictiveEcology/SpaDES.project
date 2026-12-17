@@ -1978,7 +1978,8 @@ tmuxRunNextWorker <- function(queue_path, global_path,
 #' Run queued jobs repeatedly (pane-local loop).
 #'
 #' @param stop_file optional path; if present, stop after current iteration
-#' @param dots_path Path to `.tmux_dots.rds` holding extra `...` args; forwarded to
+#' @param dots_path Path to the `.rds` holding the launcher's extra `...` args, loaded into
+#'   `.GlobalEnv` before the first job (`reuse`); forwarded to
 #'   replacement panes so they can reload complex objects before sourcing.
 #' @param dev_library `NULL`, or `c(<dev>, <stable>)` when the launcher was given
 #'   `devPackages`. Forwarded to replacement panes, which start with the same options
@@ -2124,6 +2125,10 @@ tmuxRunWorkerLoop <- function(queue_path, global_path,
   # ------------------------------------------------------------------
   # reuse (default): loop inside the same R session
   # ------------------------------------------------------------------
+  # The launcher's `...`, which global_path expects to find. killAndNewPane loads them in
+  # the script of each new R session; reuse has only this one session.
+  if (!is.null(dots_path) && file.exists(dots_path))
+    list2env(readRDS(dots_path), envir = .GlobalEnv)
   anyError <- FALSE
   repeat {
     if (!is.null(stop_file) && isTRUE(file.exists(stop_file))) break
