@@ -1,6 +1,6 @@
 # SpaDES.project (development version)
 
-- New `experimentFuture(sequential = TRUE)` runs the queue's jobs one after another in this R session, through `future::plan(future::sequential)`, and returns when they are done; output shows in the console as each job runs. Swapping it for `n_workers` or `cores` runs the same queue and `global_path` in parallel or on other machines.
+- New `experimentFuture(sequential = TRUE)` runs the queue's jobs one after another in this R session, and returns when they are done; output shows in the console as each job runs, and the session's options and objects are left as they were. Swapping it for `n_workers` or `cores` runs the same queue and `global_path` in parallel or on other machines.
 - `experimentFuture()` and `experimentSBATCH()` pass their `...` to the jobs again, as documented. The worker loop's `reuse` mode, which both use, never loaded them, so a `global.R` that used one stopped with "object not found". `experimentTmux()` was not affected.
 - `experimentFuture()`, `experimentSBATCH()` and tmux workers no longer error with terra older than 1.8-91 ("'projNetwork' is not an exported object"); the PROJ network setting is skipped there and the message says so. `test-workerResources.R`.
 - `?SpaDES.project` is now a categorized overview of the exported functions, like `?SpaDES.core`.
