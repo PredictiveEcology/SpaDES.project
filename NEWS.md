@@ -1,5 +1,6 @@
 # SpaDES.project (development version)
 
+- `experimentFuture()` and `experimentSBATCH()` pass their `...` to the jobs again, as documented. The worker loop's `reuse` mode, which both use, never loaded them, so a `global.R` that used one stopped with "object not found". `experimentTmux()` was not affected.
 - `experimentFuture()`, `experimentSBATCH()` and tmux workers no longer error with terra older than 1.8-91 ("'projNetwork' is not an exported object"); the PROJ network setting is skipped there and the message says so. `test-workerResources.R`.
 - `?SpaDES.project` is now a categorized overview of the exported functions, like `?SpaDES.core`.
 - `setupStudyArea()` without `paths` (so `plotSAs()`) downloads into `getOption("spades.inputPath")` or `tools::R_user_dir("SpaDES.project", "cache")`, not a `gadm` folder in the working directory (its default had a typo, `inputPaths`).
