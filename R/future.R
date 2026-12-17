@@ -148,6 +148,7 @@
 experimentFuture <- function(
   df,
   global_path       = "global.R",
+  job               = NULL,
   cores             = NULL,
   n_workers         = if (is.null(cores)) 4L else length(cores),
   sequential        = FALSE,
@@ -190,6 +191,7 @@ experimentFuture <- function(
   on_error     <- match.arg(on_error)
 
   # -- 1. Normalize paths --------------------------------------------------
+  global_path <- .jobToGlobal(substitute(job), global_path, queue_path, missing(global_path))
   global_path <- normalizePath(global_path, mustWork = FALSE)
   if (is.null(queue_path))
     queue_path <- file.path(dirname(global_path), "future_queue.rds")

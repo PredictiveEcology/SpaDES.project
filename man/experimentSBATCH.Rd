@@ -7,6 +7,7 @@
 experimentSBATCH(
   df,
   global_path = "global.R",
+  job = NULL,
   n_workers = 4L,
   queue_path = NULL,
   on_interrupt = c("requeue", "fail"),
@@ -42,6 +43,15 @@ status (see \link{experimentStatus}).}
 \item{global_path}{Path to the R script each worker sources for each job,
 usually a project's \code{global.R}. An absolute path is safest; for remote or
 cluster workers it must be on storage they can read.}
+
+\item{job}{Instead of \code{global_path}, the code each worker runs for each job,
+written inline as a braced block: \code{job = { ... }}. It is written to \code{job.R}
+beside the queue (the working directory if \code{queue_path} is not given), which
+then serves as \code{global_path}, so it works with every launcher and records what
+ran; edit the block, not that file. Like a \code{global.R}, the block sees its row's
+columns of \code{df} and the objects passed in \code{...}, but not other objects in the
+calling session. Comments are kept when R kept the source (e.g. RStudio,
+\code{source()}); otherwise the code is written as parsed.}
 
 \item{n_workers}{Number of workers (tmux panes, background R sessions or
 Slurm jobs). Default: \code{length(cores)} if \code{cores} is given, otherwise 4.

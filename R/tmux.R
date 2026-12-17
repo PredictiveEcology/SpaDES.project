@@ -684,6 +684,14 @@ tmuxSetMouse <- function(on = TRUE) {
 #' @param global_path Path to the R script each worker sources for each job,
 #'   usually a project's `global.R`. An absolute path is safest; for remote or
 #'   cluster workers it must be on storage they can read.
+#' @param job Instead of `global_path`, the code each worker runs for each job,
+#'   written inline as a braced block: `job = { ... }`. It is written to `job.R`
+#'   beside the queue (the working directory if `queue_path` is not given), which
+#'   then serves as `global_path`, so it works with every launcher and records what
+#'   ran; edit the block, not that file. Like a `global.R`, the block sees its row's
+#'   columns of `df` and the objects passed in `...`, but not other objects in the
+#'   calling session. Comments are kept when R kept the source (e.g. RStudio,
+#'   `source()`); otherwise the code is written as parsed.
 #' @param n_workers Number of workers (tmux panes, background R sessions or
 #'   Slurm jobs). Default: `length(cores)` if `cores` is given, otherwise 4.
 #'   With `.group` in the queue, a named vector gives groups their own workers
@@ -846,6 +854,7 @@ tmuxSetMouse <- function(on = TRUE) {
 #' @inheritParams .workerDevLibrary
 experimentTmux <- function(df,
                            global_path = "global.R",
+                           job = NULL,
                            cores = NULL,
                            n_workers = if (is.null(cores)) 4L else length(cores),
                            delay_after_split = 0.4,
@@ -931,6 +940,7 @@ experimentTmux <- function(df,
   
   # Normalize to absolute paths immediately so worker panes launched via
   # `Rscript -e "..."` (which start in ~) can always locate these files.
+  global_path <- .jobToGlobal(substitute(job), global_path, queue_path, missing(global_path))
   global_path <- normalizePath(global_path, mustWork = FALSE)
   if (is.null(queue_path)) {
     queue_path <- file.path(dirname(global_path), "tmux_queue.rds")
