@@ -286,6 +286,25 @@ testthat::test_that("isProjectGitRepo is FALSE for an unborn repo, TRUE once com
   testthat::expect_true(SpaDES.project:::isProjectGitRepo(td, inProject = FALSE))
 })
 
+# An error from gert is not "no repository": taken as one, setupModules() commits the
+# user's changes, renames the branch to main and pushes it.
+testthat::test_that("isProjectGitRepo stops when git can't read an existing .git", {
+  testthat::skip_if_not_installed("gert")
+
+  td <- tempfile("unreadable"); dir.create(td)
+  on.exit(unlink(td, recursive = TRUE), add = TRUE)
+
+  # gert::git_branch() errors: a .git that is not a valid repository
+  dir.create(file.path(td, ".git"))
+  testthat::expect_error(SpaDES.project:::isProjectGitRepo(td, inProject = FALSE),
+                         "could not be read")
+
+  # gert itself fails to load, e.g. without its libgit2 system library
+  testthat::local_mocked_bindings(
+    git_branch = function(...) stop("unable to load shared object 'gert.so'"), .package = "gert")
+  testthat::expect_error(SpaDES.project:::isProjectGitRepo(td, inProject = FALSE), "gert.so")
+})
+
 testthat::test_that("setUpstreamWithTry returns the split unchanged on an unborn branch", {
   testthat::skip_if_not_installed("gert")
 

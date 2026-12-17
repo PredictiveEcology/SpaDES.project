@@ -4114,7 +4114,13 @@ isProjectGitRepo <- function(projectPath, inProject) {
   # setUpstreamWithTry). Treat that as "not yet a repo" so the commit + push
   # flow completes the creation instead of skipping it because a bare `.git`
   # happens to exist.
-  !is.null(tryCatch(gert::git_branch(repo = projectPath), error = function(e) NULL))
+  # An error (gert does not load, or the repository can't be read) is not "no repository":
+  # stop, or an existing project is committed, renamed to main and pushed.
+  br <- tryCatch(gert::git_branch(repo = projectPath), error = function(e)
+    stop("The .git folder in ", normPath(projectPath), " could not be read:\n  ",
+         conditionMessage(e), "\nIf the gert package does not load, please reinstall it; it needs ",
+         "the libgit2 system library.", call. = FALSE))
+  !is.null(br)
 }
 
 ignoreAFolder <- function(gitIgnoreFile = ".gitIgnore", folder, projectPath) {
