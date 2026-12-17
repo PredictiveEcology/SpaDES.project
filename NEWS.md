@@ -1,5 +1,6 @@
 # SpaDES.project (development version)
 
+- New `experimentFuture(sequential = TRUE)` runs the queue's jobs one after another in this R session, through `future::plan(future::sequential)`, and returns when they are done; output shows in the console as each job runs. Swapping it for `n_workers` or `cores` runs the same queue and `global_path` in parallel or on other machines.
 - `experimentFuture()`, `experimentSBATCH()` and tmux workers no longer error with terra older than 1.8-91 ("'projNetwork' is not an exported object"); the PROJ network setting is skipped there and the message says so. `test-workerResources.R`.
 - `?SpaDES.project` is now a categorized overview of the exported functions, like `?SpaDES.core`.
 - `setupStudyArea()` without `paths` (so `plotSAs()`) downloads into `getOption("spades.inputPath")` or `tools::R_user_dir("SpaDES.project", "cache")`, not a `gadm` folder in the working directory (its default had a typo, `inputPaths`).

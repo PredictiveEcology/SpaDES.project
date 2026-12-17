@@ -9,6 +9,7 @@ experimentFuture(
   global_path = "global.R",
   cores = NULL,
   n_workers = if (is.null(cores)) 4L else length(cores),
+  sequential = FALSE,
   queue_path = NULL,
   on_interrupt = c("requeue", "fail"),
   on_error = c("stop", "continue"),
@@ -52,6 +53,16 @@ Slurm jobs). Default: \code{length(cores)} if \code{cores} is given, otherwise 4
 With \code{.group} in the queue, a named vector gives groups their own workers
 (\code{c(fit = 1, 2)}: one for \code{fit}, two for any group); see
 \link{experimentGroups}.}
+
+\item{sequential}{Logical. If \code{TRUE}, run the jobs one after another in this R
+session, through \pkg{future} with \code{future::plan(future::sequential)}, and
+return when the queue is done. Messages and printed output appear in the
+console as each job runs; no log files are written. Each job still sources
+\code{global_path} into its own new environment, so jobs do not see each other's
+objects, but options a job sets stay set in this session. \code{n_workers} is
+ignored, and \code{cores} and \code{devPackages} cannot be used. Swapping
+\code{sequential = TRUE} for \code{n_workers} or \code{cores} runs the same queue and
+\code{global_path} in parallel or on other machines. Default \code{FALSE}.}
 
 \item{queue_path}{Path to the queue \code{.rds} file, which is created if it does
 not exist. An absolute path is safest; for remote or cluster workers it

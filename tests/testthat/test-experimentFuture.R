@@ -124,3 +124,39 @@ testthat::test_that("awaitExperimentFuture blocks until workers finish", {
   q <- readRDS(queue_path)
   testthat::expect_true(all(q$status == "DONE"))
 })
+
+testthat::test_that("experimentFuture(sequential = TRUE) runs every job in this session, each in its own environment", {
+  testthat::skip_if_not_installed("future")
+  td <- tempfile("efseq"); dir.create(td)
+  on.exit(unlink(td, recursive = TRUE), add = TRUE)
+  outdir <- file.path(td, "out"); dir.create(outdir)
+  global <- file.path(td, "global.R")
+  # each job records its process, and whether an object made by an earlier job is visible
+  writeLines(sprintf(
+    'saveRDS(list(pid = Sys.getpid(), sawOther = exists("madeByJob", inherits = TRUE)),
+             file.path("%s", paste0(.place, ".rds")))
+     madeByJob <- .place', outdir), global)
+  df <- data.frame(.place = c("A", "B"), .rep = 1, check.names = FALSE)
+
+  oplan <- future::plan()
+  ef <- experimentFuture(df = df, global_path = global, sequential = TRUE,
+                         queue_path = file.path(td, "q.rds"), log_dir = file.path(td, "logs"))
+
+  q <- readRDS(file.path(td, "q.rds"))
+  testthat::expect_true(all(q$status == "DONE"))
+  res <- lapply(c(A = "A", B = "B"), function(p) readRDS(file.path(outdir, paste0(p, ".rds"))))
+  testthat::expect_identical(unname(vapply(res, `[[`, 1L, "pid")), rep(Sys.getpid(), 2L))
+  testthat::expect_false(any(vapply(res, `[[`, TRUE, "sawOther")))
+  testthat::expect_false(exists("madeByJob", envir = globalenv()))
+  testthat::expect_s3_class(ef, "experimentFuture")
+  testthat::expect_true(future::resolved(ef$procs[[1L]]))
+  testthat::expect_identical(class(future::plan()), class(oplan))   # the caller's plan is back
+  testthat::expect_no_error(awaitExperimentFuture(ef, verbose = FALSE) |> suppressMessages())
+})
+
+testthat::test_that("experimentFuture(sequential = TRUE) refuses cores and devPackages", {
+  testthat::expect_error(experimentFuture(df = data.frame(a = 1, b = 1), sequential = TRUE,
+                                          cores = "node01"), "cannot be used with `cores`")
+  testthat::expect_error(experimentFuture(df = data.frame(a = 1, b = 1), sequential = TRUE,
+                                          devPackages = "x"), "cannot be used with `devPackages`")
+})
