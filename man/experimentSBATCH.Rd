@@ -6,8 +6,7 @@
 \usage{
 experimentSBATCH(
   df,
-  global_path = "global.R",
-  job = NULL,
+  script = "global.R",
   n_workers = 4L,
   queue_path = NULL,
   on_interrupt = c("requeue", "fail"),
@@ -40,18 +39,20 @@ the worker, assigned before \code{global_path} is sourced. In the launchers
 another (see \link{experimentGroups}); a \code{status} column sets rows' starting
 status (see \link{experimentStatus}).}
 
-\item{global_path}{Path to the R script each worker sources for each job,
-usually a project's \code{global.R}. An absolute path is safest; for remote or
-cluster workers it must be on storage they can read.}
-
-\item{job}{Instead of \code{global_path}, the code each worker runs for each job,
-written inline as a braced block: \code{job = { ... }}. It is written to \code{job.R}
-beside the queue (the working directory if \code{queue_path} is not given), which
-then serves as \code{global_path}, so it works with every launcher and records what
-ran; edit the block, not that file. Like a \code{global.R}, the block sees its row's
-columns of \code{df} and the objects passed in \code{...}, but not other objects in the
-calling session. Comments are kept when R kept the source (e.g. RStudio,
-\code{source()}); otherwise the code is written as parsed.}
+\item{script}{The code each job runs: a path to an R script, usually a
+project's \code{global.R}, or the code itself written in the call as a braced
+block, \code{script = { ... }}. Either way, each job runs it in a new environment
+that holds its row's columns of \code{df} and the objects passed in \code{...}, but not
+other objects in the calling session. A block is written to
+\verb{<queue name>_script.R} beside the queue (the working directory if
+\code{queue_path} is not given), which workers then run and which records what
+ran; edit the block, not that file. Its comments are kept when R kept the
+source (RStudio, \code{source()}); otherwise the code is written as parsed. A
+block must be written in the call itself: a variable holding code, or a
+block passed on through another function, is not one. A path is safest
+absolute; for remote or cluster workers it, like the queue, must be on
+storage they can read. \code{global_path}, the old name, still works with a
+warning.}
 
 \item{n_workers}{Number of workers (tmux panes, background R sessions or
 Slurm jobs). Default: \code{length(cores)} if \code{cores} is given, otherwise 4.
@@ -158,7 +159,7 @@ library snapshot is taken (\code{snapshot_library} is ignored): the libraries ar
 
 \item{...}{Additional named arguments stored in \code{.sbatch_dots.rds} and
 loaded into each worker's \code{.GlobalEnv} before sourcing
-\code{global_path}.}
+\code{script}.}
 }
 \value{
 An object of class \code{"experimentSBATCH"} (a list) containing:
@@ -203,7 +204,7 @@ expt <- expand.grid(.scenario = c("A", "B"), .rep = 1:2,
 
 es <- experimentSBATCH(
   df          = expt,
-  global_path = file.path(tdir, "global.R"),
+  script      = file.path(tdir, "global.R"),
   n_workers   = 2L,
   queue_path  = file.path(tdir, "sbatch_queue.rds"),
   log_dir     = file.path(tdir, "logs"),
@@ -221,7 +222,7 @@ awaitExperimentSBATCH(es)                          # block until squeue empty
 ## -- Larger experiment with full sbatch_opts ------------------------------
 es <- experimentSBATCH(
   df          = expt,
-  global_path = file.path(tdir, "global.R"),
+  script      = file.path(tdir, "global.R"),
   n_workers   = 4L,
   queue_path  = file.path(tdir, "sbatch_queue.rds"),
   log_dir     = file.path(tdir, "logs"),
@@ -250,7 +251,7 @@ tmuxRefreshQueueStatus(es$queue_path)
 # RUNNING rows of dead workers to INTERRUPTED, and the new sbatch jobs claim them.
 es2 <- experimentSBATCH(
   df          = expt,                # ignored if queue exists
-  global_path = file.path(tdir, "global.R"),
+  script      = file.path(tdir, "global.R"),
   n_workers   = 2L,
   queue_path  = file.path(tdir, "sbatch_queue.rds"),
   log_dir     = file.path(tdir, "logs"),

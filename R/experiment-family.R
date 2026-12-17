@@ -55,8 +55,8 @@
 #' `.GlobalEnv` whose name is the column name, then `source()`s `global.R`. For
 #' example, if the `data.frame` has 2 rows and a column named `runName` with
 #' values `"trial1"` and `"trial2"`, the first worker runs
-#' `runName <- "trial1"; source(global_path)` and the second runs
-#' `runName <- "trial2"; source(global_path)`. The `status` column starts as
+#' `runName <- "trial1"; source(script)` and the second runs
+#' `runName <- "trial2"; source(script)`. The `status` column starts as
 #' "PENDING" for all rows; workers take the next "PENDING" (or "INTERRUPTED")
 #' row, skipping "DONE" rows (and any other status, such as "HOLD"), and mark a
 #' row "DONE" when it finishes without error before moving to the next. A job
@@ -95,7 +95,7 @@
 #' \describe{
 #'   \item{`df`}{The parameter grid; one row = one job. Column names become
 #'     R variables in the worker's `.GlobalEnv` before `global.R` is sourced.}
-#'   \item{`global_path`}{Path to the R script each worker sources per job.
+#'   \item{`script`}{The R script each worker runs per job: a path, or a `{ ... }` block.
 #'     Must be on a filesystem visible to all workers (matters for
 #'     `experimentSBATCH()` and remote-host modes of the other two).}
 #'   \item{`queue_path`}{Path to the local RDS queue file. Workers
@@ -120,7 +120,7 @@
 #' \preformatted{
 #' df <- expand.grid(.scenario = c("A", "B"), .rep = 1:2,
 #'                   stringsAsFactors = FALSE)
-#' ef <- experimentFuture(df = df, global_path = "global.R",
+#' ef <- experimentFuture(df = df, script = "global.R",
 #'                        n_workers = 2L, log_dir = "logs")
 #' }
 #'

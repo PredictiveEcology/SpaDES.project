@@ -109,7 +109,7 @@ Collate:
     'experiment2.R'
     'experiment-legacy.R'
     'experiment.R'
-    'experimentJob.R'
+    'experimentScript.R'
     'fdDiagnostics.R'
     'fileEdit.R'
     'future.R'

@@ -109,9 +109,7 @@ those rows as \code{PENDING}; \code{"rebuild"} starts a new queue from \code{df}
 
 \item{on}{Logical; \code{TRUE} to enable, \code{FALSE} to disable. Default \code{TRUE}.}
 
-\item{global_path}{Path to the R script each worker sources for each job,
-usually a project's \code{global.R}. An absolute path is safest; for remote or
-cluster workers it must be on storage they can read.}
+\item{global_path}{Path to the R script sourced for each job.}
 
 \item{on_interrupt}{\code{"requeue"} (default) or \code{"fail"}: what happens to a job
 that is interrupted (Ctrl-C). \code{"requeue"} puts it back as \code{PENDING} for

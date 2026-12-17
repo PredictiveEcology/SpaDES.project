@@ -85,7 +85,7 @@ test_that("every launcher's worker path passes the per-host worker count to tmux
   writeLines("invisible(NULL)", file.path(td, "global.R"))
   es <- suppressMessages(experimentSBATCH(
     df = data.frame(.ELFind = c("a", "b", "c"), .rep = 1:3, check.names = FALSE),
-    global_path = file.path(td, "global.R"), n_workers = 3L,
+    script = file.path(td, "global.R"), n_workers = 3L,
     queue_path = file.path(td, "q.rds"), log_dir = file.path(td, "logs"),
     sbatch_opts = list("ntasks-per-node" = 2), dry_run = TRUE))
   expect_match(paste(readLines(unlist(es$job_scripts)[[1]]), collapse = "\n"),

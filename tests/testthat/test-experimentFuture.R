@@ -30,7 +30,7 @@ testthat::test_that("experimentFuture (local, file queue) runs all jobs to DONE"
 
   ef <- experimentFuture(
     df          = df,
-    global_path = global,
+    script = global,
     queue_path  = queue_path,
     cores       = NULL,          # local callr, no SSH
     n_workers   = 2L,
@@ -65,7 +65,7 @@ testthat::test_that("experimentFuture returns an experimentFuture handle with ex
 
   ef <- experimentFuture(
     df          = df,
-    global_path = global,
+    script = global,
     queue_path  = queue_path,
     cores       = NULL,
     n_workers   = 1L,
@@ -107,7 +107,7 @@ testthat::test_that("awaitExperimentFuture blocks until workers finish", {
 
   ef <- experimentFuture(
     df          = df,
-    global_path = global,
+    script = global,
     queue_path  = queue_path,
     cores       = NULL,
     n_workers   = 2L,
@@ -141,7 +141,7 @@ testthat::test_that("experimentFuture(sequential = TRUE) runs every job in this 
   assign("outDir", "theirs", envir = globalenv())             # a session object a `...` arg shadows
   withr::defer(rm("outDir", envir = globalenv()))
   set.seed(1)
-  ef <- experimentFuture(df = df, global_path = global, sequential = TRUE, outDir = outdir,
+  ef <- experimentFuture(df = df, script = global, sequential = TRUE, outDir = outdir,
                          queue_path = file.path(td, "q.rds"), log_dir = file.path(td, "logs"))
 
   q <- readRDS(file.path(td, "q.rds"))
@@ -176,7 +176,7 @@ testthat::test_that("experimentFuture passes `...` to every job (the worker loop
   global <- file.path(td, "global.R")
   writeLines('saveRDS(outDir, file.path(outDir, paste0(.place, ".rds")))', global)
   ef <- experimentFuture(df = data.frame(.place = c("A", "B"), .rep = 1, check.names = FALSE),
-                         global_path = global, n_workers = 1L, queue_path = file.path(td, "q.rds"),
+                         script = global, n_workers = 1L, queue_path = file.path(td, "q.rds"),
                          log_dir = file.path(td, "logs"), outDir = out) |> suppressMessages()
   awaitExperimentFuture(ef, verbose = FALSE) |> suppressMessages()
   testthat::expect_true(all(readRDS(file.path(td, "q.rds"))$status == "DONE"))

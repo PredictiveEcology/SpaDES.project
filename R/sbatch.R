@@ -50,7 +50,7 @@
 #'   for inspecting what would be submitted.
 #' @param ... Additional named arguments stored in \code{.sbatch_dots.rds} and
 #'   loaded into each worker's \code{.GlobalEnv} before sourcing
-#'   \code{global_path}.
+#'   \code{script}.
 #'
 #' @return An object of class \code{"experimentSBATCH"} (a list) containing:
 #'   \describe{
@@ -80,7 +80,7 @@
 #'
 #' es <- experimentSBATCH(
 #'   df          = expt,
-#'   global_path = file.path(tdir, "global.R"),
+#'   script      = file.path(tdir, "global.R"),
 #'   n_workers   = 2L,
 #'   queue_path  = file.path(tdir, "sbatch_queue.rds"),
 #'   log_dir     = file.path(tdir, "logs"),
@@ -98,7 +98,7 @@
 #' ## -- Larger experiment with full sbatch_opts ------------------------------
 #' es <- experimentSBATCH(
 #'   df          = expt,
-#'   global_path = file.path(tdir, "global.R"),
+#'   script      = file.path(tdir, "global.R"),
 #'   n_workers   = 4L,
 #'   queue_path  = file.path(tdir, "sbatch_queue.rds"),
 #'   log_dir     = file.path(tdir, "logs"),
@@ -127,7 +127,7 @@
 #' # RUNNING rows of dead workers to INTERRUPTED, and the new sbatch jobs claim them.
 #' es2 <- experimentSBATCH(
 #'   df          = expt,                # ignored if queue exists
-#'   global_path = file.path(tdir, "global.R"),
+#'   script      = file.path(tdir, "global.R"),
 #'   n_workers   = 2L,
 #'   queue_path  = file.path(tdir, "sbatch_queue.rds"),
 #'   log_dir     = file.path(tdir, "logs"),
@@ -149,8 +149,7 @@
 #' @inheritParams experimentFuture
 experimentSBATCH <- function(
   df,
-  global_path         = "global.R",
-  job                 = NULL,
+  script              = "global.R",
   n_workers           = 4L,
   queue_path          = NULL,
   on_interrupt        = c("requeue", "fail"),
@@ -177,7 +176,10 @@ experimentSBATCH <- function(
   on_error     <- match.arg(on_error)
 
   # -- 1. Normalize paths ----------------------------------------------------
-  global_path <- .jobToGlobal(substitute(job), global_path, queue_path, missing(global_path))
+  sc <- .scriptToPath(substitute(script), function() script, missing(script), list(...),
+                     queue_path, "sbatch_queue.rds")
+  global_path <- sc$path
+  dots        <- sc$dots
   global_path <- normalizePath(global_path, mustWork = FALSE)
   if (is.null(queue_path))
     queue_path <- file.path(dirname(global_path), "sbatch_queue.rds")
@@ -195,7 +197,6 @@ experimentSBATCH <- function(
 
   # -- 2. Save ... args so workers can load complex objects ------------------
   dots_path <- file.path(dirname(queue_path), ".sbatch_dots.rds")
-  dots      <- list(...)
   if (length(dots) > 0L) {
     saveRDS(dots, dots_path)
   } else if (file.exists(dots_path)) {

@@ -22,7 +22,7 @@ test_that("experimentSBATCH dry_run builds a handle without submitting", {
   td <- withr::local_tempdir()
 
   es <- suppressMessages(experimentSBATCH(
-    df = mkDf(2), global_path = mkGlobal(td), n_workers = 2L,
+    df = mkDf(2), script = mkGlobal(td), n_workers = 2L,
     queue_path = file.path(td, "q.rds"), log_dir = file.path(td, "logs"),
     dry_run = TRUE))
 
@@ -36,7 +36,7 @@ test_that("experimentSBATCH writes one job script per worker", {
   td <- withr::local_tempdir()
 
   es <- suppressMessages(experimentSBATCH(
-    df = mkDf(3), global_path = mkGlobal(td), n_workers = 3L,
+    df = mkDf(3), script = mkGlobal(td), n_workers = 3L,
     queue_path = file.path(td, "q.rds"), log_dir = file.path(td, "logs"),
     dry_run = TRUE))
 
@@ -53,7 +53,7 @@ test_that("experimentSBATCH records the queue and creates it on disk", {
   qp <- file.path(td, "q.rds")
 
   es <- suppressMessages(experimentSBATCH(
-    df = mkDf(2), global_path = mkGlobal(td), n_workers = 1L,
+    df = mkDf(2), script = mkGlobal(td), n_workers = 1L,
     queue_path = qp, log_dir = file.path(td, "logs"), dry_run = TRUE))
 
   expect_identical(normalizePath(es$queue_path), normalizePath(qp))
@@ -67,7 +67,7 @@ test_that("experimentSBATCH passes sbatch_opts into the scripts", {
   td <- withr::local_tempdir()
 
   es <- suppressMessages(experimentSBATCH(
-    df = mkDf(1), global_path = mkGlobal(td), n_workers = 1L,
+    df = mkDf(1), script = mkGlobal(td), n_workers = 1L,
     queue_path = file.path(td, "q.rds"), log_dir = file.path(td, "logs"),
     sbatch_opts = list(mem = "8G", cpus_per_task = 4), dry_run = TRUE))
 
@@ -81,7 +81,7 @@ test_that("experimentSBATCH refuses to submit without an sbatch executable", {
   # a path that certainly is not an executable
   expect_error(
     suppressMessages(experimentSBATCH(
-      df = mkDf(1), global_path = mkGlobal(td), n_workers = 1L,
+      df = mkDf(1), script = mkGlobal(td), n_workers = 1L,
       queue_path = file.path(td, "q.rds"), log_dir = file.path(td, "logs"),
       sbatch_cmd = file.path(td, "no-such-sbatch"), dry_run = FALSE)),
     "Could not find sbatch executable"
@@ -140,7 +140,7 @@ test_that("experimentSBATCH keeps sbatch_opts$clusters in the handle", {
   td <- withr::local_tempdir()
 
   es <- suppressMessages(experimentSBATCH(
-    df = mkDf(1), global_path = mkGlobal(td), n_workers = 1L,
+    df = mkDf(1), script = mkGlobal(td), n_workers = 1L,
     queue_path = file.path(td, "q.rds"), log_dir = file.path(td, "logs"),
     sbatch_opts = list(clusters = "gpsc8"), dry_run = TRUE))
 

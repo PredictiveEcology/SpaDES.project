@@ -57,7 +57,7 @@ test_that("experimentSBATCH on an existing queue releases its HOLD and ERROR row
   noOtherLiveness()
   td <- withr::local_tempdir()
   qp <- mkStatusQueue(td, c("HOLD", "ERROR", "DONE"))
-  suppressMessages(experimentSBATCH(global_path = mkStatusGlobal(td), n_workers = 1L, queue_path = qp,
+  suppressMessages(experimentSBATCH(script = mkStatusGlobal(td), n_workers = 1L, queue_path = qp,
                                     log_dir = file.path(td, "logs"), dry_run = TRUE))
   expect_identical(readRDS(qp)$status, c("PENDING", "PENDING", "DONE"))
 })
@@ -236,7 +236,7 @@ test_that("experimentSBATCH job scripts continue after an error and tell the wor
   skip_on_os("windows")
   td <- withr::local_tempdir()
   es <- suppressMessages(experimentSBATCH(
-    df = data.frame(.ELFind = "a", stringsAsFactors = FALSE), global_path = mkStatusGlobal(td),
+    df = data.frame(.ELFind = "a", stringsAsFactors = FALSE), script = mkStatusGlobal(td),
     n_workers = 1L, queue_path = file.path(td, "q.rds"), log_dir = file.path(td, "logs"), dry_run = TRUE))
   body <- readLines(es$job_scripts[[1]])
   expect_true(any(grepl('on_error = \\\\?"continue', body)))

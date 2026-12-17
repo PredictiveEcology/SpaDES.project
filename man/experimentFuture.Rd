@@ -6,8 +6,7 @@
 \usage{
 experimentFuture(
   df,
-  global_path = "global.R",
-  job = NULL,
+  script = "global.R",
   cores = NULL,
   n_workers = if (is.null(cores)) 4L else length(cores),
   sequential = FALSE,
@@ -40,18 +39,20 @@ the worker, assigned before \code{global_path} is sourced. In the launchers
 another (see \link{experimentGroups}); a \code{status} column sets rows' starting
 status (see \link{experimentStatus}).}
 
-\item{global_path}{Path to the R script each worker sources for each job,
-usually a project's \code{global.R}. An absolute path is safest; for remote or
-cluster workers it must be on storage they can read.}
-
-\item{job}{Instead of \code{global_path}, the code each worker runs for each job,
-written inline as a braced block: \code{job = { ... }}. It is written to \code{job.R}
-beside the queue (the working directory if \code{queue_path} is not given), which
-then serves as \code{global_path}, so it works with every launcher and records what
-ran; edit the block, not that file. Like a \code{global.R}, the block sees its row's
-columns of \code{df} and the objects passed in \code{...}, but not other objects in the
-calling session. Comments are kept when R kept the source (e.g. RStudio,
-\code{source()}); otherwise the code is written as parsed.}
+\item{script}{The code each job runs: a path to an R script, usually a
+project's \code{global.R}, or the code itself written in the call as a braced
+block, \code{script = { ... }}. Either way, each job runs it in a new environment
+that holds its row's columns of \code{df} and the objects passed in \code{...}, but not
+other objects in the calling session. A block is written to
+\verb{<queue name>_script.R} beside the queue (the working directory if
+\code{queue_path} is not given), which workers then run and which records what
+ran; edit the block, not that file. Its comments are kept when R kept the
+source (RStudio, \code{source()}); otherwise the code is written as parsed. A
+block must be written in the call itself: a variable holding code, or a
+block passed on through another function, is not one. A path is safest
+absolute; for remote or cluster workers it, like the queue, must be on
+storage they can read. \code{global_path}, the old name, still works with a
+warning.}
 
 \item{cores}{\code{NULL} (default) for workers on this machine, or a character
 vector of machine names reachable by passwordless SSH (\code{"localhost"} for
@@ -67,12 +68,12 @@ With \code{.group} in the queue, a named vector gives groups their own workers
 \item{sequential}{Logical. If \code{TRUE}, run the jobs one after another in this R
 session, and return when the queue is done. Messages and printed output appear
 in the console as each job runs; no log files are written. Each job still
-sources \code{global_path} into its own new environment, so jobs do not see each
+runs \code{script} in its own new environment, so jobs do not see each
 other's objects. Afterwards the session's options, and any objects of the same
 names as the \code{...} arguments, are as they were before. \code{n_workers} is
 ignored, and \code{cores} and \code{devPackages} cannot be used. Swapping
 \code{sequential = TRUE} for \code{n_workers} or \code{cores} runs the same queue and
-\code{global_path} in parallel or on other machines. Default \code{FALSE}.}
+\code{script} in parallel or on other machines. Default \code{FALSE}.}
 
 \item{queue_path}{Path to the queue \code{.rds} file, which is created if it does
 not exist. An absolute path is safest; for remote or cluster workers it
@@ -155,7 +156,7 @@ library snapshot is taken (\code{snapshot_library} is ignored): the libraries ar
 
 \item{...}{Additional named arguments stored in \code{.future_dots.rds} and
 loaded into each worker's \code{.GlobalEnv} before sourcing
-\code{global_path}.}
+\code{script}.}
 }
 \value{
 An object of class \code{"experimentFuture"} (a list) containing:
@@ -171,7 +172,7 @@ local worker (or \code{future} objects for remote cluster workers).}
 \description{
 A tmux-free alternative to \code{\link{experimentTmux}} that dispatches
 parallel workers as background R processes via \pkg{callr}.  Workers claim
-jobs from a GoogleSheets or local-RDS queue, source \code{global_path} for
+jobs from a GoogleSheets or local-RDS queue, run \code{script} for
 each job, and write all console output to per-worker log files on localhost.
 
 The function returns immediately (non-blocking) with a handle object of
@@ -195,7 +196,7 @@ expt <- expand.grid(.scenario = c("A", "B"), .rep = 1:2,
 
 ef <- experimentFuture(
   df          = expt,
-  global_path = file.path(tdir, "global.R"),
+  script      = file.path(tdir, "global.R"),
   n_workers   = 2L,
   queue_path  = file.path(tdir, "future_queue.rds"),
   log_dir     = file.path(tdir, "logs")
@@ -238,7 +239,7 @@ experimentFutureList(ef, kill = TRUE)
 # same queue_path  -- no need to re-specify df.
 ef2 <- experimentFuture(
   df          = expt,         # ignored if queue_path already exists
-  global_path = file.path(tdir, "global.R"),
+  script      = file.path(tdir, "global.R"),
   n_workers   = 2L,
   queue_path  = file.path(tdir, "future_queue.rds"),
   log_dir     = file.path(tdir, "logs")
@@ -253,7 +254,7 @@ cat(readLines(ef2$log_files[[1]]), sep = "\n")   # inspect worker 1 log
 ## -- Remote workers (pre-setup required) -------------------------------
 ef <- experimentFuture(
   df             = expt,
-  global_path    = file.path(tdir, "global.R"),
+  script         = file.path(tdir, "global.R"),
   cores          = c("node01", "node02"),
   n_workers      = 2L,
   ss_id          = "YOUR_GOOGLE_SHEET_ID",

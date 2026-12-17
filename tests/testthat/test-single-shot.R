@@ -35,7 +35,7 @@ testthat::test_that("experimentTmux single-shot assigns all columns and sources 
 
   workers <- experimentTmux(
     df                  = expt,
-    global_path         = global,
+    script         = global,
     n_workers           = 2,
     start_cmd           = "R",
     delay_before_source = 2,

@@ -14,7 +14,7 @@ test_that("experimentTmux() outside tmux runs every job here, returns, and leave
   lp0 <- .libPaths()
 
   suppressMessages(
-    experimentTmux(df, global_path = gp, n_workers = 1L, pane_mode = "killAndNewPane",
+    experimentTmux(df, script = gp, n_workers = 1L, pane_mode = "killAndNewPane",
                    queue_path = file.path(td, "q.rds"), delay_before_source = 0,
                    activeRunningPath = file.path(td, "active"), set_mouse = FALSE))
 

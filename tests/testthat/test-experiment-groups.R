@@ -141,7 +141,7 @@ test_that("experimentSBATCH submits each group with its own options, after the g
   skip_on_os("windows")
   td <- withr::local_tempdir()
   es <- suppressMessages(experimentSBATCH(
-    df = chainDf(), global_path = mkGroupGlobal(td, file.path(td, "x")),
+    df = chainDf(), script = mkGroupGlobal(td, file.path(td, "x")),
     n_workers = c(fit = 2, 1), queue_path = file.path(td, "q.rds"), log_dir = file.path(td, "logs"),
     sbatch_opts = list(list(partition = "standard", clusters = "gpsc8"),
                        fit = list(mem = "300G"), score = list(mem = "32G")),
@@ -169,7 +169,7 @@ test_that("experimentSBATCH builds the dev library once for all groups", {
   n <- 0L
   testthat::local_mocked_bindings(newDevLibrary = function(...) { n <<- n + 1L; c("/x/dev", "/x/stable") })
   es <- suppressMessages(experimentSBATCH(
-    df = chainDf(), global_path = mkGroupGlobal(td, file.path(td, "x")), n_workers = 1L,
+    df = chainDf(), script = mkGroupGlobal(td, file.path(td, "x")), n_workers = 1L,
     queue_path = file.path(td, "q.rds"), log_dir = file.path(td, "logs"),
     devPackages = "pkg", dry_run = TRUE))
   expect_identical(n, 1L)
@@ -181,7 +181,7 @@ test_that("experimentSBATCH builds the dev library once for all groups", {
 test_that("experimentSBATCH without .group is as before: n_workers jobs, one options list, no dependency", {
   td <- withr::local_tempdir()
   es <- suppressMessages(experimentSBATCH(
-    df = data.frame(.name = c("a", "b")), global_path = mkGroupGlobal(td, file.path(td, "x")),
+    df = data.frame(.name = c("a", "b")), script = mkGroupGlobal(td, file.path(td, "x")),
     n_workers = 3L, queue_path = file.path(td, "q.rds"), log_dir = file.path(td, "logs"),
     sbatch_opts = list(mem = "8G"), dry_run = TRUE))
   expect_identical(basename(es$job_scripts), sprintf("worker_%02d.sh", 1:3))
@@ -201,7 +201,7 @@ test_that("experimentFuture runs the groups in .after order, each on its own wor
   log <- file.path(td, "order.txt")
   withr::local_envvar(SPADES_AFTER_POLL_SECONDS = "0.2") # the workers inherit it
   ef <- suppressMessages(experimentFuture(
-    df = chainDf(), global_path = mkGroupGlobal(td, log),
+    df = chainDf(), script = mkGroupGlobal(td, log),
     n_workers = c(fit = 2, hc = 1, score = 1), queue_path = file.path(td, "q.rds"),
     log_dir = file.path(td, "logs"), snapshot_library = FALSE))
   suppressMessages(awaitExperimentFuture(ef, verbose = FALSE))

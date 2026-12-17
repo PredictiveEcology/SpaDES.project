@@ -20,7 +20,7 @@ testthat::test_that("experimentMonitor(ef) lists live local workers with log_fil
   df <- data.frame(.scenario = c("A", "B"), .rep = c(1, 1),
                    stringsAsFactors = FALSE)
   ef <- experimentFuture(
-    df = df, global_path = global, queue_path = file.path(td, "future_queue.rds"),
+    df = df, script = global, queue_path = file.path(td, "future_queue.rds"),
     cores = NULL, n_workers = 2L, log_dir = file.path(td, "logs")
   )
   on.exit(try(killExperimentFuture(ef, force = TRUE), silent = TRUE), add = TRUE)
@@ -57,7 +57,7 @@ testthat::test_that("experimentMonitor(ef, stats = TRUE) decorates with CPU / RA
   df <- data.frame(.scenario = c("A", "B"), .rep = c(1, 1),
                    stringsAsFactors = FALSE)
   ef <- experimentFuture(
-    df = df, global_path = global, queue_path = file.path(td, "future_queue.rds"),
+    df = df, script = global, queue_path = file.path(td, "future_queue.rds"),
     cores = NULL, n_workers = 2L, log_dir = file.path(td, "logs")
   )
   on.exit(try(killExperimentFuture(ef, force = TRUE), silent = TRUE), add = TRUE)
@@ -89,7 +89,7 @@ testthat::test_that("experimentMonitor(queue_paths = ...) works without an ef ha
   global <- file.path(td, "global.R")
   writeLines("for (i in 1:20) { Sys.sleep(0.5) }", global)
   df <- data.frame(.scenario = "A", .rep = 1, stringsAsFactors = FALSE)
-  ef <- experimentFuture(df = df, global_path = global, queue_path = qp,
+  ef <- experimentFuture(df = df, script = global, queue_path = qp,
                           cores = NULL, n_workers = 1L,
                           log_dir = file.path(td, "logs"))
   on.exit(try(killExperimentFuture(ef, force = TRUE), silent = TRUE), add = TRUE)
@@ -114,7 +114,7 @@ testthat::test_that("experimentFutureList(ef) returns the same workers as experi
   writeLines("Sys.sleep(120)", global)   # long-lived so both calls see the same set
   df <- data.frame(.scenario = c("A","B"), .rep = c(1,1), stringsAsFactors = FALSE)
   ef <- experimentFuture(
-    df = df, global_path = global,
+    df = df, script = global,
     queue_path = file.path(td, "future_queue.rds"),
     cores = NULL, n_workers = 2L, log_dir = file.path(td, "logs")
   )
@@ -143,7 +143,7 @@ testthat::test_that("experimentFutureList(ef, kill = TRUE) signals workers and d
   writeLines("Sys.sleep(120)", global)   # long enough to be killed
   df <- data.frame(.scenario = c("A","B"), .rep = c(1,1), stringsAsFactors = FALSE)
   qp <- file.path(td, "future_queue.rds")
-  ef <- experimentFuture(df = df, global_path = global, queue_path = qp,
+  ef <- experimentFuture(df = df, script = global, queue_path = qp,
                           cores = NULL, n_workers = 2L,
                           log_dir = file.path(td, "logs"))
   on.exit(try(killExperimentFuture(ef, force = TRUE), silent = TRUE), add = TRUE)

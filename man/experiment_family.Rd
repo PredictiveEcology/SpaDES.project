@@ -63,8 +63,8 @@ assigns the values in each user-specified column to an object in the
 \code{.GlobalEnv} whose name is the column name, then \code{source()}s \code{global.R}. For
 example, if the \code{data.frame} has 2 rows and a column named \code{runName} with
 values \code{"trial1"} and \code{"trial2"}, the first worker runs
-\verb{runName <- "trial1"; source(global_path)} and the second runs
-\verb{runName <- "trial2"; source(global_path)}. The \code{status} column starts as
+\verb{runName <- "trial1"; source(script)} and the second runs
+\verb{runName <- "trial2"; source(script)}. The \code{status} column starts as
 "PENDING" for all rows; workers take the next "PENDING" (or "INTERRUPTED")
 row, skipping "DONE" rows (and any other status, such as "HOLD"), and mark a
 row "DONE" when it finishes without error before moving to the next. A job
@@ -103,7 +103,7 @@ All three of these accept the same core arguments:
 \describe{
 \item{\code{df}}{The parameter grid; one row = one job. Column names become
 R variables in the worker's \code{.GlobalEnv} before \code{global.R} is sourced.}
-\item{\code{global_path}}{Path to the R script each worker sources per job.
+\item{\code{script}}{The R script each worker runs per job: a path, or a \code{{ ... }} block.
 Must be on a filesystem visible to all workers (matters for
 \code{experimentSBATCH()} and remote-host modes of the other two).}
 \item{\code{queue_path}}{Path to the local RDS queue file. Workers
@@ -128,7 +128,7 @@ A typical usage pattern:
 \preformatted{
 df <- expand.grid(.scenario = c("A", "B"), .rep = 1:2,
                   stringsAsFactors = FALSE)
-ef <- experimentFuture(df = df, global_path = "global.R",
+ef <- experimentFuture(df = df, script = "global.R",
                        n_workers = 2L, log_dir = "logs")
 }
 

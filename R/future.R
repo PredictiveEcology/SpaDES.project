@@ -12,7 +12,7 @@
 #' @description
 #' A tmux-free alternative to \code{\link{experimentTmux}} that dispatches
 #' parallel workers as background R processes via \pkg{callr}.  Workers claim
-#' jobs from a GoogleSheets or local-RDS queue, source \code{global_path} for
+#' jobs from a GoogleSheets or local-RDS queue, run \code{script} for
 #' each job, and write all console output to per-worker log files on localhost.
 #'
 #' The function returns immediately (non-blocking) with a handle object of
@@ -32,7 +32,7 @@
 #'   remote workers.
 #' @param ... Additional named arguments stored in \code{.future_dots.rds} and
 #'   loaded into each worker's \code{.GlobalEnv} before sourcing
-#'   \code{global_path}.
+#'   \code{script}.
 #'
 #' @return An object of class \code{"experimentFuture"} (a list) containing:
 #'   \describe{
@@ -58,7 +58,7 @@
 #'
 #' ef <- experimentFuture(
 #'   df          = expt,
-#'   global_path = file.path(tdir, "global.R"),
+#'   script      = file.path(tdir, "global.R"),
 #'   n_workers   = 2L,
 #'   queue_path  = file.path(tdir, "future_queue.rds"),
 #'   log_dir     = file.path(tdir, "logs")
@@ -101,7 +101,7 @@
 #' # same queue_path  -- no need to re-specify df.
 #' ef2 <- experimentFuture(
 #'   df          = expt,         # ignored if queue_path already exists
-#'   global_path = file.path(tdir, "global.R"),
+#'   script      = file.path(tdir, "global.R"),
 #'   n_workers   = 2L,
 #'   queue_path  = file.path(tdir, "future_queue.rds"),
 #'   log_dir     = file.path(tdir, "logs")
@@ -116,7 +116,7 @@
 #' ## -- Remote workers (pre-setup required) -------------------------------
 #' ef <- experimentFuture(
 #'   df             = expt,
-#'   global_path    = file.path(tdir, "global.R"),
+#'   script         = file.path(tdir, "global.R"),
 #'   cores          = c("node01", "node02"),
 #'   n_workers      = 2L,
 #'   ss_id          = "YOUR_GOOGLE_SHEET_ID",
@@ -133,12 +133,12 @@
 #' @param sequential Logical. If `TRUE`, run the jobs one after another in this R
 #'   session, and return when the queue is done. Messages and printed output appear
 #'   in the console as each job runs; no log files are written. Each job still
-#'   sources `global_path` into its own new environment, so jobs do not see each
+#'   runs `script` in its own new environment, so jobs do not see each
 #'   other's objects. Afterwards the session's options, and any objects of the same
 #'   names as the `...` arguments, are as they were before. `n_workers` is
 #'   ignored, and `cores` and `devPackages` cannot be used. Swapping
 #'   `sequential = TRUE` for `n_workers` or `cores` runs the same queue and
-#'   `global_path` in parallel or on other machines. Default `FALSE`.
+#'   `script` in parallel or on other machines. Default `FALSE`.
 #' @param sync_library `NULL` (default) or a character vector of package
 #'   specifications for `Require::Install()`. If given, [syncProjectLibrary()] runs
 #'   once, now, in a fresh process and only while no worker is alive, before any
@@ -147,8 +147,7 @@
 #' @inheritParams experimentTmux
 experimentFuture <- function(
   df,
-  global_path       = "global.R",
-  job               = NULL,
+  script            = "global.R",
   cores             = NULL,
   n_workers         = if (is.null(cores)) 4L else length(cores),
   sequential        = FALSE,
@@ -188,7 +187,10 @@ experimentFuture <- function(
   on_error     <- match.arg(on_error)
 
   # -- 1. Normalize paths --------------------------------------------------
-  global_path <- .jobToGlobal(substitute(job), global_path, queue_path, missing(global_path))
+  sc <- .scriptToPath(substitute(script), function() script, missing(script), list(...),
+                     queue_path, "future_queue.rds")
+  global_path <- sc$path
+  dots        <- sc$dots
   global_path <- normalizePath(global_path, mustWork = FALSE)
   if (is.null(queue_path))
     queue_path <- file.path(dirname(global_path), "future_queue.rds")
@@ -203,7 +205,6 @@ experimentFuture <- function(
 
   # -- 2. Save ... args so workers can load complex objects -----------------
   dots_path <- file.path(dirname(queue_path), ".future_dots.rds")
-  dots      <- list(...)
   if (length(dots) > 0L) {
     saveRDS(dots, dots_path)
   } else if (file.exists(dots_path)) {

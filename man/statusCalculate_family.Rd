@@ -107,7 +107,7 @@ simulation start and end years (integers).  Typically a queue column.}
 statusCalculate_LandR      # an unevaluated expression
 \dontrun{
 # give it to a launcher, so its queue shows each job's progress
-experimentTmux(df, global_path = "global.R",
+experimentTmux(df, script = "global.R",
                statusCalculate = statusCalculate_LandR)
 # or set it once for the session
 options(spades.statusCalculate = statusCalculate_LandR)

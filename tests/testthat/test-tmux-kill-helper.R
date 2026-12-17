@@ -14,7 +14,7 @@ testthat::test_that("tmuxKillPanes returns targeted panes", {
   # one worker, small delay
   workers <- experimentTmux(
     df                  = data.frame(.ELFind="X", .rep=1, check.names=FALSE),
-    global_path         = global,
+    script         = global,
     n_workers           = 1,
     start_cmd           = "R",
     delay_before_source = 5,

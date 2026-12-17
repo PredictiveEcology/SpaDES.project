@@ -20,7 +20,7 @@ test_that("experimentTmux rejects a df that is not a data.frame", {
   td <- withr::local_tempdir()
 
   expect_error(
-    experimentTmux(df = list(a = 1), global_path = mkGlobal(td)),
+    experimentTmux(df = list(a = 1), script = mkGlobal(td)),
     "'df' must be a data.frame"
   )
 })
@@ -30,20 +30,20 @@ test_that("experimentTmux rejects n_workers below one", {
   td <- withr::local_tempdir()
 
   expect_error(
-    experimentTmux(df = mkDf(), global_path = mkGlobal(td), n_workers = 0L),
+    experimentTmux(df = mkDf(), script = mkGlobal(td), n_workers = 0L),
     "'n_workers' must be >= 1"
   )
 })
 
-test_that("experimentTmux warns when global_path does not exist", {
+test_that("experimentTmux warns when script does not exist", {
   skip_if_not_installed("processx")
   td <- withr::local_tempdir()
   gone <- file.path(td, "no-such-global.R")
 
   # the warning is raised, then n_workers = 0 stops it before anything launches
   expect_warning(
-    try(experimentTmux(df = mkDf(), global_path = gone, n_workers = 0L),
+    try(experimentTmux(df = mkDf(), script = gone, n_workers = 0L),
         silent = TRUE),
-    "global_path not found"
+    "script not found"
   )
 })

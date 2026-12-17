@@ -18,7 +18,7 @@ testthat::test_that("experimentTmux queue mode continues until DONE", {
 
   workers <- experimentTmux(
     df                  = expt,
-    global_path         = global,
+    script         = global,
     n_workers           = 2,
     start_cmd           = "R",
     delay_before_source = 2,

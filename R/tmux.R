@@ -24,6 +24,7 @@ utils::globalVariables(c(
 #' @export
 #' @rdname tmux
 #' @inheritParams experimentTmux
+#' @param global_path Path to the R script sourced for each job.
 tmuxSetMouse <- function(on = TRUE) {
   if (!requireNamespace("processx", quietly = TRUE)) {
     stop("Package 'processx' is required. Install it with install.packages('processx').", call. = FALSE)
@@ -681,17 +682,20 @@ tmuxSetMouse <- function(on = TRUE) {
 #' @param enableGSSync Logical. If `TRUE`, start an additional tmux pane
 #'   that periodically syncs the local queue file to a Google Sheet (requires
 #'   `ss_id`).  Default `FALSE`.
-#' @param global_path Path to the R script each worker sources for each job,
-#'   usually a project's `global.R`. An absolute path is safest; for remote or
-#'   cluster workers it must be on storage they can read.
-#' @param job Instead of `global_path`, the code each worker runs for each job,
-#'   written inline as a braced block: `job = { ... }`. It is written to `job.R`
-#'   beside the queue (the working directory if `queue_path` is not given), which
-#'   then serves as `global_path`, so it works with every launcher and records what
-#'   ran; edit the block, not that file. Like a `global.R`, the block sees its row's
-#'   columns of `df` and the objects passed in `...`, but not other objects in the
-#'   calling session. Comments are kept when R kept the source (e.g. RStudio,
-#'   `source()`); otherwise the code is written as parsed.
+#' @param script The code each job runs: a path to an R script, usually a
+#'   project's `global.R`, or the code itself written in the call as a braced
+#'   block, `script = { ... }`. Either way, each job runs it in a new environment
+#'   that holds its row's columns of `df` and the objects passed in `...`, but not
+#'   other objects in the calling session. A block is written to
+#'   `<queue name>_script.R` beside the queue (the working directory if
+#'   `queue_path` is not given), which workers then run and which records what
+#'   ran; edit the block, not that file. Its comments are kept when R kept the
+#'   source (RStudio, `source()`); otherwise the code is written as parsed. A
+#'   block must be written in the call itself: a variable holding code, or a
+#'   block passed on through another function, is not one. A path is safest
+#'   absolute; for remote or cluster workers it, like the queue, must be on
+#'   storage they can read. `global_path`, the old name, still works with a
+#'   warning.
 #' @param n_workers Number of workers (tmux panes, background R sessions or
 #'   Slurm jobs). Default: `length(cores)` if `cores` is given, otherwise 4.
 #'   With `.group` in the queue, a named vector gives groups their own workers
@@ -800,7 +804,7 @@ tmuxSetMouse <- function(on = TRUE) {
 #'
 #' workers <- experimentTmux(
 #'   df          = expt,
-#'   global_path = file.path(tdir, "global.R"),
+#'   script = file.path(tdir, "global.R"),
 #'   cores       = rep("localhost", 2L),
 #'   queue_path  = file.path(tdir, "queue.rds")
 #' )
@@ -815,7 +819,7 @@ tmuxSetMouse <- function(on = TRUE) {
 #'
 #' # --- Basic local usage with explicit pane sizing ---
 #' workers <- experimentTmux(
-#'   global_path         = "/abs/path/to/global.R",
+#'   script         = "/abs/path/to/global.R",
 #'   queue_path          = "/abs/path/to/queue.rds",
 #'   n_workers           = 4,
 #'   pane_mode           = "killAndNewPane",
@@ -828,7 +832,7 @@ tmuxSetMouse <- function(on = TRUE) {
 #' # Runs 2 workers on localhost and 2 on remote host "sbw".
 #' # .setup_remote_machine("sbw", ...) is called automatically before workers start.
 #' workers <- experimentTmux(
-#'   global_path = "/abs/path/to/global.R",
+#'   script = "/abs/path/to/global.R",
 #'   queue_path  = "/abs/path/to/queue.rds",
 #'   cores       = c("localhost", "localhost", "sbw", "sbw"),
 #'   pane_mode   = "killAndNewPane",
@@ -853,8 +857,7 @@ tmuxSetMouse <- function(on = TRUE) {
 #'   [librarySnapshot].
 #' @inheritParams .workerDevLibrary
 experimentTmux <- function(df,
-                           global_path = "global.R",
-                           job = NULL,
+                           script = "global.R",
                            cores = NULL,
                            n_workers = if (is.null(cores)) 4L else length(cores),
                            delay_after_split = 0.4,
@@ -940,7 +943,10 @@ experimentTmux <- function(df,
   
   # Normalize to absolute paths immediately so worker panes launched via
   # `Rscript -e "..."` (which start in ~) can always locate these files.
-  global_path <- .jobToGlobal(substitute(job), global_path, queue_path, missing(global_path))
+  sc <- .scriptToPath(substitute(script), function() script, missing(script), list(...),
+                     queue_path, "tmux_queue.rds")
+  global_path <- sc$path
+  dots        <- sc$dots
   global_path <- normalizePath(global_path, mustWork = FALSE)
   if (is.null(queue_path)) {
     queue_path <- file.path(dirname(global_path), "tmux_queue.rds")
@@ -958,8 +964,8 @@ experimentTmux <- function(df,
 
   # Save ... args to RDS so panes can load complex objects (lists, etc.) directly
   dots_path <- file.path(dirname(queue_path), ".tmux_dots.rds")
-  if (length(list(...)) > 0L) {
-    saveRDS(list(...), dots_path)
+  if (length(dots) > 0L) {
+    saveRDS(dots, dots_path)
   } else if (file.exists(dots_path)) {
     unlink(dots_path)
   }
@@ -1116,10 +1122,11 @@ experimentTmux <- function(df,
     tryCatch(.gs_push_queue(ss_id, q),
              error = function(e) warning("Could not push the queue to the Google Sheet (",
                                          ss_id, "): ", conditionMessage(e), call. = FALSE))
-  tmuxRefreshQueueStatus(queue_path, runNameLabel = runNameLabel, statusCalculate = statusCalculate,
-                            activeRunningPath = activeRunningPath, ...)
+  do.call(tmuxRefreshQueueStatus,   # `dots`, not `...`: without an old `global_path =`
+          c(list(queue_path, runNameLabel = runNameLabel, statusCalculate = statusCalculate,
+                 activeRunningPath = activeRunningPath), dots))
   if (!file.exists(global_path)) {
-    warning("global_path not found from master R working directory: ", global_path)
+    warning("script not found from master R working directory: ", global_path)
   }
   
   # the group each worker serves (NA: any); see ?experimentGroups

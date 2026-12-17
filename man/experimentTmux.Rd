@@ -6,8 +6,7 @@
 \usage{
 experimentTmux(
   df,
-  global_path = "global.R",
-  job = NULL,
+  script = "global.R",
   cores = NULL,
   n_workers = if (is.null(cores)) 4L else length(cores),
   delay_after_split = 0.4,
@@ -49,18 +48,20 @@ the worker, assigned before \code{global_path} is sourced. In the launchers
 another (see \link{experimentGroups}); a \code{status} column sets rows' starting
 status (see \link{experimentStatus}).}
 
-\item{global_path}{Path to the R script each worker sources for each job,
-usually a project's \code{global.R}. An absolute path is safest; for remote or
-cluster workers it must be on storage they can read.}
-
-\item{job}{Instead of \code{global_path}, the code each worker runs for each job,
-written inline as a braced block: \code{job = { ... }}. It is written to \code{job.R}
-beside the queue (the working directory if \code{queue_path} is not given), which
-then serves as \code{global_path}, so it works with every launcher and records what
-ran; edit the block, not that file. Like a \code{global.R}, the block sees its row's
-columns of \code{df} and the objects passed in \code{...}, but not other objects in the
-calling session. Comments are kept when R kept the source (e.g. RStudio,
-\code{source()}); otherwise the code is written as parsed.}
+\item{script}{The code each job runs: a path to an R script, usually a
+project's \code{global.R}, or the code itself written in the call as a braced
+block, \code{script = { ... }}. Either way, each job runs it in a new environment
+that holds its row's columns of \code{df} and the objects passed in \code{...}, but not
+other objects in the calling session. A block is written to
+\verb{<queue name>_script.R} beside the queue (the working directory if
+\code{queue_path} is not given), which workers then run and which records what
+ran; edit the block, not that file. Its comments are kept when R kept the
+source (RStudio, \code{source()}); otherwise the code is written as parsed. A
+block must be written in the call itself: a variable holding code, or a
+block passed on through another function, is not one. A path is safest
+absolute; for remote or cluster workers it, like the queue, must be on
+storage they can read. \code{global_path}, the old name, still works with a
+warning.}
 
 \item{cores}{\code{NULL} (default) for workers on this machine, or a character
 vector of machine names reachable by passwordless SSH (\code{"localhost"} for
@@ -364,7 +365,7 @@ expt <- expand.grid(.scenario = c("A", "B"), .rep = 1:2,
 
 workers <- experimentTmux(
   df          = expt,
-  global_path = file.path(tdir, "global.R"),
+  script = file.path(tdir, "global.R"),
   cores       = rep("localhost", 2L),
   queue_path  = file.path(tdir, "queue.rds")
 )
@@ -379,7 +380,7 @@ tmuxRefreshQueueStatus(file.path(tdir, "queue.rds"))   # reset stuck rows
 
 # --- Basic local usage with explicit pane sizing ---
 workers <- experimentTmux(
-  global_path         = "/abs/path/to/global.R",
+  script         = "/abs/path/to/global.R",
   queue_path          = "/abs/path/to/queue.rds",
   n_workers           = 4,
   pane_mode           = "killAndNewPane",
@@ -392,7 +393,7 @@ workers <- experimentTmux(
 # Runs 2 workers on localhost and 2 on remote host "sbw".
 # .setup_remote_machine("sbw", ...) is called automatically before workers start.
 workers <- experimentTmux(
-  global_path = "/abs/path/to/global.R",
+  script = "/abs/path/to/global.R",
   queue_path  = "/abs/path/to/queue.rds",
   cores       = c("localhost", "localhost", "sbw", "sbw"),
   pane_mode   = "killAndNewPane",

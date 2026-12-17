@@ -266,7 +266,7 @@ test_that("a launcher with devPackages builds a new dev library and its sbatch s
   g <- file.path(td, "global.R"); writeLines("invisible(NULL)", g)
   df <- data.frame(.ELFind = "job1", .rep = 1L, check.names = FALSE)
   go <- function(...) suppressMessages(experimentSBATCH(
-    df = df, global_path = g, n_workers = 1L, queue_path = file.path(td, "q.rds"),
+    df = df, script = g, n_workers = 1L, queue_path = file.path(td, "q.rds"),
     log_dir = file.path(td, "logs"), dry_run = TRUE, ...))
 
   es <- go()  # no devPackages: as before

@@ -37,7 +37,7 @@ test_that("experimentTmux types one short command per pane, which starts the sam
       realRun(...)
     }, .package = "SpaDES.project")
 
-  workers <- experimentTmux(df = data.frame(.ELFind = "6.1.1", .rep = 1), global_path = global,
+  workers <- experimentTmux(df = data.frame(.ELFind = "6.1.1", .rep = 1), script = global,
                             n_workers = 1, queue_path = queue, activeRunningPath = logs,
                             delay_after_split = 0.1, delay_before_source = 0, stagger_by = 0,
                             snapshot_library = FALSE, continue = FALSE)
