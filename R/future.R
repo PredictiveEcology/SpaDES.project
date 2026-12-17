@@ -131,11 +131,11 @@
 #'   \code{\link{tmuxRunWorkerLoop}}
 #' @export
 #' @param sequential Logical. If `TRUE`, run the jobs one after another in this R
-#'   session, through \pkg{future} with `future::plan(future::sequential)`, and
-#'   return when the queue is done. Messages and printed output appear in the
-#'   console as each job runs; no log files are written. Each job still sources
-#'   `global_path` into its own new environment, so jobs do not see each other's
-#'   objects, but options a job sets stay set in this session. `n_workers` is
+#'   session, and return when the queue is done. Messages and printed output appear
+#'   in the console as each job runs; no log files are written. Each job still
+#'   sources `global_path` into its own new environment, so jobs do not see each
+#'   other's objects. Afterwards the session's options, and any objects of the same
+#'   names as the `...` arguments, are as they were before. `n_workers` is
 #'   ignored, and `cores` and `devPackages` cannot be used. Swapping
 #'   `sequential = TRUE` for `n_workers` or `cores` runs the same queue and
 #'   `global_path` in parallel or on other machines. Default `FALSE`.
@@ -179,9 +179,6 @@ experimentFuture <- function(
     if (!is.null(devPackages))
       stop("sequential = TRUE runs the jobs in this R session, whose packages are already loaded; ",
            "it cannot be used with `devPackages`", call. = FALSE)
-    if (!requireNamespace("future", quietly = TRUE))
-      stop("Package 'future' is required for sequential = TRUE. Install with: install.packages('future')",
-           call. = FALSE)
     n_workers <- 1L
   } else if (!requireNamespace("callr", quietly = TRUE))
     stop("Package 'callr' is required. Install with: install.packages('callr')",
@@ -376,23 +373,27 @@ experimentFuture <- function(
     .librarySnapshotCode(.libPaths()[1L], activeRunningPath) else ""
 
   if (isTRUE(sequential)) {
-    # One worker, in this session: future's own sequential strategy. stdout = NA and
-    # conditions = NULL let output and messages through as the jobs run, rather than
-    # holding them until the end.
-    oplan <- future::plan(future::sequential)
-    on.exit(future::plan(oplan), add = TRUE)
-    wa <- worker_args
-    .fn <- runWorkerLoopFuture
-    procs[[1L]] <- future::future(seed = TRUE, stdout = NA, conditions = NULL, {
-      .fn(queue_path = wa$queue_path, global_path = wa$global_path,
-          on_interrupt = wa$on_interrupt, on_error = wa$on_error, ss_id = wa$ss_id,
-          email = wa$email, cache_path = wa$cache_path, runNameLabel = wa$runNameLabel,
-          activeRunningPath = wa$activeRunningPath, dots_path = wa$dots_path,
-          stop_file = NULL, log_file = NULL, group = NULL)   # one worker serves every group
-    })
-    future::value(procs[[1L]])   # an error in the worker loop surfaces here
-    log_files <- "(console)"
-    is_local <- FALSE            # procs holds a future, as for remote workers
+    # One worker, called directly in this session, so output shows as the jobs run and
+    # random numbers come from the session's own generator, as in a callr worker. The
+    # loop puts the `...` objects in .GlobalEnv and sets options; undo both afterwards.
+    dotNames <- if (is.null(dots_path)) character() else names(readRDS(dots_path))
+    had      <- intersect(dotNames, ls(globalenv(), all.names = TRUE))
+    saved    <- mget(had, envir = globalenv())
+    oldOpts  <- options()
+    on.exit({
+      rm(list = intersect(setdiff(dotNames, had), ls(globalenv(), all.names = TRUE)),
+         envir = globalenv())
+      list2env(saved, envir = globalenv())
+      newOpts <- setdiff(names(options()), names(oldOpts))
+      options(oldOpts)
+      options(stats::setNames(vector("list", length(newOpts)), newOpts))
+    }, add = TRUE)
+    runWorkerLoopFuture(queue_path = queue_path, global_path = global_path,
+                        on_interrupt = on_interrupt, on_error = on_error, ss_id = ss_id,
+                        email = email, cache_path = cache_path, runNameLabel = runNameLabel,
+                        activeRunningPath = activeRunningPath, dots_path = dots_path,
+                        stop_file = NULL, log_file = NULL, group = NULL) # one worker serves every group
+    procs <- list()   # nothing left running
   } else if (is_local) {
     # Local workers: callr::r_bg() writes stdout + stderr directly to log files.
     # This gives true streaming logs (visible via tail -f) without any sink() magic.

@@ -65,11 +65,11 @@ With \code{.group} in the queue, a named vector gives groups their own workers
 \link{experimentGroups}.}
 
 \item{sequential}{Logical. If \code{TRUE}, run the jobs one after another in this R
-session, through \pkg{future} with \code{future::plan(future::sequential)}, and
-return when the queue is done. Messages and printed output appear in the
-console as each job runs; no log files are written. Each job still sources
-\code{global_path} into its own new environment, so jobs do not see each other's
-objects, but options a job sets stay set in this session. \code{n_workers} is
+session, and return when the queue is done. Messages and printed output appear
+in the console as each job runs; no log files are written. Each job still
+sources \code{global_path} into its own new environment, so jobs do not see each
+other's objects. Afterwards the session's options, and any objects of the same
+names as the \code{...} arguments, are as they were before. \code{n_workers} is
 ignored, and \code{cores} and \code{devPackages} cannot be used. Swapping
 \code{sequential = TRUE} for \code{n_workers} or \code{cores} runs the same queue and
 \code{global_path} in parallel or on other machines. Default \code{FALSE}.}
