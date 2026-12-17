@@ -3845,6 +3845,10 @@ setupSpaDES.ProjectDeps <- function(paths,
                       path <- tryCatch(
                         getNamespaceInfo(pkg, "path"),
                         error = function(err) "")
+                      # loaded from a library deleted since (e.g. a removed temporary
+                      # project library): look for it in the search libraries instead
+                      if (length(path) && nzchar(path) && !dir.exists(path))
+                        path <- ""
                       if (!length(path) || !nzchar(path))
                         path <- tryCatch(find.package(pkg, lib.loc = searchLibs, quiet = TRUE),
                                          error = function(err) "")
