@@ -159,6 +159,8 @@ testthat::test_that("experimentFuture(sequential = TRUE) refuses cores and devPa
                                           cores = "node01"), "cannot be used with `cores`")
   testthat::expect_error(experimentFuture(df = data.frame(a = 1, b = 1), sequential = TRUE,
                                           devPackages = "x"), "cannot be used with `devPackages`")
+})
+
 testthat::test_that("experimentFuture passes `...` to every job (the worker loop's reuse mode loads them)", {
   testthat::skip_on_cran() # starts a callr worker
   testthat::skip_if_not_installed("callr")
