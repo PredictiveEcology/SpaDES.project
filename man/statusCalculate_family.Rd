@@ -4,7 +4,7 @@
 \alias{statusCalculate_family}
 \alias{statusCalculate_FireSenseFit}
 \alias{statusCalculate_LandR}
-\title{Pre-built statusCalculate expressions for experimentTmux / experimentFuture}
+\title{Pre-built statusCalculate expressions for experimentTmux / experimentParallel}
 \format{
 A \code{\link[base:quote]{base::quote()}}d block expression (\code{is.call(statusCalculate_FireSenseFit)} is \code{TRUE}).
 
@@ -21,7 +21,7 @@ to be passed as the \code{statusCalculate} argument.
 }
 \description{
 A family of ready-made quoted expressions for the \code{statusCalculate}
-argument of \code{\link[=experimentTmux]{experimentTmux()}} and \code{\link[=experimentFuture]{experimentFuture()}}.  Pass one of
+argument of \code{\link[=experimentTmux]{experimentTmux()}} and \code{\link[=experimentParallel]{experimentParallel()}}.  Pass one of
 these objects directly instead of writing a custom \code{quote({...})} block:
 
 \if{html}{\out{<div class="sourceCode r">}}\preformatted{experimentTmux(..., statusCalculate = statusCalculate_LandR)
@@ -114,6 +114,6 @@ options(spades.statusCalculate = statusCalculate_LandR)
 }
 }
 \seealso{
-\code{\link[=experimentTmux]{experimentTmux()}}, \code{\link[=experimentFuture]{experimentFuture()}},
+\code{\link[=experimentTmux]{experimentTmux()}}, \code{\link[=experimentParallel]{experimentParallel()}},
 \code{\link[=tmuxRefreshQueueStatus]{tmuxRefreshQueueStatus()}}, \code{\link[=get_sim_year_heartbeat]{get_sim_year_heartbeat()}}
 }

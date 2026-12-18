@@ -4,7 +4,7 @@
 \alias{experimentGroups}
 \title{Queue groups: one call runs a whole campaign}
 \description{
-\code{\link[=experimentSBATCH]{experimentSBATCH()}}, \code{\link[=experimentTmux]{experimentTmux()}} and \code{\link[=experimentFuture]{experimentFuture()}} read three optional
+\code{\link[=experimentSBATCH]{experimentSBATCH()}}, \code{\link[=experimentTmux]{experimentTmux()}} and \code{\link[=experimentParallel]{experimentParallel()}} read three optional
 queue columns. Without them nothing changes.
 \describe{
 \item{\code{.group}}{Character. The row's group. \code{n_workers} can be a named vector giving
@@ -25,7 +25,7 @@ as before.
 How \code{n_workers} is read when the queue has groups: a named entry gives that group's
 workers (at most one per row still to run); the unnamed entry (or an unnamed scalar) is,
 in \code{\link[=experimentSBATCH]{experimentSBATCH()}}, the number of workers of each group not named, and in
-\code{\link[=experimentTmux]{experimentTmux()}} and \code{\link[=experimentFuture]{experimentFuture()}}, a pool of workers that take rows of any
+\code{\link[=experimentTmux]{experimentTmux()}} and \code{\link[=experimentParallel]{experimentParallel()}}, a pool of workers that take rows of any
 group (a pool shares one machine, a Slurm job does not). A group with rows to run and no
 worker is an error.
 

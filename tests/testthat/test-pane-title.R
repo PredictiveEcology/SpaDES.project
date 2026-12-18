@@ -91,7 +91,7 @@ test_that("tmuxRunNextWorker emits OSC2 pane title escape when TMUX is set", {
 })
 
 test_that("tmuxRunNextWorker does NOT emit OSC2 when TMUX is unset and stdout is not a tty", {
-  # This protects experimentFuture log files from escape-byte pollution.
+  # This protects experimentParallel log files from escape-byte pollution.
   skip_if_not_installed("filelock")
 
   td <- tempfile("pane_title_notty")

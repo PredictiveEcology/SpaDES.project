@@ -5,7 +5,7 @@
 \title{The experiment queue's statuses}
 \description{
 Every row of a queue made by \code{\link[=experimentTmux]{experimentTmux()}}, \code{\link[=experimentSBATCH]{experimentSBATCH()}} or
-\code{\link[=experimentFuture]{experimentFuture()}} has one \code{status}. The package knows five, and one more belongs
+\code{\link[=experimentParallel]{experimentParallel()}} has one \code{status}. The package knows five, and one more belongs
 to you:
 \describe{
 \item{\code{PENDING}}{Open: a worker may claim it. Set when the queue is made, when a

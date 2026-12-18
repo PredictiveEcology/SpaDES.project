@@ -1,7 +1,7 @@
 #' Keep a shared project library safe under concurrent experiment workers
 #'
 #' @description
-#' Every experiment backend (`experimentTmux()`, `experimentFuture()`,
+#' Every experiment backend (`experimentTmux()`, `experimentParallel()`,
 #' `experimentSBATCH()`) runs many jobs against one project library. Nothing
 #' stops that library from being modified while jobs use it, and R lazy-loads
 #' package objects from `R/<pkg>.rdb` by file offset, so replacing a package

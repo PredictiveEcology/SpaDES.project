@@ -7,11 +7,20 @@
 #' building large datasets of alternative mechanisms to enable ensemble
 #' modeling, and other possibilities.
 #'
-#' There are five functions to choose from; these can be classified into
+#' Start with [experiment()]. It takes any of the three ways to describe the runs
+#' (one `simList` and alternatives, several `simList`s, or a design `data.frame` plus
+#' the code each row runs) and sends them to a backend: `"sequential"` (this
+#' session, the default), `"parallel"`, `"tmux"`, `"slurm"` or `"future"`. Each
+#' backend is also a function of its own name: [experimentSequential()],
+#' [experimentParallel()], [experimentTmux()], [experimentSlurm()] and
+#' [experimentFuture()]. The rest of this page describes the older functions and
+#' the queue they all share.
+#'
+#' The older functions can be classified into
 #' two groups. The first group
 #' ([experiment()] / [experiment2()]) is conceptually simpler: it works on
 #' in-memory `simList` objects directly. The second group
-#' ([experimentTmux()] / [experimentFuture()] / [experimentSBATCH()]) is built
+#' ([experimentTmux()] / [experimentParallel()] / [experimentSBATCH()]) is built
 #' around a project `global.R` script (typically where [setupProject()] is run)
 #' and a shared job queue. This second group becomes more useful as the number
 #' of runs (e.g., scenarios, replicates) become numerous, long, spread across machines,
@@ -66,7 +75,7 @@
 #' workers back in the queue as "INTERRUPTED", so a relaunch runs what is left.
 #' See [experimentStatus] for the whole model.
 #'
-#' These three share the queue and the run-naming convention and differ only in
+#' These share the queue and the run-naming convention and differ only in
 #' *how* parallel workers are spawned:
 #'
 #' \describe{
@@ -77,12 +86,18 @@
 #'     ssh-reachable machines. Best for interactive use where you want to
 #'     watch workers live (`tmux attach`). Workers can be stopped with
 #'     [tmuxKillPanes()].}
-#'   \item{[experimentFuture()]}{When there is little to no debugging
+#'   \item{[experimentSequential()]}{The jobs one after another in this R
+#'     session; returns when the queue is done. For small experiments, examples
+#'     and debugging.}
+#'   \item{[experimentParallel()]}{When there is little to no debugging
 #'     necessary, this function will use background R processes using
 #'     either `callr::r_bg()` if all workers are local,
 #'     or `future::cluster` if some of the workers are on different machines.
-#'     Best for stable scripts. Workers can be stopped with [killExperimentFuture()].}
-#'   \item{[experimentSBATCH()]}{One Slurm batch job per worker. Best for
+#'     Best for stable scripts. Workers can be stopped with [killExperimentFuture()].
+#'     Called `experimentFuture()` before version 1.2.0.9071.}
+#'   \item{[experimentFuture()]}{Workers on the plan set with
+#'     `future::plan()` (any `future` backend); it never sets a plan.}
+#'   \item{[experimentSlurm()] (also `experimentSBATCH()`)}{One Slurm batch job per worker. Best for
 #'     HPC clusters with `sbatch` / `squeue` / `scancel`. Block with
 #'     [awaitExperimentSBATCH()] (polls `squeue`) or stop with
 #'     [killExperimentSBATCH()] (graceful via stop files; `force = TRUE`
@@ -90,7 +105,7 @@
 #'     `dry_run = TRUE`.}
 #' }
 #'
-#' All three of these accept the same core arguments:
+#' All of these accept the same core arguments:
 #'
 #' \describe{
 #'   \item{`df`}{The parameter grid; one row = one job. Column names become
@@ -120,11 +135,11 @@
 #' \preformatted{
 #' df <- expand.grid(.scenario = c("A", "B"), .rep = 1:2,
 #'                   stringsAsFactors = FALSE)
-#' ef <- experimentFuture(df = df, global_path = "global.R",
+#' ef <- experimentParallel(df = df, global_path = "global.R",
 #'                        n_workers = 2L, log_dir = "logs")
 #' }
 #'
-#' Swap `experimentFuture()` for `experimentTmux()` or `experimentSBATCH()`
+#' Swap `experimentParallel()` for `experimentTmux()` or `experimentSBATCH()`
 #' (adjusting `cores` / `n_workers` / `sbatch_opts`) and the rest of the
 #' driver script is unchanged.
 #'
@@ -192,7 +207,7 @@
 #' @section Cross-machine propagation (cluster modes):
 #'
 #' When you launch on more than one machine -- \code{experimentTmux(cores =
-#' c("mega", "birds"))} or \code{experimentFuture(cores = c("localhost",
+#' c("mega", "birds"))} or \code{experimentParallel(cores = c("localhost",
 #' "camas"))} -- \code{.setup_remote_machine()} runs once per unique
 #' remote host before any worker starts. It tries to make the remote R
 #' session look enough like the local one that \code{global.R} runs the
@@ -288,7 +303,7 @@
 #'
 #' @section Managing remote workers from the calling machine:
 #'
-#' Once \code{experimentFuture(cores = c("localhost", "camas", "dougfir"))}
+#' Once \code{experimentParallel(cores = c("localhost", "camas", "dougfir"))}
 #' is launched, the workers on \code{camas} and \code{dougfir} are no
 #' longer reachable via local \code{ps} / \code{tools::pskill()} -- they
 #' are R processes on other machines.  \code{\link{experimentFutureList}()}
@@ -325,7 +340,7 @@
 #' SSH) for up to 10 s until the workers actually exit, then runs
 #' [tmuxRefreshQueueStatus()] on each unique queue file to put the
 #' now-orphaned \verb{RUNNING} rows back in the queue as \verb{INTERRUPTED}.  When
-#' \code{ss_id} was supplied to the original \code{experimentFuture()}
+#' \code{ss_id} was supplied to the original \code{experimentParallel()}
 #' call, an \code{<queue_path>.ss_id} sidecar is left behind;
 #' \code{kill = TRUE} reads it and pushes the same demotion to the
 #' Google Sheet via \code{.gs_demote_after_kill()}, so the GS view
@@ -443,7 +458,7 @@
 #'   \item [tmuxRefreshQueueStatus()] / [tmuxFindDuplicates()] /
 #'     [tmuxKillPanes()] -- operational tools that work regardless of
 #'     which runner produced the queue.
-#'   \item [experimentFutureList()] -- \code{experimentFuture}-side
+#'   \item [experimentFutureList()] -- \code{experimentParallel}-side
 #'     equivalent of \code{tmuxListPanes()}: discovers live workers
 #'     across the cluster (driven off the queue file's RUNNING rows
 #'     plus an \code{ssh <core> hostname -s} alias probe), and with
@@ -464,7 +479,7 @@
 #'     it is forwarded to every `spades()` call, e.g.
 #'     `experiment2(sim1, sim2, events = list(fireSpread = "init"))`. The
 #'     \emph{same} `events` apply to all simulations / replicates.
-#'   \item [experimentTmux()] / [experimentFuture()] / [experimentSBATCH()]:
+#'   \item [experimentTmux()] / [experimentParallel()] / [experimentSBATCH()]:
 #'     there is no `events` argument because these functions do not call
 #'     `spades()` -- your `global.R` does. To control events, add an `events`
 #'     column to `df` (each cell is the `events` spec for that row) and, inside

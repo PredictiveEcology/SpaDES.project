@@ -91,8 +91,8 @@ test_that("every launcher's worker path passes the per-host worker count to tmux
   expect_match(paste(readLines(unlist(es$job_scripts)[[1]]), collapse = "\n"),
                "n_workers_on_host = 2L", fixed = TRUE)
 
-  ## experimentFuture: the callr worker, and the cluster worker via runWorkerLoopFuture
-  for (fn in c("experimentFuture", "runWorkerLoopFuture")) {
+  ## experimentParallel: the callr worker, and the cluster worker via runWorkerLoopFuture
+  for (fn in c(".experimentCallr", "runWorkerLoopFuture")) {
     src <- paste(deparse(getFromNamespace(fn, "SpaDES.project")), collapse = "\n")
     expect_match(src, "n_workers_on_host", fixed = TRUE, info = fn)
   }

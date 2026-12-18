@@ -74,7 +74,7 @@ test_that("a worker (SPADES_USE_REQUIRE=false, option unset) skips Require in se
 test_that("experimentFuture() workers and experimentSBATCH() jobs get SPADES_USE_REQUIRE=false", {
   expect_identical(SpaDES.project:::.workerEnv, c(SPADES_USE_REQUIRE = "false"))
 
-  ## each callr::r_bg() that starts an experimentFuture worker passes .workerEnv in `env`
+  ## each callr::r_bg() that starts an experimentParallel worker passes .workerEnv in `env`
   for (fn in c("experimentFuture", "runWorkerLoopFuture")) {
     src <- paste(deparse(getFromNamespace(fn, "SpaDES.project")), collapse = "\n")
     nStart <- lengths(regmatches(src, gregexpr("callr::r_bg(", src, fixed = TRUE)))

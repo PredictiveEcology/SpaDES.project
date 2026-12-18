@@ -32,7 +32,7 @@
 #' Sensible terra / GDAL / PROJ settings for one of several workers on a host
 #'
 #' Called once in each worker R process started by [experimentTmux()],
-#' [experimentFuture()] and [experimentSBATCH()], before `global_path` is
+#' [experimentParallel()] and [experimentSBATCH()], before `global_path` is
 #' sourced. Each setting is skipped if the user has already chosen it:
 #' `terra::terraOptions(todisk = TRUE)` (skipped if `getOption("terra_default")$todisk`
 #' is set), `terra::gdalCache()` set to 5% of this host's RAM divided by the
