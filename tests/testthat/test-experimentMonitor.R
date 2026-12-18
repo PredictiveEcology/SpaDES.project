@@ -1,6 +1,6 @@
 # Tests for experimentMonitor(), experimentFutureList(), claim-time scrub,
 # log_file resolution, queueRead() polymorphism, and the <queue>.ss_id
-# sidecar dropped by experimentFuture(ss_id=).
+# sidecar dropped by experimentParallel(ss_id=).
 #
 # These exercise the local-machine code path only (callr::r_bg backend, no
 # ss_id, no remote `cores`).  Cross-machine / GS branches require live SSH
@@ -19,7 +19,7 @@ testthat::test_that("experimentMonitor(ef) lists live local workers with log_fil
 
   df <- data.frame(.scenario = c("A", "B"), .rep = c(1, 1),
                    stringsAsFactors = FALSE)
-  ef <- experimentFuture(
+  ef <- experimentParallel(
     df = df, global_path = global, queue_path = file.path(td, "future_queue.rds"),
     cores = NULL, n_workers = 2L, log_dir = file.path(td, "logs")
   )
@@ -56,7 +56,7 @@ testthat::test_that("experimentMonitor(ef, stats = TRUE) decorates with CPU / RA
   writeLines("for (i in 1:20) { Sys.sleep(0.5) }", global)
   df <- data.frame(.scenario = c("A", "B"), .rep = c(1, 1),
                    stringsAsFactors = FALSE)
-  ef <- experimentFuture(
+  ef <- experimentParallel(
     df = df, global_path = global, queue_path = file.path(td, "future_queue.rds"),
     cores = NULL, n_workers = 2L, log_dir = file.path(td, "logs")
   )
@@ -89,7 +89,7 @@ testthat::test_that("experimentMonitor(queue_paths = ...) works without an ef ha
   global <- file.path(td, "global.R")
   writeLines("for (i in 1:20) { Sys.sleep(0.5) }", global)
   df <- data.frame(.scenario = "A", .rep = 1, stringsAsFactors = FALSE)
-  ef <- experimentFuture(df = df, global_path = global, queue_path = qp,
+  ef <- experimentParallel(df = df, global_path = global, queue_path = qp,
                           cores = NULL, n_workers = 1L,
                           log_dir = file.path(td, "logs"))
   on.exit(try(killExperimentFuture(ef, force = TRUE), silent = TRUE), add = TRUE)
@@ -113,7 +113,7 @@ testthat::test_that("experimentFutureList(ef) returns the same workers as experi
   global <- file.path(td, "global.R")
   writeLines("Sys.sleep(120)", global)   # long-lived so both calls see the same set
   df <- data.frame(.scenario = c("A","B"), .rep = c(1,1), stringsAsFactors = FALSE)
-  ef <- experimentFuture(
+  ef <- experimentParallel(
     df = df, global_path = global,
     queue_path = file.path(td, "future_queue.rds"),
     cores = NULL, n_workers = 2L, log_dir = file.path(td, "logs")
@@ -143,7 +143,7 @@ testthat::test_that("experimentFutureList(ef, kill = TRUE) signals workers and d
   writeLines("Sys.sleep(120)", global)   # long enough to be killed
   df <- data.frame(.scenario = c("A","B"), .rep = c(1,1), stringsAsFactors = FALSE)
   qp <- file.path(td, "future_queue.rds")
-  ef <- experimentFuture(df = df, global_path = global, queue_path = qp,
+  ef <- experimentParallel(df = df, global_path = global, queue_path = qp,
                           cores = NULL, n_workers = 2L,
                           log_dir = file.path(td, "logs"))
   on.exit(try(killExperimentFuture(ef, force = TRUE), silent = TRUE), add = TRUE)
@@ -235,7 +235,7 @@ testthat::test_that("experimentFuture(ss_id = ...) drops a <queue_path>.ss_id si
   qp <- file.path(td, "future_queue.rds")
   saveRDS(data.frame(x = 1L), qp)
   fake_ss <- "STUB_SHEET_ID"
-  writeLines(fake_ss, paste0(qp, ".ss_id"))   # mirrors experimentFuture()'s line
+  writeLines(fake_ss, paste0(qp, ".ss_id"))   # mirrors experimentParallel()'s line
   testthat::expect_true(file.exists(paste0(qp, ".ss_id")))
   testthat::expect_equal(trimws(readLines(paste0(qp, ".ss_id"), warn = FALSE)),
                          fake_ss)

@@ -3,16 +3,16 @@
 
 #' Wait for, watch and stop experiment workers
 #'
-#' Companions to [experimentFuture()], [experimentSBATCH()] and
+#' Companions to [experimentParallel()], [experimentSBATCH()] and
 #' [experimentTmux()]. Once workers are running, [experimentMonitor()] shows
 #' what each is doing, the `await*` functions block until they finish, and the
 #' `kill*` functions stop them. [experimentFutureList()] finds
-#' `experimentFuture()` workers from any R session, including ones started by
+#' `experimentParallel()` workers from any R session, including ones started by
 #' an earlier session.
 #'
 #' @examples
 #' \dontrun{
-#' # These need running workers; see ?experimentFuture and ?experimentSBATCH
+#' # These need running workers; see ?experimentParallel and ?experimentSBATCH
 #' # for how to start them. `ef` and `es` are what those return.
 #' experimentMonitor(ef)               # what each worker is running
 #' experimentMonitor(ef, stats = TRUE) # with CPU and memory use

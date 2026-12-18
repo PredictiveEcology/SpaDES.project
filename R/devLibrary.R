@@ -6,7 +6,7 @@
 #' builds a new *dev* library beside it, in `<stable>_dev/<id>`, and each job is
 #' given the pair as its library path. The `experiment*` launchers do this:
 #' `experimentTmux(devPackages = )`, `experimentSBATCH(devPackages = )` and
-#' `experimentFuture(devPackages = )` call `newDevLibrary()` once, before any worker
+#' `experimentParallel(devPackages = )` call `newDevLibrary()` once, before any worker
 #' starts, and start every worker with `options(spades.packagePath = c(<dev>, <stable>),
 #' SpaDES.project.updateRprofile = FALSE)` and `.libPaths(c(<dev>, <stable>))`, so the job's
 #' own `setupProject()` needs no `packagePath`. A running job's libraries are therefore

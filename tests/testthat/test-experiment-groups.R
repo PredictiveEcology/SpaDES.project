@@ -191,7 +191,7 @@ test_that("experimentSBATCH without .group is as before: n_workers jobs, one opt
   expect_false(any(grepl("dependency|group =", b)))
 })
 
-# --- experimentFuture (local workers) -----------------------------------------------------
+# --- experimentParallel (local workers) -----------------------------------------------------
 
 test_that("experimentFuture runs the groups in .after order, each on its own workers", {
   skip_if_not_installed("callr")
@@ -200,7 +200,7 @@ test_that("experimentFuture runs the groups in .after order, each on its own wor
   td <- withr::local_tempdir()
   log <- file.path(td, "order.txt")
   withr::local_envvar(SPADES_AFTER_POLL_SECONDS = "0.2") # the workers inherit it
-  ef <- suppressMessages(experimentFuture(
+  ef <- suppressMessages(experimentParallel(
     df = chainDf(), global_path = mkGroupGlobal(td, log),
     n_workers = c(fit = 2, hc = 1, score = 1), queue_path = file.path(td, "q.rds"),
     log_dir = file.path(td, "logs"), snapshot_library = FALSE))

@@ -12,11 +12,20 @@ building large datasets of alternative mechanisms to enable ensemble
 modeling, and other possibilities.
 }
 \details{
-There are five functions to choose from; these can be classified into
+Start with \code{\link[=experiment]{experiment()}}. It takes any of the three ways to describe the runs
+(one \code{simList} and alternatives, several \code{simList}s, or a design \code{data.frame} plus
+the code each row runs) and sends them to a backend: \code{"sequential"} (this
+session, the default), \code{"parallel"}, \code{"tmux"}, \code{"slurm"} or \code{"future"}. Each
+backend is also a function of its own name: \code{\link[=experimentSequential]{experimentSequential()}},
+\code{\link[=experimentParallel]{experimentParallel()}}, \code{\link[=experimentTmux]{experimentTmux()}}, \code{\link[=experimentSlurm]{experimentSlurm()}} and
+\code{\link[=experimentFuture]{experimentFuture()}}. The rest of this page describes the older functions and
+the queue they all share.
+
+The older functions can be classified into
 two groups. The first group
 (\code{\link[=experiment]{experiment()}} / \code{\link[=experiment2]{experiment2()}}) is conceptually simpler: it works on
 in-memory \code{simList} objects directly. The second group
-(\code{\link[=experimentTmux]{experimentTmux()}} / \code{\link[=experimentFuture]{experimentFuture()}} / \code{\link[=experimentSBATCH]{experimentSBATCH()}}) is built
+(\code{\link[=experimentTmux]{experimentTmux()}} / \code{\link[=experimentParallel]{experimentParallel()}} / \code{\link[=experimentSBATCH]{experimentSBATCH()}}) is built
 around a project \code{global.R} script (typically where \code{\link[=setupProject]{setupProject()}} is run)
 and a shared job queue. This second group becomes more useful as the number
 of runs (e.g., scenarios, replicates) become numerous, long, spread across machines,
@@ -74,7 +83,7 @@ a status you set while its job ran. Every launch on an existing queue sets its
 workers back in the queue as "INTERRUPTED", so a relaunch runs what is left.
 See \link{experimentStatus} for the whole model.
 
-These three share the queue and the run-naming convention and differ only in
+These share the queue and the run-naming convention and differ only in
 \emph{how} parallel workers are spawned:
 
 \describe{
@@ -85,12 +94,18 @@ spawns one tmux pane per worker, optionally across
 ssh-reachable machines. Best for interactive use where you want to
 watch workers live (\verb{tmux attach}). Workers can be stopped with
 \code{\link[=tmuxKillPanes]{tmuxKillPanes()}}.}
-\item{\code{\link[=experimentFuture]{experimentFuture()}}}{When there is little to no debugging
+\item{\code{\link[=experimentSequential]{experimentSequential()}}}{The jobs one after another in this R
+session; returns when the queue is done. For small experiments, examples
+and debugging.}
+\item{\code{\link[=experimentParallel]{experimentParallel()}}}{When there is little to no debugging
 necessary, this function will use background R processes using
 either \code{callr::r_bg()} if all workers are local,
 or \code{future::cluster} if some of the workers are on different machines.
-Best for stable scripts. Workers can be stopped with \code{\link[=killExperimentFuture]{killExperimentFuture()}}.}
-\item{\code{\link[=experimentSBATCH]{experimentSBATCH()}}}{One Slurm batch job per worker. Best for
+Best for stable scripts. Workers can be stopped with \code{\link[=killExperimentFuture]{killExperimentFuture()}}.
+Called \code{experimentFuture()} before version 1.2.0.9071.}
+\item{\code{\link[=experimentFuture]{experimentFuture()}}}{Workers on the plan set with
+\code{future::plan()} (any \code{future} backend); it never sets a plan.}
+\item{\code{\link[=experimentSlurm]{experimentSlurm()}} (also \code{experimentSBATCH()})}{One Slurm batch job per worker. Best for
 HPC clusters with \code{sbatch} / \code{squeue} / \code{scancel}. Block with
 \code{\link[=awaitExperimentSBATCH]{awaitExperimentSBATCH()}} (polls \code{squeue}) or stop with
 \code{\link[=killExperimentSBATCH]{killExperimentSBATCH()}} (graceful via stop files; \code{force = TRUE}
@@ -98,7 +113,7 @@ issues \code{scancel}). Inspect generated job scripts with
 \code{dry_run = TRUE}.}
 }
 
-All three of these accept the same core arguments:
+All of these accept the same core arguments:
 
 \describe{
 \item{\code{df}}{The parameter grid; one row = one job. Column names become
@@ -128,11 +143,11 @@ A typical usage pattern:
 \preformatted{
 df <- expand.grid(.scenario = c("A", "B"), .rep = 1:2,
                   stringsAsFactors = FALSE)
-ef <- experimentFuture(df = df, global_path = "global.R",
+ef <- experimentParallel(df = df, global_path = "global.R",
                        n_workers = 2L, log_dir = "logs")
 }
 
-Swap \code{experimentFuture()} for \code{experimentTmux()} or \code{experimentSBATCH()}
+Swap \code{experimentParallel()} for \code{experimentTmux()} or \code{experimentSBATCH()}
 (adjusting \code{cores} / \code{n_workers} / \code{sbatch_opts}) and the rest of the
 driver script is unchanged.
 }
@@ -204,7 +219,7 @@ that.
 
 
 When you launch on more than one machine -- \code{experimentTmux(cores =
-c("mega", "birds"))} or \code{experimentFuture(cores = c("localhost",
+c("mega", "birds"))} or \code{experimentParallel(cores = c("localhost",
 "camas"))} -- \code{.setup_remote_machine()} runs once per unique
 remote host before any worker starts. It tries to make the remote R
 session look enough like the local one that \code{global.R} runs the
@@ -302,7 +317,7 @@ do it once per unique host per call.
 \section{Managing remote workers from the calling machine}{
 
 
-Once \code{experimentFuture(cores = c("localhost", "camas", "dougfir"))}
+Once \code{experimentParallel(cores = c("localhost", "camas", "dougfir"))}
 is launched, the workers on \code{camas} and \code{dougfir} are no
 longer reachable via local \code{ps} / \code{tools::pskill()} -- they
 are R processes on other machines.  \code{\link{experimentFutureList}()}
@@ -339,7 +354,7 @@ After signalling, it polls (locally via \code{/proc}, remotely via
 SSH) for up to 10 s until the workers actually exit, then runs
 \code{\link[=tmuxRefreshQueueStatus]{tmuxRefreshQueueStatus()}} on each unique queue file to put the
 now-orphaned \verb{RUNNING} rows back in the queue as \verb{INTERRUPTED}.  When
-\code{ss_id} was supplied to the original \code{experimentFuture()}
+\code{ss_id} was supplied to the original \code{experimentParallel()}
 call, an \code{<queue_path>.ss_id} sidecar is left behind;
 \code{kill = TRUE} reads it and pushes the same demotion to the
 Google Sheet via \code{.gs_demote_after_kill()}, so the GS view
@@ -459,7 +474,7 @@ form.
 \item \code{\link[=tmuxRefreshQueueStatus]{tmuxRefreshQueueStatus()}} / \code{\link[=tmuxFindDuplicates]{tmuxFindDuplicates()}} /
 \code{\link[=tmuxKillPanes]{tmuxKillPanes()}} -- operational tools that work regardless of
 which runner produced the queue.
-\item \code{\link[=experimentFutureList]{experimentFutureList()}} -- \code{experimentFuture}-side
+\item \code{\link[=experimentFutureList]{experimentFutureList()}} -- \code{experimentParallel}-side
 equivalent of \code{tmuxListPanes()}: discovers live workers
 across the cluster (driven off the queue file's RUNNING rows
 plus an \code{ssh <core> hostname -s} alias probe), and with
@@ -482,7 +497,7 @@ events executed for each module (see \code{\link[SpaDES.core:spades]{SpaDES.core
 it is forwarded to every \code{spades()} call, e.g.
 \code{experiment2(sim1, sim2, events = list(fireSpread = "init"))}. The
 \emph{same} \code{events} apply to all simulations / replicates.
-\item \code{\link[=experimentTmux]{experimentTmux()}} / \code{\link[=experimentFuture]{experimentFuture()}} / \code{\link[=experimentSBATCH]{experimentSBATCH()}}:
+\item \code{\link[=experimentTmux]{experimentTmux()}} / \code{\link[=experimentParallel]{experimentParallel()}} / \code{\link[=experimentSBATCH]{experimentSBATCH()}}:
 there is no \code{events} argument because these functions do not call
 \code{spades()} -- your \code{global.R} does. To control events, add an \code{events}
 column to \code{df} (each cell is the \code{events} spec for that row) and, inside

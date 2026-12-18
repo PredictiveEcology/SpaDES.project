@@ -137,7 +137,7 @@ NULL
 #'     argument is an existing local `.rds` file and `name` is not
 #'     supplied, the queue is loaded via `readRDS()`. Useful for the
 #'     file-backed queues written by `experimentTmux()` /
-#'     `experimentFuture()` / `experimentSBATCH()` when no `ss_id` was
+#'     `experimentParallel()` / `experimentSBATCH()` when no `ss_id` was
 #'     supplied.}
 #'   \item{Google Sheet: `queueRead(folder, name)`}{Convenience wrapper
 #'     around `googledrive::drive_ls()` + `googlesheets4::read_sheet()`.
@@ -162,7 +162,7 @@ NULL
 #'   Ignored for local-RDS reads.
 #' @return `queueRead()`: A `data.table`. Pipe through [as_scenario()] for scenario records.
 #' @seealso [queueUploadMissing()], [outList()], [outScenarios()],
-#'   [experimentFuture()], [experimentTmux()], [experimentSBATCH()]
+#'   [experimentParallel()], [experimentTmux()], [experimentSBATCH()]
 #' @export
 #' @rdname queue-peek
 queueRead <- function(folder, name, sheet = NULL, col_types = "c") {

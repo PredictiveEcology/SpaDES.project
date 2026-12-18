@@ -1669,7 +1669,7 @@ tmuxRunNextWorker <- function(queue_path, global_path,
   stopifnot(file.exists(global_path))
   on_interrupt <- match.arg(on_interrupt)
 
-  PANE      <- Sys.getenv("TMUX_PANE")
+  PANE      <- if (.inSessionWorker()) "" else Sys.getenv("TMUX_PANE")
   use_gs    <- !is.null(ss_id)
 
   # ---- Google Sheets backend ----
@@ -1774,7 +1774,7 @@ tmuxRunNextWorker <- function(queue_path, global_path,
       # OSC 2 propagates through the SSH PTY to local tmux and updates
       # #{pane_title}  -- works for both local and remote panes.
       # Guard against polluting non-tmux log files with raw escape bytes.
-      if (nzchar(Sys.getenv("TMUX")) || isatty(stdout())) cat(sprintf("\033]2;%s\007", .pane_title))
+      if (!.inSessionWorker() && (nzchar(Sys.getenv("TMUX")) || isatty(stdout()))) cat(sprintf("\033]2;%s\007", .pane_title))
       # select-pane -T is more reliable but requires a local TMUX_PANE id.
       if (nzchar(PANE)) {
         if (exists(".tmux_run", mode = "function"))
@@ -1806,7 +1806,7 @@ tmuxRunNextWorker <- function(queue_path, global_path,
     lastErr <- NA_character_
     outcome <- tryCatch(
       withCallingHandlers({
-        source(global_path, local = scn_env)
+        .saveJobResult(source(global_path, local = scn_env)$value, scn_env, row_i)
         "ok"
       }, error = function(e) {
         # Capture call stack while frames are still intact, then mark ERROR.
@@ -1915,7 +1915,7 @@ tmuxRunNextWorker <- function(queue_path, global_path,
   try({
     .prefix <- getOption(".spades_pane_prefix", "")
     .pane_title <- if (nzchar(.prefix)) paste0(.prefix, "-", runName) else runName
-    if (nzchar(Sys.getenv("TMUX")) || isatty(stdout())) cat(sprintf("\033]2;%s\007", .pane_title))
+    if (!.inSessionWorker() && (nzchar(Sys.getenv("TMUX")) || isatty(stdout()))) cat(sprintf("\033]2;%s\007", .pane_title))
     if (nzchar(PANE)) {
       if (exists(".tmux_run", mode = "function"))
         .tmux_run("select-pane", "-t", PANE, "-T", .pane_title)
@@ -1952,7 +1952,7 @@ tmuxRunNextWorker <- function(queue_path, global_path,
   lastErr <- NULL
   outcome <- tryCatch(
     withCallingHandlers({
-      source(global_path, local = scn_env)
+      .saveJobResult(source(global_path, local = scn_env)$value, scn_env, i)
       "ok"
     }, error = function(e) {
       # Capture call stack while frames are still intact, then mark ERROR.
@@ -2054,8 +2054,10 @@ tmuxRunWorkerLoop <- function(queue_path, global_path,
   # only speeds up a later interactive showCache(). A queue worker never makes
   # that call, so the fork is an idle extra process for the whole job.
   options(reproducible.showCachePreWarm = FALSE)
-  # terra / GDAL / PROJ settings for one of several workers on this host
-  .workerResourceDefaults(n_workers_on_host)
+  # terra / GDAL / PROJ settings for one of several workers on this host; not for the user's own
+  # session, where experimentSequential() runs its worker
+  if (!isTRUE(getOption("SpaDES.project.inSessionWorker")))
+    .workerResourceDefaults(n_workers_on_host)
   # Authenticate with Google before any sheet access.
   # Setting options alone is not sufficient in a non-interactive Rscript session;
   # gs4_auth() must be called explicitly so gargle loads the cached token.
@@ -2549,8 +2551,11 @@ tmuxSetPaneTitle <- function(oldTitle, newTitle) {
 #' @noRd
 ## A worker pane's title at a job end: the run's title and how it ended (`<title>: DONE`). The
 ## escape reaches the pane through ssh too, so remote workers' titles change as well.
+## Jobs running in the user's own session (experimentSequential()): they must not retitle its terminal.
+.inSessionWorker <- function() isTRUE(getOption("SpaDES.project.inSessionWorker"))
+
 .setPaneTitle <- function(pane, title) {
-  if (nzchar(Sys.getenv("TMUX")) || isatty(stdout())) cat(sprintf("\033]2;%s\007", title))
+  if (!.inSessionWorker() && (nzchar(Sys.getenv("TMUX")) || isatty(stdout()))) cat(sprintf("\033]2;%s\007", title))
   if (nzchar(pane)) try(.tmux_run("select-pane", "-t", pane, "-T", title), silent = TRUE)
 }
 
@@ -2606,7 +2611,7 @@ tmuxSetPaneTitle <- function(oldTitle, newTitle) {
 #'     aliases (`~/.ssh/config` / `/etc/hosts` entries), and verifies
 #'     each PID is alive (`/proc/<pid>` locally, batched
 #'     `ssh <alias> "[ -d /proc/<pid> ]"` remotely).  This is the
-#'     [experimentFuture()] / [experimentSBATCH()] equivalent of the
+#'     [experimentParallel()] / [experimentSBATCH()] equivalent of the
 #'     tmux pane scan -- workers there don't necessarily live in a
 #'     tmux pane, so the queue file is the authoritative record.
 #' }
@@ -2671,7 +2676,7 @@ experimentMonitor <- function(ef = NULL, queue_paths = NULL, stats = FALSE) {
 #' Thin alias for [experimentMonitor()] in tmux-scan mode (no `ef` /
 #' `queue_paths`).  Preserved for backwards compatibility; new code
 #' should call `experimentMonitor()` directly so the same call works for
-#' [experimentFuture()] / [experimentSBATCH()] runs by passing `ef`.
+#' [experimentParallel()] / [experimentSBATCH()] runs by passing `ef`.
 #'
 #' @inheritParams experimentMonitor
 #' @return `tmuxListPanes()`: Same as `experimentMonitor(stats = stats)` in tmux mode -- see
@@ -3537,7 +3542,7 @@ get_sim_year_heartbeat <- function(output_path,
 ## asserts that none of them loses it.
 
 ## The environment every experiment* worker is started with, so it never installs packages:
-## experimentTmux() puts it on each launch command (.workerEnvArg()), experimentFuture() passes it to
+## experimentTmux() puts it on each launch command (.workerEnvArg()), experimentParallel() passes it to
 ## callr, experimentSBATCH() exports it in the job script.
 .workerEnv <- c(SPADES_USE_REQUIRE = "false")
 

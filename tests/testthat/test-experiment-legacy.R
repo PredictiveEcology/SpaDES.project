@@ -123,7 +123,7 @@ test_that("experiment reports that cl is deprecated", {
   msgs <- capture_messages(experiment(mkBase(td), cl = 1, saveExperiment = FALSE))
 
   expect_true(any(grepl("deprecated", msgs)))
-  expect_true(any(grepl("future::plan", msgs, fixed = TRUE)))
+  expect_true(any(grepl("backend", msgs, fixed = TRUE)))
 })
 
 test_that("simInitAndExperiment builds the simList and runs it", {

@@ -79,7 +79,7 @@
 #'
 #' \tabular{ll}{
 #'   [experimentTmux()] \tab Run jobs in `tmux` panes, on this machine or remote ones.\cr
-#'   [experimentFuture()] \tab Run jobs in background R processes.\cr
+#'   [experimentParallel()] \tab Run jobs in background R processes.\cr
 #'   [experimentSBATCH()] \tab Run jobs on a Slurm cluster.\cr
 #'   [experimentMonitor()] \tab Watch the workers of any of these.\cr
 #'   [awaitExperimentFuture()], [awaitExperimentSBATCH()] \tab Wait for the workers to finish.\cr

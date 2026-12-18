@@ -86,7 +86,7 @@ none. \code{snapshotLibrary()} returns the snapshot directory.
 \code{sweepLibrarySnapshots()} returns the directories it removed.
 }
 \description{
-Every experiment backend (\code{experimentTmux()}, \code{experimentFuture()},
+Every experiment backend (\code{experimentTmux()}, \code{experimentParallel()},
 \code{experimentSBATCH()}) runs many jobs against one project library. Nothing
 stops that library from being modified while jobs use it, and R lazy-loads
 package objects from \verb{R/<pkg>.rdb} by file offset, so replacing a package

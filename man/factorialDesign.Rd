@@ -9,16 +9,19 @@ factorialDesign(sim, params, modules, objects = list(), inputs, replicates = 1)
 \arguments{
 \item{sim}{A \code{simList}, acting as the basis for the experiment.}
 
-\item{params}{Like for \code{\link[SpaDES.core:simInit]{SpaDES.core::simInit()}}, but for each parameter, provide a list of
+\item{params}{Form 1: like for \code{\link[SpaDES.core:simInit]{SpaDES.core::simInit()}}, but for each parameter, a list of
 alternative values.}
 
-\item{modules}{Like for \code{\link[SpaDES.core:simInit]{SpaDES.core::simInit()}}, but a list of \code{module} names (as strings).}
+\item{modules}{Form 1: like for \code{\link[SpaDES.core:simInit]{SpaDES.core::simInit()}}, but a list of \code{module} names (as strings).}
 
-\item{objects}{Like for \code{\link[SpaDES.core:simInit]{SpaDES.core::simInit()}}, but a list of named lists of named objects.}
+\item{objects}{Form 1: like for \code{\link[SpaDES.core:simInit]{SpaDES.core::simInit()}}, but a list of named lists of named objects.}
 
-\item{inputs}{Like for \code{\link[SpaDES.core:simInit]{SpaDES.core::simInit()}}, but a list of \code{inputs} data.frames.}
+\item{inputs}{Form 1: like for \code{\link[SpaDES.core:simInit]{SpaDES.core::simInit()}}, but a list of \code{inputs} data.frames.}
 
-\item{replicates}{The number of replicates to run of the same \code{simList}.}
+\item{replicates}{The number of replicates to run of the same \code{simList}.
+See details and examples. To minimize memory overhead, currently,
+this must be length 1, i.e., all \code{...} simList objects will
+receive the same number of replicates.}
 }
 \value{
 A \code{data.frame}, one row per run.
@@ -34,7 +37,7 @@ cell); column names are \code{module.parameter}, plus a \code{modules} index, an
 }
 \details{
 This is the engine behind \code{\link[=experiment]{experiment()}}. It is exported so the same design
-can also seed the file-queue \link{experiment_family} (\code{experimentFuture()} etc.):
+can also seed the file-queue \link{experiment_family} (\code{experimentParallel()} etc.):
 map each row's indices back to values to build their \code{df}.
 }
 \examples{
