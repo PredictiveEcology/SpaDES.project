@@ -132,6 +132,9 @@ experiment <- function(x, run, replicates = 1, params, modules, objects = list()
   } else {
     if (!missing(run))
       stop("`run` is for a design data.frame; a simList's runs call spades()", call. = FALSE)
+    isSimList <- is.list(x) && length(x) && all(vapply(x, isSim, logical(1)))
+    if (!isSim(x) && !isSimList)   # before the Suggests check, so a wrong `x` says so
+      stop("`x` must be a `simList`, a list of `simList`s, or a design data.frame", call. = FALSE)
     .experiment2RequireDeps()
     if (isSim(x)) {
       if (!missing(cl) && !is.null(cl))
@@ -148,10 +151,8 @@ experiment <- function(x, run, replicates = 1, params, modules, objects = list()
       }
       sims <- built$sims
       design <- built$experiment
-    } else if (is.list(x) && length(x) && all(vapply(x, isSim, logical(1)))) {
-      sims <- .experimentListSims(x, replicates)
     } else {
-      stop("`x` must be a `simList`, a list of `simList`s, or a design data.frame", call. = FALSE)
+      sims <- .experimentListSims(x, replicates)
     }
     ## its own folder: the launchers keep the jobs' objects in a file beside the queue
     if (is.null(queue_path)) queue_path <- file.path(tempfile("experiment"), "experiment_queue.rds")

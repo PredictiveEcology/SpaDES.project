@@ -128,8 +128,8 @@ test_that("several simLists run with replicates, and come back as simLists; clea
   expect_s4_class(out, "simLists")
   expect_setequal(ls(out), c("base_rep1", "alt_rep1", "base_rep2", "alt_rep2"))
   expect_identical(out$alt_rep2$x, "alt")
-  expect_identical(SpaDES.core::outputPath(out$base_rep2),
-                   normalizePath(file.path(td, "base", "base_rep2"), mustWork = FALSE))
+  op <- SpaDES.core::outputPath(out$base_rep2)   # Windows writes td two ways (RUNNER~1, runneradmin)
+  expect_identical(c(basename(dirname(op)), basename(op)), c("base", "base_rep2"))
 
   out2 <- suppressMessages(experiment(list(base = mk("base")), clearSimEnv = TRUE))
   expect_length(ls(SpaDES.core::envir(out2$base_rep1)), 0L)
