@@ -31,8 +31,10 @@ test_that("test setupProject - actually simplest", {
                 function(o) repDefaults[[o]])))
   if (isNamespaceLoaded("reproducible"))
     expect_false(is.null(getOption("reproducible.messageColourFunction")))
-  nams <- sort(intersect(names(out$paths), gsub(".+\\.", "", names(defaults))))
-  nams3 <- sapply(names(out$paths), grep, x = names(defaults), value = TRUE)
+  ## the 7 simInit paths are the defaults; projectPath and packagePath (also in out$paths with
+  ## SpaDES.core >= 3.3.0.9009) are not
+  nams <- sort(intersect(spPaths, gsub(".+\\.", "", names(defaults))))
+  nams3 <- sapply(intersect(names(out$paths), spPaths), grep, x = names(defaults), value = TRUE)
   nams3 <- unlist(unname(nams3[lengths(nams3) > 0]))
   res <- out$paths[nams]
   expect_true(identical(unname(res), unname(defaults[nams3])))
@@ -53,6 +55,14 @@ test_that("test setupProject - actually simplest", {
   )
 
   expect_identical(attr(out$paths, "extraPaths")$projectPath, projPth)
+  ## projectPath and packagePath go to simInit by name, if SpaDES.core keeps any named path
+  if (.spadesCoreKeepsAnyPath()) {
+    expect_identical(out$paths$projectPath, projPth)
+    expect_identical(out$paths$packagePath, attr(out$paths, "extraPaths")$packagePath)
+    expect_false(".previousLibPaths" %in% names(out$paths))
+  } else {
+    expect_identical(names(out$paths), spPaths)
+  }
   ## As above.
   options(c(optsOrig[intersect(changedSpaDESoptions, names(optsOrig))],
             Map(o = setdiff(changedSpaDESoptions, names(optsOrig)),
