@@ -55,7 +55,7 @@ meta_cols <- c("status", "claimed_by", "started_at", "finished_at",
 #'
 #' @description
 #' Every row of a queue made by [experimentTmux()], [experimentSBATCH()] or
-#' [experimentFuture()] has one `status`. The package knows five, and one more belongs
+#' [experimentParallel()] has one `status`. The package knows five, and one more belongs
 #' to you:
 #' \describe{
 #'   \item{`PENDING`}{Open: a worker may claim it. Set when the queue is made, when a

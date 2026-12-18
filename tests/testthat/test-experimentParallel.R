@@ -1,4 +1,4 @@
-# Basic smoke tests for experimentFuture in local-callr mode with a
+# Basic smoke tests for experimentParallel in local-callr mode with a
 # file-backed queue.  These avoid Google Sheets, tmux, and remote SSH.
 
 testthat::test_that("experimentFuture (local, file queue) runs all jobs to DONE", {
@@ -28,7 +28,7 @@ testthat::test_that("experimentFuture (local, file queue) runs all jobs to DONE"
   df <- data.frame(.ELFind = c("A", "B", "C"), .rep = c(1, 1, 1),
                    check.names = FALSE)
 
-  ef <- experimentFuture(
+  ef <- experimentParallel(
     df          = df,
     global_path = global,
     queue_path  = queue_path,
@@ -51,7 +51,7 @@ testthat::test_that("experimentFuture (local, file queue) runs all jobs to DONE"
   )
 })
 
-testthat::test_that("experimentFuture returns an experimentFuture handle with expected fields", {
+testthat::test_that("experimentFuture returns an experimentParallel handle with expected fields", {
   testthat::skip_if_not_installed("callr")
 
   td <- tempfile("eft"); dir.create(td)
@@ -63,7 +63,7 @@ testthat::test_that("experimentFuture returns an experimentFuture handle with ex
 
   df <- data.frame(.ELFind = "Z", .rep = 1, check.names = FALSE)
 
-  ef <- experimentFuture(
+  ef <- experimentParallel(
     df          = df,
     global_path = global,
     queue_path  = queue_path,
@@ -75,7 +75,7 @@ testthat::test_that("experimentFuture returns an experimentFuture handle with ex
 
   testthat::expect_s3_class(ef, "experimentFuture")
   testthat::expect_true(all(c("procs", "queue_path", "log_dir") %in% names(ef)))
-  # experimentFuture() runs normalizePath() on queue_path. The result is not
+  # experimentParallel() runs normalizePath() on queue_path. The result is not
   # textually equal to the test's input across platforms (Windows flips slashes
   # and may resolve 8.3 short names; macOS resolves /var -> /private/var). Just
   # check the resolved file is the queue file we asked for.
@@ -105,7 +105,7 @@ testthat::test_that("awaitExperimentFuture blocks until workers finish", {
 
   df <- data.frame(.ELFind = c("X", "Y"), .rep = c(1, 2), check.names = FALSE)
 
-  ef <- experimentFuture(
+  ef <- experimentParallel(
     df          = df,
     global_path = global,
     queue_path  = queue_path,
@@ -134,7 +134,7 @@ testthat::test_that("experimentFuture passes `...` to every job (the worker loop
   out <- file.path(td, "out"); dir.create(out)
   global <- file.path(td, "global.R")
   writeLines('saveRDS(outDir, file.path(outDir, paste0(.place, ".rds")))', global)
-  ef <- experimentFuture(df = data.frame(.place = c("A", "B"), .rep = 1, check.names = FALSE),
+  ef <- experimentParallel(df = data.frame(.place = c("A", "B"), .rep = 1, check.names = FALSE),
                          global_path = global, n_workers = 1L, queue_path = file.path(td, "q.rds"),
                          log_dir = file.path(td, "logs"), outDir = out) |> suppressMessages()
   awaitExperimentFuture(ef, verbose = FALSE) |> suppressMessages()

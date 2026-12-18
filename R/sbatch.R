@@ -1,6 +1,6 @@
 # experimentSBATCH  --  Slurm-based parallel job runner
 #
-# Mirrors experimentFuture in capabilities (same shared queue, same global.R
+# Mirrors experimentParallel in capabilities (same shared queue, same global.R
 # sourcing model, same runNameLabel / statusCalculate semantics) but replaces
 # the local-callr / SSH-cluster worker pool with N independent SBATCH jobs.
 # Each Slurm job runs the same tmuxRunWorkerLoop, polling the shared queue
@@ -12,7 +12,7 @@
 #'
 #' @description
 #' A Slurm-native sibling of \code{\link{experimentTmux}} and
-#' \code{\link{experimentFuture}}.  Submits \code{n_workers} long-lived SBATCH
+#' \code{\link{experimentParallel}}.  Submits \code{n_workers} long-lived SBATCH
 #' jobs that each call \code{\link{tmuxRunWorkerLoop}} against the shared
 #' queue, claiming and running rows until the queue is empty (or the
 #' worker's stop file appears).  Same queue / \code{global.R} / \code{runNameLabel}
@@ -137,7 +137,7 @@
 #' table(queueRead(es2$queue_path)$status)            # all DONE
 #' }
 #'
-#' @seealso \code{\link{experimentTmux}}, \code{\link{experimentFuture}},
+#' @seealso \code{\link{experimentTmux}}, \code{\link{experimentParallel}},
 #'   \code{\link{awaitExperimentSBATCH}}, \code{\link{killExperimentSBATCH}}
 #' @export
 #' @param sync_library `NULL` (default) or a character vector of package
@@ -146,7 +146,7 @@
 #'   worker starts. Never sync per job.
 #' @inheritParams .workerDevLibrary
 #' @inheritParams experimentTmux
-#' @inheritParams experimentFuture
+#' @inheritParams experimentParallel
 experimentSBATCH <- function(
   df,
   global_path         = "global.R",
@@ -211,7 +211,7 @@ experimentSBATCH <- function(
     tmuxPrepareQueueFromDF(df, queue_path)
   }
 
-  # -- 4. Google Sheets initialization (mirrors experimentFuture) ------------
+  # -- 4. Google Sheets initialization (mirrors experimentParallel) ------------
   if (!is.null(ss_id)) {
     if (!is.null(email))      options(gargle_oauth_email = email)
     if (!is.null(cache_path)) options(gargle_oauth_cache = cache_path)

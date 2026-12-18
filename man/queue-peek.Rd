@@ -104,7 +104,7 @@ Two call shapes:
 argument is an existing local \code{.rds} file and \code{name} is not
 supplied, the queue is loaded via \code{readRDS()}. Useful for the
 file-backed queues written by \code{experimentTmux()} /
-\code{experimentFuture()} / \code{experimentSBATCH()} when no \code{ss_id} was
+\code{experimentParallel()} / \code{experimentSBATCH()} when no \code{ss_id} was
 supplied.}
 \item{Google Sheet: \code{queueRead(folder, name)}}{Convenience wrapper
 around \code{googledrive::drive_ls()} + \code{googlesheets4::read_sheet()}.
@@ -148,7 +148,7 @@ queueUploadMissing(folder = "https://drive.google.com/drive/folders/<queue folde
 \code{\link[=queueRead]{queueRead()}} for a full snapshot of a queue in a Drive folder.
 
 \code{\link[=queueUploadMissing]{queueUploadMissing()}}, \code{\link[=outList]{outList()}}, \code{\link[=outScenarios]{outScenarios()}},
-\code{\link[=experimentFuture]{experimentFuture()}}, \code{\link[=experimentTmux]{experimentTmux()}}, \code{\link[=experimentSBATCH]{experimentSBATCH()}}
+\code{\link[=experimentParallel]{experimentParallel()}}, \code{\link[=experimentTmux]{experimentTmux()}}, \code{\link[=experimentSBATCH]{experimentSBATCH()}}
 
 \code{\link[=queueRead]{queueRead()}}, \code{\link[=outList]{outList()}}
 }

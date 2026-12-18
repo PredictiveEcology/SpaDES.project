@@ -19,7 +19,7 @@ if (getRversion() >= "3.1.0") {
 #'
 #' This function was moved here from the now-unmaintained `SpaDES.experiment`
 #' package. See also the file-queue based [experiment_family] (e.g.
-#' [experimentFuture()]) for a different, script-oriented approach.
+#' [experimentParallel()]) for a different, script-oriented approach.
 #'
 #' This function, because of its class formalism, allows for methods to be used. For example,
 #' [as.data.table.simLists()] allows user to pull out specific objects (in

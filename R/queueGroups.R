@@ -42,7 +42,7 @@
 #' Queue groups: one call runs a whole campaign
 #'
 #' @description
-#' [experimentSBATCH()], [experimentTmux()] and [experimentFuture()] read three optional
+#' [experimentSBATCH()], [experimentTmux()] and [experimentParallel()] read three optional
 #' queue columns. Without them nothing changes.
 #' \describe{
 #'   \item{`.group`}{Character. The row's group. `n_workers` can be a named vector giving
@@ -63,7 +63,7 @@
 #' How `n_workers` is read when the queue has groups: a named entry gives that group's
 #' workers (at most one per row still to run); the unnamed entry (or an unnamed scalar) is,
 #' in [experimentSBATCH()], the number of workers of each group not named, and in
-#' [experimentTmux()] and [experimentFuture()], a pool of workers that take rows of any
+#' [experimentTmux()] and [experimentParallel()], a pool of workers that take rows of any
 #' group (a pool shares one machine, a Slurm job does not). A group with rows to run and no
 #' worker is an error.
 #'

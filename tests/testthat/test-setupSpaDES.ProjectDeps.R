@@ -28,6 +28,29 @@ test_that("packages copied into a new project library bring their own dependenci
     expect_true("ps" %in% rownames(copied))
 })
 
+## A package can be loaded from a library that has since been deleted (a removed temporary
+## project library; in the tests, the suite library that setup.R deletes after each file).
+## Its loaded path then points nowhere, and it was skipped silently instead of being copied
+## from a library that still has it (pak, after test-setupProject.R).
+
+test_that("a package loaded from a deleted library is copied from one that has it", {
+  skip_on_os("windows")
+  goneLib <- withr::local_tempdir("goneLib")
+  keptLib <- withr::local_tempdir("keptLib")
+  src <- mkTinyPkg("tinyGone", "1.0.0")
+  installTiny(src, goneLib)
+  installTiny(src, keptLib)
+  loadNamespace("tinyGone", lib.loc = goneLib)
+  withr::defer(unloadNamespace("tinyGone"))
+  unlink(goneLib, recursive = TRUE)
+  expect_false(dir.exists(getNamespaceInfo("tinyGone", "path")))
+
+  projLib <- withr::local_tempdir("projLib")
+  setupSpaDES.ProjectDeps(paths = list(packagePath = projLib), deps = "tinyGone",
+                          prevLibPaths = keptLib, verbose = 0)
+  expect_true(file.exists(file.path(projLib, "tinyGone", "Meta", "package.rds")))
+})
+
 ## The bootstrap copy must be a copy, never a hard link: a file damaged in place
 ## in one library (2026-11-25: 26,525 files emptied) was damaged in every
 ## library that shared its inode. Tiny local packages; no user library involved.

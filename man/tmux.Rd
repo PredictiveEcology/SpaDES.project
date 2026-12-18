@@ -329,7 +329,7 @@ List all tmux panes on this machine across every tmux server.
 Thin alias for \code{\link[=experimentMonitor]{experimentMonitor()}} in tmux-scan mode (no \code{ef} /
 \code{queue_paths}).  Preserved for backwards compatibility; new code
 should call \code{experimentMonitor()} directly so the same call works for
-\code{\link[=experimentFuture]{experimentFuture()}} / \code{\link[=experimentSBATCH]{experimentSBATCH()}} runs by passing \code{ef}.
+\code{\link[=experimentParallel]{experimentParallel()}} / \code{\link[=experimentSBATCH]{experimentSBATCH()}} runs by passing \code{ef}.
 }
 
 \section{\code{tmuxFindDuplicates()}}{

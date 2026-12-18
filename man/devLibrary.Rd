@@ -53,7 +53,7 @@ is the frozen \emph{stable} library: nothing installs into it. An update instead
 builds a new \emph{dev} library beside it, in \verb{<stable>_dev/<id>}, and each job is
 given the pair as its library path. The \verb{experiment*} launchers do this:
 \code{experimentTmux(devPackages = )}, \code{experimentSBATCH(devPackages = )} and
-\code{experimentFuture(devPackages = )} call \code{newDevLibrary()} once, before any worker
+\code{experimentParallel(devPackages = )} call \code{newDevLibrary()} once, before any worker
 starts, and start every worker with \verb{options(spades.packagePath = c(<dev>, <stable>), SpaDES.project.updateRprofile = FALSE)} and \verb{.libPaths(c(<dev>, <stable>))}, so the job's
 own \code{setupProject()} needs no \code{packagePath}. A running job's libraries are therefore
 never written to.

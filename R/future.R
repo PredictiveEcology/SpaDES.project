@@ -1,11 +1,11 @@
-# experimentFuture  -- tmux-free parallel job runner
+# experimentParallel  -- tmux-free parallel job runner
 #
 # Mirrors experimentTmux in capabilities (same GoogleSheets queue, same remote
 # machine setup, same global.R sourcing model) but replaces tmux panes with
 # background R processes.  All worker output is captured to per-worker log
 # files on localhost via callr::r_bg(), enabling true streaming logs.
 
-# -- experimentFuture -------------------------------------------------------
+# -- experimentParallel -------------------------------------------------------
 
 #' Run parallel R jobs using background processes (tmux-free)
 #'
@@ -56,7 +56,7 @@
 #' expt <- expand.grid(.scenario = c("A", "B"), .rep = 1:2,
 #'                     stringsAsFactors = FALSE)
 #'
-#' ef <- experimentFuture(
+#' ef <- experimentParallel(
 #'   df          = expt,
 #'   global_path = file.path(tdir, "global.R"),
 #'   n_workers   = 2L,
@@ -78,7 +78,7 @@
 #'
 #' # Graceful stop: workers finish their CURRENT job, then exit.
 #' # Any remaining PENDING jobs stay in the queue and can be resumed later
-#' # by calling experimentFuture() again with the same queue_path.
+#' # by calling experimentParallel() again with the same queue_path.
 #' killExperimentFuture(ef)
 #'
 #' # Immediate stop (force): workers are killed immediately.
@@ -97,9 +97,9 @@
 #' ## -- Resuming after a kill ----------------------------------------------
 #'
 #' # Jobs left as PENDING (or INTERRUPTED with on_interrupt = "requeue") are
-#' # automatically picked up when you call experimentFuture() again with the
+#' # automatically picked up when you call experimentParallel() again with the
 #' # same queue_path  -- no need to re-specify df.
-#' ef2 <- experimentFuture(
+#' ef2 <- experimentParallel(
 #'   df          = expt,         # ignored if queue_path already exists
 #'   global_path = file.path(tdir, "global.R"),
 #'   n_workers   = 2L,
@@ -114,7 +114,7 @@
 #' cat(readLines(ef2$log_files[[1]]), sep = "\n")   # inspect worker 1 log
 #'
 #' ## -- Remote workers (pre-setup required) -------------------------------
-#' ef <- experimentFuture(
+#' ef <- experimentParallel(
 #'   df             = expt,
 #'   global_path    = file.path(tdir, "global.R"),
 #'   cores          = c("node01", "node02"),
@@ -136,7 +136,7 @@
 #'   worker starts. Never sync per job.
 #' @inheritParams .workerDevLibrary
 #' @inheritParams experimentTmux
-experimentFuture <- function(
+experimentParallel <- function(
   df,
   global_path       = "global.R",
   cores             = NULL,
@@ -160,8 +160,56 @@ experimentFuture <- function(
   devInstallFun = NULL,
   ...
 ) {
+  mc <- match.call()
+  mc[[1L]] <- .experimentCallr
+  eval(mc, parent.frame())
+}
 
-  if (!requireNamespace("callr", quietly = TRUE))
+## The runner behind experimentParallel() (mode "callr"), experimentSequential() ("sequential": one
+## worker, in this session) and experimentFuture() ("future": each worker is a future on the user's plan).
+.experimentCallr <- function(
+  df,
+  global_path       = "global.R",
+  cores             = NULL,
+  n_workers         = if (is.null(cores)) 4L else length(cores),
+  queue_path        = NULL,
+  on_interrupt      = c("requeue", "fail"),
+  on_error          = c("stop", "continue"),
+  ss_id             = NULL,
+  forceLocalQueueToGS = FALSE,
+  email             = getOption("gargle_oauth_email"),
+  cache_path        = getOption("gargle_oauth_cache"),
+  runNameLabel      = quote(colnames(q)[1:2]),
+  log_dir           = "logs",
+  activeRunningPath = getOption("spades.activeRunningPath"),
+  sp_dev_path       = NULL,
+  local_pat_file    = NULL,
+  copyModules       = FALSE,
+  sync_library = NULL,
+  snapshot_library = TRUE,
+  devPackages = NULL,
+  devInstallFun = NULL,
+  mode              = c("callr", "sequential", "future"),
+  ...
+) {
+  mode <- match.arg(mode)
+  sequential <- mode == "sequential"
+  if (mode == "future") {
+    if (!requireNamespace("future", quietly = TRUE))
+      stop("experimentFuture() needs the 'future' package", call. = FALSE)
+    if (!is.null(cores))
+      stop("experimentFuture() runs where future::plan() says; it cannot use `cores`", call. = FALSE)
+  }
+
+  if (isTRUE(sequential)) {
+    if (!is.null(cores))
+      stop("experimentSequential() runs the jobs in this R session; it cannot use `cores`",
+           call. = FALSE)
+    if (!is.null(devPackages))
+      stop("experimentSequential() runs the jobs in this R session, whose packages are already ",
+           "loaded; it cannot use `devPackages`", call. = FALSE)
+    n_workers <- 1L
+  } else if (!requireNamespace("callr", quietly = TRUE))
     stop("Package 'callr' is required. Install with: install.packages('callr')",
          call. = FALSE)
 
@@ -312,8 +360,7 @@ experimentFuture <- function(
   }
 
   # -- 6. Determine effective worker hosts -----------------------------------
-  is_local <- is.null(cores) ||
-              all(cores %in% .localHostNames())
+  is_local <- mode != "future" && (is.null(cores) || all(cores %in% .localHostNames()))
 
   # -- 7. Build log and stop-file paths --------------------------------------
   # the group each worker serves (NA: any); see ?experimentGroups
@@ -352,7 +399,42 @@ experimentFuture <- function(
   snap_code <- if (isTRUE(snapshot_library) && !is.null(activeRunningPath))
     .librarySnapshotCode(.libPaths()[1L], activeRunningPath) else ""
 
-  if (is_local) {
+  if (isTRUE(sequential)) {
+    # One worker, called directly in this session, so output shows as the jobs run and
+    # random numbers come from the session's own generator. The loop puts the `...`
+    # objects in .GlobalEnv and sets options; undo both afterwards.
+    dotNames <- if (is.null(dots_path)) character() else names(readRDS(dots_path))
+    had      <- intersect(dotNames, ls(globalenv(), all.names = TRUE))
+    saved    <- mget(had, envir = globalenv())
+    oldOpts  <- options()
+    on.exit({
+      rm(list = intersect(setdiff(dotNames, had), ls(globalenv(), all.names = TRUE)),
+         envir = globalenv())
+      list2env(saved, envir = globalenv())
+      newOpts <- setdiff(names(options()), names(oldOpts))
+      options(oldOpts)
+      options(stats::setNames(vector("list", length(newOpts)), newOpts))
+    }, add = TRUE)
+    options(SpaDES.project.inSessionWorker = TRUE)   # restored by the on.exit above
+    runWorkerLoopFuture(queue_path = queue_path, global_path = global_path,
+                        on_interrupt = on_interrupt, on_error = on_error, ss_id = ss_id,
+                        email = email, cache_path = cache_path, runNameLabel = runNameLabel,
+                        activeRunningPath = activeRunningPath, dots_path = dots_path,
+                        stop_file = NULL, log_file = NULL, group = NULL) # one worker serves every group
+    procs <- list()   # nothing left running
+  } else if (mode == "future") {
+    # Each worker is one future on the user's plan; experimentFuture() never calls plan(). Inside
+    # it, runWorkerLoopFuture(log_file = ) runs the loop in a fresh R (callr), as for remote
+    # workers: its log is written as it runs, and its jobs see the machine's cores, where a
+    # multisession worker itself reports 1 (availableCores(), mc.cores).
+    for (i in seq_len(n_workers)) {
+      wa <- c(worker_args, list(stop_file = stop_files[[i]], log_file = log_files[[i]],
+                                snapshot_library = snapshot_library,
+                                n_workers_on_host = workersOnHost[[i]], group = worker_groups[[i]]))
+      procs[[i]] <- future::future(do.call(.fn, wa), globals = list(.fn = runWorkerLoopFuture, wa = wa),
+                                   packages = "SpaDES.project", seed = TRUE)
+    }
+  } else if (is_local) {
     # Local workers: callr::r_bg() writes stdout + stderr directly to log files.
     # This gives true streaming logs (visible via tail -f) without any sink() magic.
     for (i in seq_len(n_workers)) {
@@ -433,7 +515,8 @@ experimentFuture <- function(
   }
 
   # -- 9. Emit log-watching instructions ------------------------------------
-  # experimentFuture deliberately does NOT spawn tmux panes -- workers run
+  if (!isTRUE(sequential)) {
+  # experimentParallel deliberately does NOT spawn tmux panes -- workers run
   # as background callr processes regardless of whether the master is in a
   # tmux session. Print the per-worker tail-f commands and a single tmux
   # one-liner the user can paste in any shell to spin up a viewing session
@@ -450,6 +533,7 @@ experimentFuture <- function(
     "Or, to view all logs in a single tmux session (paste in a shell):\n  ",
     tmux_oneliner, "\n"
   )
+  }
 
   # -- Return handle ---------------------------------------------------------
   structure(
@@ -462,7 +546,8 @@ experimentFuture <- function(
       cores      = cores,
       is_local   = is_local
     ),
-    class = "experimentFuture"
+    class = unique(c(switch(mode, callr = "experimentParallel", sequential = "experimentSequential",
+                            future = "experimentFuture"), "experimentFuture"))
   )
 }
 
@@ -497,7 +582,7 @@ experimentFuture <- function(
 #' @description
 #' A thin wrapper around \code{\link{tmuxRunWorkerLoop}} that optionally redirects
 #' console output to a log file before entering the job loop.  Used internally
-#' by \code{\link{experimentFuture}} for remote (cluster) workers.  Local
+#' by \code{\link{experimentParallel}} for remote (cluster) workers.  Local
 #' workers use \code{callr::r_bg()} and do not need this wrapper.
 #'
 #' @param queue_path Path to the local RDS queue file.
@@ -554,7 +639,7 @@ runWorkerLoopFuture <- function(
   # spawn the worker loop as a callr::r_bg subprocess so stdout/stderr are
   # OS-level redirected (real-time writes) and the subprocess is
   # discoverable via /proc/<pid>/fd/1 -- same shape as the local
-  # callr::r_bg branch in experimentFuture(), so experimentMonitor() and
+  # callr::r_bg branch in experimentParallel(), so experimentMonitor() and
   # the /proc-scan fallback see remote workers too.
   #
   # R-level sink() (the previous implementation) buffers writes until the
@@ -652,7 +737,7 @@ runWorkerLoopFuture <- function(
 print.experimentFuture <- function(x, ...) {
   n     <- length(x$procs)
   width <- nchar(as.character(n))
-  cat(sprintf("experimentFuture  -- %d worker(s)\n", n))
+  cat(sprintf("%s  -- %d worker(s)\n", class(x)[1L], n))
   cat(sprintf("  Queue  : %s\n", x$queue_path))
   cat(sprintf("  Log dir: %s\n", x$log_dir))
   for (i in seq_len(n)) {
@@ -670,7 +755,7 @@ print.experimentFuture <- function(x, ...) {
 # -- awaitExperimentFuture ---------------------------------------------------
 
 #' @section `awaitExperimentFuture()`:
-#' Wait for all workers in an experimentFuture to finish.
+#' Wait for all workers in an experimentParallel to finish.
 #'
 #' Blocks the calling R session until every worker has completed.
 #' Optionally prints a summary of final queue statuses.
@@ -703,7 +788,7 @@ awaitExperimentFuture <- function(ef, verbose = TRUE) {
 # -- killExperimentFuture -----------------------------------------------------
 
 #' @section `killExperimentFuture()`:
-#' Stop workers launched by experimentFuture.
+#' Stop workers launched by experimentParallel.
 #'
 #' Two modes are available:
 #'
@@ -711,7 +796,7 @@ awaitExperimentFuture <- function(ef, verbose = TRUE) {
 #' sentinel file.  Each worker checks for this file between jobs and exits
 #' cleanly once its current job finishes.  Remaining \code{PENDING} jobs stay
 #' in the queue and are picked up automatically when
-#' \code{\link{experimentFuture}} is called again with the same
+#' \code{\link{experimentParallel}} is called again with the same
 #' \code{queue_path}.
 #'
 #' \strong{Immediate} (\code{force = TRUE}): sends \code{SIGTERM} to each live
@@ -724,9 +809,9 @@ awaitExperimentFuture <- function(ef, verbose = TRUE) {
 #' \code{RUNNING} entries back in the queue as \code{INTERRUPTED}; the next launch
 #' and every worker's claim do the same.
 #'
-#' @param force If `FALSE` (default), stop workers gracefully: they exit after their current job. If `TRUE`, stop them now (`SIGINT` for `experimentFuture()` workers, `scancel` for Slurm jobs).
+#' @param force If `FALSE` (default), stop workers gracefully: they exit after their current job. If `TRUE`, stop them now (`SIGINT` for `experimentParallel()` workers, `scancel` for Slurm jobs).
 #' @return `killExperimentFuture()`: \code{ef}, invisibly.
-#' @seealso \code{\link{experimentFuture}}, \code{\link{awaitExperimentFuture}}
+#' @seealso \code{\link{experimentParallel}}, \code{\link{awaitExperimentFuture}}
 #' @export
 #' @rdname experimentHelpers
 killExperimentFuture <- function(ef, force = FALSE) {
@@ -776,17 +861,17 @@ killExperimentFuture <- function(ef, force = FALSE) {
 # -- experimentFutureList -----------------------------------------------------
 
 #' @section `experimentFutureList()`:
-#' Find (and optionally kill) live experimentFuture workers.
+#' Find (and optionally kill) live experimentParallel workers.
 #'
-#' Cross-session worker discovery for \code{\link{experimentFuture}}.  Scans
+#' Cross-session worker discovery for \code{\link{experimentParallel}}.  Scans
 #' \code{/proc} for R processes whose redirected stdout points to a
 #' \verb{worker_<NN>.log} file (the convention written by
 #' \code{callr::r_bg(stdout = log_files[[i]])} in
-#' \code{experimentFuture}), regardless of which R session originally
+#' \code{experimentParallel}), regardless of which R session originally
 #' spawned them.  This is the right tool when:
 #'
 #' \itemize{
-#'   \item you re-ran the experimentFuture example in a new R session and
+#'   \item you re-ran the experimentParallel example in a new R session and
 #'     a fresh \code{tail -f} is silent because the previous run's workers
 #'     are still claiming queue rows;
 #'   \item you want to clean up orphans without remembering each
@@ -800,7 +885,7 @@ killExperimentFuture <- function(ef, force = FALSE) {
 #' worker is writing).  For other Unixes use \code{lsof -p <pid>} or
 #' \code{ps -ef | grep tmuxRunWorkerLoop} as a manual substitute.
 #'
-#' @param ef An `"experimentFuture"` object returned by [experimentFuture()], or a list of them. Optional for `experimentFutureList()` and `experimentMonitor()`, which then use its `queue_path` (and `cores`) to find the workers.
+#' @param ef An `"experimentFuture"` object returned by [experimentParallel()], or a list of them. Optional for `experimentFutureList()` and `experimentMonitor()`, which then use its `queue_path` (and `cores`) to find the workers.
 #' @param kill   If \code{TRUE}, send \code{signal} to every worker found,
 #'   wait up to 10 s for the processes to exit, then call
 #'   \code{\link{tmuxRefreshQueueStatus}()} on each unique
@@ -816,7 +901,7 @@ killExperimentFuture <- function(ef, force = FALSE) {
 #'       (\code{ctime} of \code{/proc/<pid>}).}
 #'     \item{\code{log_file}}{Path the worker is writing stdout/stderr to.}
 #'     \item{\code{queue_path}}{The first \verb{*_queue.rds} found in the
-#'       log directory's parent (where \code{experimentFuture} puts it by
+#'       log directory's parent (where \code{experimentParallel} puts it by
 #'       default), or \code{NA} if not located.}
 #'     \item{\code{runName}}{Hyphen-joined data column values of the row
 #'       this worker is currently running, derived from the queue's
@@ -825,7 +910,7 @@ killExperimentFuture <- function(ef, force = FALSE) {
 #'   }
 #'   When \code{kill = TRUE}, the same data.frame is returned (invisibly)
 #'   describing the workers that were signalled.
-#' @seealso \code{\link{experimentFuture}}, \code{\link{killExperimentFuture}},
+#' @seealso \code{\link{experimentParallel}}, \code{\link{killExperimentFuture}},
 #'   \code{\link{tmuxRefreshQueueStatus}}
 #' @export
 #' @rdname experimentHelpers
@@ -839,14 +924,14 @@ experimentFutureList <- function(ef = NULL,
          call. = FALSE)
   local_node <- Sys.info()[["nodename"]]
 
-  # Accept a single experimentFuture object, a list of them, or NULL.
+  # Accept a single experimentParallel object, a list of them, or NULL.
   ef_list <- NULL
   if (!is.null(ef)) {
     ef_list <- if (inherits(ef, "experimentFuture")) list(ef)
                else if (is.list(ef) &&
                         all(vapply(ef, inherits, logical(1L), "experimentFuture")))
                  ef
-               else stop("`ef` must be an experimentFuture object or a list of them.",
+               else stop("`ef` must be an experimentParallel object or a list of them.",
                          call. = FALSE)
     queue_paths <- unique(c(queue_paths,
                             unlist(lapply(ef_list, `[[`, "queue_path"))))
@@ -947,7 +1032,7 @@ experimentFutureList <- function(ef = NULL,
   # ---- Queue-file-based discovery (catches PSOCK cluster workers) --------
   # The local /proc scan only finds workers whose stdout fd points to a
   # `worker_NN.log` file -- i.e. callr::r_bg workers.  PSOCK cluster
-  # workers spawned by experimentFuture(cores = ...) sink() to a log file
+  # workers spawned by experimentParallel(cores = ...) sink() to a log file
   # from inside R, so their /proc/<pid>/fd/1 still points to the SSH
   # socket and the scan misses them entirely (even on the local machine).
   #
@@ -1087,7 +1172,7 @@ experimentFutureList <- function(ef = NULL,
                  message("Could not refresh ", qp, ": ", conditionMessage(e)))
 
       # GS counterpart: if this queue has a sidecar `.ss_id` (written by
-      # experimentFuture when ss_id was supplied), push the same demotion
+      # experimentParallel when ss_id was supplied), push the same demotion
       # to the Google Sheet for any RUNNING rows held by killed PIDs.
       ss_file <- paste0(qp, ".ss_id")
       if (file.exists(ss_file)) {
@@ -1155,7 +1240,7 @@ experimentFutureList <- function(ef = NULL,
                else if (is.list(ef) &&
                         all(vapply(ef, inherits, logical(1L), "experimentFuture")))
                  ef
-               else stop("`ef` must be an experimentFuture object or a list of them.",
+               else stop("`ef` must be an experimentParallel object or a list of them.",
                          call. = FALSE)
     queue_paths <- unique(c(queue_paths,
                             unlist(lapply(ef_list, `[[`, "queue_path"))))
@@ -1195,7 +1280,7 @@ experimentFutureList <- function(ef = NULL,
       alive <- alive %in% TRUE
       # Resolve each live PID's stdout fd -> log file path.  Workers that
       # went through callr::r_bg(stdout = log_file) (the local
-      # experimentFuture branch and the cluster runWorkerLoopFuture branch
+      # experimentParallel branch and the cluster runWorkerLoopFuture branch
       # post-2026-04 fix) have /proc/<pid>/fd/1 pointing at worker_NN.log.
       live_pids <- m_pids[alive]
       log_for <- setNames(rep(NA_character_, length(m_pids)), as.character(m_pids))

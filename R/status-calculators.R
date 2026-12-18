@@ -1,8 +1,8 @@
-#' Pre-built statusCalculate expressions for experimentTmux / experimentFuture
+#' Pre-built statusCalculate expressions for experimentTmux / experimentParallel
 #'
 #' @description
 #' A family of ready-made quoted expressions for the `statusCalculate`
-#' argument of [experimentTmux()] and [experimentFuture()].  Pass one of
+#' argument of [experimentTmux()] and [experimentParallel()].  Pass one of
 #' these objects directly instead of writing a custom `quote({...})` block:
 #'
 #' ```r
@@ -38,7 +38,7 @@
 #'     simulation start and end years (integers).  Typically a queue column.}
 #' }
 #'
-#' @seealso [experimentTmux()], [experimentFuture()],
+#' @seealso [experimentTmux()], [experimentParallel()],
 #'   [tmuxRefreshQueueStatus()], [get_sim_year_heartbeat()]
 #' @return Each object is an unevaluated expression (a `call` from [quote()]),
 #'   to be passed as the `statusCalculate` argument.

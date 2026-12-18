@@ -96,7 +96,7 @@ Run many \code{setupProject()}-based jobs from a queue, in parallel.
 
 \tabular{ll}{
 \code{\link[=experimentTmux]{experimentTmux()}} \tab Run jobs in \code{tmux} panes, on this machine or remote ones.\cr
-\code{\link[=experimentFuture]{experimentFuture()}} \tab Run jobs in background R processes.\cr
+\code{\link[=experimentParallel]{experimentParallel()}} \tab Run jobs in background R processes.\cr
 \code{\link[=experimentSBATCH]{experimentSBATCH()}} \tab Run jobs on a Slurm cluster.\cr
 \code{\link[=experimentMonitor]{experimentMonitor()}} \tab Watch the workers of any of these.\cr
 \code{\link[=awaitExperimentFuture]{awaitExperimentFuture()}}, \code{\link[=awaitExperimentSBATCH]{awaitExperimentSBATCH()}} \tab Wait for the workers to finish.\cr
