@@ -3544,10 +3544,28 @@ get_sim_year_heartbeat <- function(output_path,
 ## The environment every experiment* worker is started with, so it never installs packages:
 ## experimentTmux() puts it on each launch command (.workerEnvArg()), experimentParallel() passes it to
 ## callr, experimentSBATCH() exports it in the job script.
-.workerEnv <- c(SPADES_USE_REQUIRE = "false")
+##
+## It also limits each worker's R to `options(SpaDES.project.workerThreads)` OpenBLAS and OpenMP
+## (data.table) threads, 1 by default: by default both start up to one thread per CPU in every R, and
+## with several workers they compete for the same cores. On 2026-12-31 two workers' idle 64-thread
+## OpenBLAS pools took half of an 80-CPU machine. OpenBLAS makes its threads when R starts, so this
+## cannot be an option set in the worker. SPADES_WORKER_THREADS hands the setting to a respawned worker.
+.workerEnv <- function(threads = .workerThreads()) {
+  c(SPADES_USE_REQUIRE = "false", SPADES_WORKER_THREADS = paste0(threads), # "NA", not NA
+    if (!is.na(threads)) c(OPENBLAS_NUM_THREADS = as.character(threads), OMP_NUM_THREADS = as.character(threads)))
+}
 
-## `.workerEnv` as `NAME=value` words for an `env` command
-.workerEnvArg <- function() paste0(names(.workerEnv), "=", .workerEnv, collapse = " ")
+## Threads per worker; NA: no limit
+.workerThreads <- function() {
+  threads <- getOption("SpaDES.project.workerThreads", Sys.getenv("SPADES_WORKER_THREADS", "1"))
+  if (length(threads) != 1L || threads %in% c(NA, "NA")) NA_integer_ else as.integer(threads)
+}
+
+## `.workerEnv()` as `NAME=value` words for an `env` command
+.workerEnvArg <- function() {
+  env <- .workerEnv()
+  paste0(names(env), "=", env, collapse = " ")
+}
 
 ## Whether setupProject()/setupPackages() may run Require. An explicit
 ## `options(spades.useRequire=)` wins; otherwise the same rule SpaDES.core uses, because in a

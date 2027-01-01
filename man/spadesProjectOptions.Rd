@@ -81,6 +81,10 @@ If \code{TRUE}, \code{setupProject()} runs \code{checkProject()} at its end (mes
 \code{SpaDES.project.checkProject.minFreeGB} \tab \code{50} \tab
 Free disk space (GB) below which \code{checkProject()} warns \cr
 
+\code{SpaDES.project.workerThreads} \tab \code{1} \tab
+OpenBLAS and OpenMP (e.g. \code{data.table}) threads each \verb{experiment*()} worker starts with; \code{NA}: no
+limit. Set it before launching \cr
+
 }
 }
 \examples{
