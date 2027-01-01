@@ -173,6 +173,12 @@
 #'     before each claim, [tmuxRefreshQueueStatus()] and [experimentFutureList()]
 #'     `(kill = TRUE)` put RUNNING rows whose process is dead back in the queue as
 #'     INTERRUPTED.}
+#'   \item{Hidden threads}{OpenBLAS and `data.table` each start many threads in
+#'     every R process, so parallel jobs compete for the same cores and all slow down.
+#'     Each worker starts limited to one thread
+#'     (`options(SpaDES.project.workerThreads = 1)`). A job that needs more can ask for
+#'     them, e.g. `data.table::setDTthreads(4)`. `experimentSequential()` runs in this
+#'     session, which is not changed.}
 #'   \item{Worker-pool sizing}{`Rscript &; Rscript &; Rscript &` scales as
 #'     "one process per row", which thrashes the box once you exceed the
 #'     core count. The experimentXXX functions take `n_workers` and let each worker pull

@@ -75,6 +75,10 @@
 #'   `SpaDES.project.checkProject.minFreeGB` \tab `50` \tab
 #'      Free disk space (GB) below which `checkProject()` warns \cr
 #'
+#'   `SpaDES.project.workerThreads` \tab `1` \tab
+#'      OpenBLAS and OpenMP (e.g. `data.table`) threads each `experiment*()` worker starts with; `NA`: no
+#'      limit. Set it before launching \cr
+#'
 #' }
 #'
 #' @examples

@@ -439,7 +439,7 @@ experimentSBATCH <- function(
     "",
     "set -euo pipefail",
     "ulimit -n \"$(ulimit -Hn)\" || true", # the job's open-file soft limit is the login shell's (1024 on the GPSC): terra runs died at it
-    sprintf("export %s=%s", names(.workerEnv), .workerEnv),
+    paste("export", strsplit(.workerEnvArg(), " ", fixed = TRUE)[[1]]),
     "",
     sprintf("%s -e %s", shQuote(r_cmd), shQuote(r_expr))
   )

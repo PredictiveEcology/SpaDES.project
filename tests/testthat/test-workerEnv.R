@@ -25,7 +25,7 @@ test_that("every worker launch command disables package installation", {
                label = paste0(fn, " has ", nLaunch, " worker launch command(s) and ",
                               nGuard, " built with .workerEnvArg()"))
   }
-  expect_identical(SpaDES.project:::.workerEnvArg(), "SPADES_USE_REQUIRE=false")
+  expect_match(SpaDES.project:::.workerEnvArg(), "SPADES_USE_REQUIRE=false", fixed = TRUE)
 })
 
 test_that("SPADES_USE_REQUIRE is the documented lever, so a user global.R needs no change", {
@@ -71,8 +71,35 @@ test_that("a worker (SPADES_USE_REQUIRE=false, option unset) skips Require in se
   expect_identical(nRequire, 0L)
 })
 
+test_that("workers start with one OpenBLAS and OpenMP thread, unless SpaDES.project.workerThreads says otherwise", {
+  ## 2026-12-31: idle 64-thread OpenBLAS pools of experimentTmux() workers took half of an 80-CPU machine
+  threads <- function() unname(SpaDES.project:::.workerEnv()[c("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS")])
+  withr::local_options(SpaDES.project.workerThreads = NULL)
+  withr::local_envvar(SPADES_WORKER_THREADS = NA)
+  expect_identical(threads(), c("1", "1"))
+  withr::with_options(list(SpaDES.project.workerThreads = 4), expect_identical(threads(), c("4", "4")))
+  withr::with_options(list(SpaDES.project.workerThreads = NA), {
+    expect_identical(threads(), c(NA_character_, NA_character_))
+    expect_identical(SpaDES.project:::.workerEnvArg(), "SPADES_USE_REQUIRE=false SPADES_WORKER_THREADS=NA")
+  })
+  ## a respawned worker has the variable, not the launcher's option
+  withr::with_envvar(c(SPADES_WORKER_THREADS = "4"), expect_identical(threads(), c("4", "4")))
+  withr::with_envvar(c(SPADES_WORKER_THREADS = "NA"), expect_identical(threads(), c(NA_character_, NA_character_)))
+})
+
+test_that("an R started with the worker environment has one thread", {
+  skip_on_cran()
+  skip_on_os(c("windows", "mac"))
+  withr::local_options(SpaDES.project.workerThreads = NULL)
+  withr::local_envvar(SPADES_WORKER_THREADS = NA)
+  got <- callr::r(function() c(os = length(dir("/proc/self/task")), dt = data.table::getDTthreads()),
+                  env = c(callr::rcmd_safe_env(), SpaDES.project:::.workerEnv()))
+  expect_identical(got[["dt"]], 1L)
+  expect_lte(got[["os"]], 2L)
+})
+
 test_that("experimentFuture() workers and experimentSBATCH() jobs get SPADES_USE_REQUIRE=false", {
-  expect_identical(SpaDES.project:::.workerEnv, c(SPADES_USE_REQUIRE = "false"))
+  expect_identical(SpaDES.project:::.workerEnv()[["SPADES_USE_REQUIRE"]], "false")
 
   ## each callr::r_bg() that starts an experimentParallel worker passes .workerEnv in `env`
   for (fn in c("experimentFuture", "runWorkerLoopFuture")) {
@@ -90,7 +117,7 @@ test_that("experimentFuture() workers and experimentSBATCH() jobs get SPADES_USE
     activeRunningPath = "/tmp/active", dots_path = NULL, sbatch_opts = list(),
     r_cmd = "Rscript", r_libs = "/tmp/lib")
   body <- readLines(f)
-  iExport <- match("export SPADES_USE_REQUIRE=false", body)
-  expect_false(is.na(iExport))
-  expect_lt(iExport, grep("Rscript", body)[1])
+  iExport <- match(paste("export", c("SPADES_USE_REQUIRE=false", "OPENBLAS_NUM_THREADS=1", "OMP_NUM_THREADS=1")), body)
+  expect_false(anyNA(iExport))
+  expect_lt(max(iExport), grep("Rscript", body)[1])
 })
